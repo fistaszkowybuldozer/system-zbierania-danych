@@ -35,7 +35,31 @@ app.use(
 
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 
-app.use(cors({ credentials: true, origin: true }));
+// CORS: allow only explicitly configured origins (comma-separated in CORS_ORIGINS env var).
+// Falls back to a safe deny-all in production and open-local for development.
+const rawOrigins = process.env["CORS_ORIGINS"] ?? "";
+const allowedOrigins: string[] = rawOrigins
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    credentials: true,
+    origin: (origin, callback) => {
+      // Allow requests with no Origin header (server-to-server, curl, etc.)
+      if (!origin) return callback(null, true);
+      if (process.env["NODE_ENV"] !== "production") {
+        // In development allow any origin for convenience
+        return callback(null, true);
+      }
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      callback(new Error(`CORS: origin '${origin}' not in allowlist`));
+    },
+  }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

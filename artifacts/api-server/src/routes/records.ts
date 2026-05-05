@@ -209,6 +209,17 @@ router.put(
 
     const { tagIds, ...data } = parsed.data;
 
+    // Verify record exists BEFORE touching tags to avoid FK-driven 500s
+    const [existing] = await db
+      .select({ id: recordsTable.id })
+      .from(recordsTable)
+      .where(eq(recordsTable.id, id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Record not found" });
+      return;
+    }
+
     if (Object.keys(data).length > 0) {
       await db
         .update(recordsTable)
@@ -230,10 +241,6 @@ router.put(
       .from(recordsTable)
       .where(eq(recordsTable.id, id))
       .limit(1);
-    if (!record) {
-      res.status(404).json({ error: "Record not found" });
-      return;
-    }
 
     const tags = await db
       .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
