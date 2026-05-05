@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
+import { ClerkProvider, SignIn, SignUp, Show, useClerk, useAuth, useUser } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
+import { setAuthTokenGetter, useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
+import { Loader2 } from "lucide-react";
 
 // Pages
 import Home from "@/pages/home";
@@ -118,12 +120,46 @@ function HomeRedirect() {
   );
 }
 
-function ProtectedRoute({ component: Component }: { component: React.ComponentType<any> }) {
+function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   return (
     <>
       <Show when="signed-in">
         <Layout>
           <Component />
+        </Layout>
+      </Show>
+      <Show when="signed-out">
+        <Redirect to="/" />
+      </Show>
+    </>
+  );
+}
+
+function RoleProtectedRoute({
+  component: Component,
+  allowedRoles,
+}: {
+  component: React.ComponentType;
+  allowedRoles: string[];
+}) {
+  const { user } = useUser();
+  const { data: me, isLoading } = useGetMe({
+    query: { enabled: !!user, queryKey: getGetMeQueryKey() },
+  });
+
+  return (
+    <>
+      <Show when="signed-in">
+        <Layout>
+          {isLoading || (!me && !!user) ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : me && allowedRoles.includes(me.role) ? (
+            <Component />
+          ) : (
+            <Redirect to="/dashboard" />
+          )}
         </Layout>
       </Show>
       <Show when="signed-out">
@@ -155,6 +191,22 @@ function ClerkQueryClientCacheInvalidator() {
   return null;
 }
 
+function AuthTokenSetup() {
+  const { getToken } = useAuth();
+
+  useEffect(() => {
+    setAuthTokenGetter(async () => {
+      const token = await getToken();
+      return token ?? null;
+    });
+    return () => {
+      setAuthTokenGetter(null);
+    };
+  }, [getToken]);
+
+  return null;
+}
+
 function Router() {
   return (
     <Switch>
@@ -165,7 +217,7 @@ function Router() {
         <ProtectedRoute component={Dashboard} />
       </Route>
       <Route path="/records/new">
-        <ProtectedRoute component={RecordNew} />
+        <RoleProtectedRoute component={RecordNew} allowedRoles={["administrator", "operator"]} />
       </Route>
       <Route path="/records/:id">
         <ProtectedRoute component={RecordEdit} />
@@ -177,10 +229,10 @@ function Router() {
         <ProtectedRoute component={ReportsList} />
       </Route>
       <Route path="/tags">
-        <ProtectedRoute component={TagsManage} />
+        <RoleProtectedRoute component={TagsManage} allowedRoles={["administrator", "operator"]} />
       </Route>
       <Route path="/admin/users">
-        <ProtectedRoute component={UsersManage} />
+        <RoleProtectedRoute component={UsersManage} allowedRoles={["administrator"]} />
       </Route>
       <Route>
         <NotFound />
@@ -218,6 +270,7 @@ function App() {
     >
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
+          <AuthTokenSetup />
           <ClerkQueryClientCacheInvalidator />
           <WouterRouter base={basePath}>
             <Router />

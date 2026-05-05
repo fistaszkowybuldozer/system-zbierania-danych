@@ -4,16 +4,20 @@ import type { RecordSource } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 
 export default function RecordsList() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilter, setTagFilter] = useState<string>("all");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
   const [page, setPage] = useState(1);
   const limit = 20;
 
@@ -22,9 +26,22 @@ export default function RecordsList() {
   const { data, isLoading } = useListRecords({
     source: sourceFilter === "all" ? undefined : (sourceFilter as RecordSource),
     tagId: tagFilter === "all" ? undefined : Number(tagFilter),
+    from: dateFrom || undefined,
+    to: dateTo || undefined,
     limit,
     offset: (page - 1) * limit,
   });
+
+  const hasActiveFilters =
+    sourceFilter !== "all" || tagFilter !== "all" || dateFrom !== "" || dateTo !== "";
+
+  const clearFilters = () => {
+    setSourceFilter("all");
+    setTagFilter("all");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
 
   return (
     <div className="space-y-4">
@@ -40,30 +57,71 @@ export default function RecordsList() {
 
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-4 flex-wrap">
-            <Select value={sourceFilter} onValueChange={setSourceFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Wszystkie źródła" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Wszystkie źródła</SelectItem>
-                <SelectItem value="web_form">Web Form</SelectItem>
-                <SelectItem value="mobile">Mobile</SelectItem>
-                <SelectItem value="api">API</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Źródło</Label>
+              <Select
+                value={sourceFilter}
+                onValueChange={(v) => { setSourceFilter(v); setPage(1); }}
+              >
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="Wszystkie źródła" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Wszystkie źródła</SelectItem>
+                  <SelectItem value="web_form">Formularz</SelectItem>
+                  <SelectItem value="mobile">Mobile</SelectItem>
+                  <SelectItem value="api">API</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-            <Select value={tagFilter} onValueChange={setTagFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Wszystkie tagi" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Wszystkie tagi</SelectItem>
-                {tags?.map(tag => (
-                  <SelectItem key={tag.id} value={tag.id.toString()}>{tag.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Tag</Label>
+              <Select
+                value={tagFilter}
+                onValueChange={(v) => { setTagFilter(v); setPage(1); }}
+              >
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="Wszystkie tagi" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Wszystkie tagi</SelectItem>
+                  {tags?.map((tag) => (
+                    <SelectItem key={tag.id} value={tag.id.toString()}>
+                      {tag.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Data od</Label>
+              <Input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+                className="w-[150px]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Data do</Label>
+              <Input
+                type="date"
+                value={dateTo}
+                onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+                className="w-[150px]"
+              />
+            </div>
+
+            {hasActiveFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters} className="self-end text-muted-foreground">
+                <X className="mr-1 h-3 w-3" />
+                Wyczyść
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -86,7 +144,7 @@ export default function RecordsList() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data?.records.length === 0 ? (
+                  {(data?.records?.length ?? 0) === 0 ? (
                     <TableRow>
                       <TableCell colSpan={5} className="text-center text-muted-foreground h-24">
                         Brak rekordów
@@ -125,6 +183,33 @@ export default function RecordsList() {
                   )}
                 </TableBody>
               </Table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {(data?.total ?? 0) > limit && (
+            <div className="flex items-center justify-between mt-4">
+              <p className="text-sm text-muted-foreground">
+                Pokazano {(page - 1) * limit + 1}–{Math.min(page * limit, data?.total ?? 0)} z {data?.total} rekordów
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage((p) => p - 1)}
+                  disabled={page === 1}
+                >
+                  Poprzednia
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page * limit >= (data?.total ?? 0)}
+                >
+                  Następna
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>

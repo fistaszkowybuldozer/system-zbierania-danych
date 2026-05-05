@@ -4,8 +4,11 @@ import {
   useCreateTag, 
   useUpdateTag, 
   useDeleteTag,
-  getListTagsQueryKey
+  getListTagsQueryKey,
+  useGetMe,
+  getGetMeQueryKey
 } from "@workspace/api-client-react";
+import type { Tag } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +18,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Save, Trash2, Edit2, X } from "lucide-react";
-import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useUser } from "@clerk/react";
 import {
   AlertDialog,
@@ -47,6 +49,9 @@ export default function TagsManage() {
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState("");
 
+  const isAdmin = me?.role === "administrator";
+  const canEdit = me?.role === "administrator" || me?.role === "operator";
+
   const handleCreate = async () => {
     if (!newTagName.trim()) return;
     try {
@@ -62,7 +67,7 @@ export default function TagsManage() {
     }
   };
 
-  const startEdit = (tag: any) => {
+  const startEdit = (tag: Tag) => {
     setEditingId(tag.id);
     setEditName(tag.name);
     setEditColor(tag.color);
@@ -97,8 +102,6 @@ export default function TagsManage() {
     }
   };
 
-  const canDelete = me?.role === "administrator";
-
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       <div>
@@ -106,38 +109,41 @@ export default function TagsManage() {
         <p className="text-muted-foreground mt-1">Konfiguruj dostępne tagi dla rekordów</p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Nowy tag</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-end gap-4">
-            <div className="space-y-2 flex-1">
-              <label className="text-sm font-medium">Nazwa</label>
-              <Input 
-                value={newTagName} 
-                onChange={(e) => setNewTagName(e.target.value)} 
-                placeholder="np. Pilne"
-              />
-            </div>
-            <div className="space-y-2 w-24">
-              <label className="text-sm font-medium">Kolor</label>
-              <div className="flex h-10 w-full overflow-hidden rounded-md border border-input bg-transparent px-1 py-1">
-                <input
-                  type="color"
-                  value={newTagColor}
-                  onChange={(e) => setNewTagColor(e.target.value)}
-                  className="h-full w-full cursor-pointer bg-transparent border-0"
+      {canEdit && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Nowy tag</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-end gap-4">
+              <div className="space-y-2 flex-1">
+                <label className="text-sm font-medium">Nazwa</label>
+                <Input 
+                  value={newTagName} 
+                  onChange={(e) => setNewTagName(e.target.value)} 
+                  placeholder="np. Pilne"
+                  onKeyDown={(e) => e.key === "Enter" && handleCreate()}
                 />
               </div>
+              <div className="space-y-2 w-24">
+                <label className="text-sm font-medium">Kolor</label>
+                <div className="flex h-10 w-full overflow-hidden rounded-md border border-input bg-transparent px-1 py-1">
+                  <input
+                    type="color"
+                    value={newTagColor}
+                    onChange={(e) => setNewTagColor(e.target.value)}
+                    className="h-full w-full cursor-pointer bg-transparent border-0"
+                  />
+                </div>
+              </div>
+              <Button onClick={handleCreate} disabled={!newTagName.trim() || createTag.isPending}>
+                {createTag.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+                Dodaj
+              </Button>
             </div>
-            <Button onClick={handleCreate} disabled={!newTagName.trim() || createTag.isPending}>
-              {createTag.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-              Dodaj
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardContent className="pt-6">
@@ -155,13 +161,13 @@ export default function TagsManage() {
                     <TableHead>Podgląd</TableHead>
                     <TableHead className="w-full">Nazwa</TableHead>
                     <TableHead>Kolor</TableHead>
-                    <TableHead className="text-right">Akcje</TableHead>
+                    {canEdit && <TableHead className="text-right">Akcje</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {tags?.length === 0 ? (
+                  {(tags?.length ?? 0) === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center text-muted-foreground h-24">
+                      <TableCell colSpan={canEdit ? 4 : 3} className="text-center text-muted-foreground h-24">
                         Brak tagów
                       </TableCell>
                     </TableRow>
@@ -194,47 +200,49 @@ export default function TagsManage() {
                             <span className="font-mono text-sm">{tag.color}</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            {editingId === tag.id ? (
-                              <>
-                                <Button variant="ghost" size="icon" onClick={() => handleSave(tag.id)}>
-                                  <Save className="h-4 w-4" />
-                                </Button>
-                                <Button variant="ghost" size="icon" onClick={cancelEdit}>
-                                  <X className="h-4 w-4" />
-                                </Button>
-                              </>
-                            ) : (
-                              <>
-                                <Button variant="ghost" size="icon" onClick={() => startEdit(tag)}>
-                                  <Edit2 className="h-4 w-4" />
-                                </Button>
-                                {canDelete && (
-                                  <AlertDialog>
-                                    <AlertDialogTrigger asChild>
-                                      <Button variant="ghost" size="icon" className="text-destructive">
-                                        <Trash2 className="h-4 w-4" />
-                                      </Button>
-                                    </AlertDialogTrigger>
-                                    <AlertDialogContent>
-                                      <AlertDialogHeader>
-                                        <AlertDialogTitle>Czy usunąć tag?</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                          Spowoduje to usunięcie powiązania tego tagu ze wszystkimi rekordami.
-                                        </AlertDialogDescription>
-                                      </AlertDialogHeader>
-                                      <AlertDialogFooter>
-                                        <AlertDialogCancel>Anuluj</AlertDialogCancel>
-                                        <AlertDialogAction onClick={() => handleDelete(tag.id)} className="bg-destructive text-destructive-foreground">Usuń</AlertDialogAction>
-                                      </AlertDialogFooter>
-                                    </AlertDialogContent>
-                                  </AlertDialog>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
+                        {canEdit && (
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-2">
+                              {editingId === tag.id ? (
+                                <>
+                                  <Button variant="ghost" size="icon" onClick={() => handleSave(tag.id)}>
+                                    <Save className="h-4 w-4" />
+                                  </Button>
+                                  <Button variant="ghost" size="icon" onClick={cancelEdit}>
+                                    <X className="h-4 w-4" />
+                                  </Button>
+                                </>
+                              ) : (
+                                <>
+                                  <Button variant="ghost" size="icon" onClick={() => startEdit(tag)}>
+                                    <Edit2 className="h-4 w-4" />
+                                  </Button>
+                                  {isAdmin && (
+                                    <AlertDialog>
+                                      <AlertDialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="text-destructive">
+                                          <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle>Czy usunąć tag?</AlertDialogTitle>
+                                          <AlertDialogDescription>
+                                            Spowoduje to usunięcie powiązania tego tagu ze wszystkimi rekordami.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel>Anuluj</AlertDialogCancel>
+                                          <AlertDialogAction onClick={() => handleDelete(tag.id)} className="bg-destructive text-destructive-foreground">Usuń</AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))
                   )}
