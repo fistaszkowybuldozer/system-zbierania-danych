@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import multer from "multer";
-import { openai } from "@workspace/integrations-openai-ai-server";
+import OpenAI from "openai";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { z } from "zod";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
@@ -38,6 +39,22 @@ const SYSTEM_PROMPT = `Jesteś asystentem OCR i klasyfikacji dokumentów. Przean
 
 Odpowiedz WYŁĄCZNIE poprawnym JSON-em bez żadnego dodatkowego tekstu.`;
 
+/**
+ * Build an OpenAI client from environment variables.
+ * Throws a descriptive error at request time if env vars are missing,
+ * so the server can still start without them configured.
+ */
+function getOpenAIClient(): OpenAI {
+  const baseURL = process.env["AI_INTEGRATIONS_OPENAI_BASE_URL"];
+  const apiKey = process.env["AI_INTEGRATIONS_OPENAI_API_KEY"];
+  if (!baseURL || !apiKey) {
+    throw new Error(
+      "AI integration env vars not set: AI_INTEGRATIONS_OPENAI_BASE_URL and AI_INTEGRATIONS_OPENAI_API_KEY are required for OCR.",
+    );
+  }
+  return new OpenAI({ apiKey, baseURL });
+}
+
 // POST /ocr — upload image and extract text via GPT-4o Vision
 router.post(
   "/ocr",
@@ -72,14 +89,26 @@ router.post(
       return;
     }
 
+    // Build client lazily so missing env vars return 503, not crash the server
+    let openai: OpenAI;
+    try {
+      openai = getOpenAIClient();
+    } catch (err) {
+      logger.error({ err }, "OCR: AI integration not configured");
+      res.status(503).json({
+        error: "Integracja AI nie jest skonfigurowana. Skontaktuj się z administratorem.",
+      });
+      return;
+    }
+
     const base64Image = req.file.buffer.toString("base64");
     const mimeType = req.file.mimetype as "image/jpeg" | "image/png" | "image/webp";
 
     let raw: string;
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-5.4",
-        max_completion_tokens: 8192,
+        model: "gpt-4o",
+        max_tokens: 2048,
         messages: [
           {
             role: "user",
@@ -103,6 +132,7 @@ router.post(
       raw = response.choices[0]?.message?.content ?? "";
     } catch (err) {
       const apiErr = err as { status?: number; message?: string };
+      logger.error({ err }, "OCR: AI API error");
       if (apiErr?.status === 429) {
         res.status(503).json({ error: "Przekroczono limit zapytań AI. Spróbuj ponownie za chwilę." });
         return;
@@ -120,7 +150,6 @@ router.post(
     } catch {
       res.status(502).json({
         error: "Model zwrócił nieprawidłową odpowiedź. Spróbuj ponownie.",
-        raw,
       });
       return;
     }
