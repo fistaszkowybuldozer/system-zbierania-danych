@@ -37,6 +37,7 @@ import type {
   UpdateRecordBody,
   UpdateReportDefinitionBody,
   UpdateRoleBody,
+  UpdateTagBody,
   User,
 } from "./api.schemas";
 
@@ -572,14 +573,14 @@ export const getUpdateTagUrl = (id: number) => {
 
 export const updateTag = async (
   id: number,
-  createTagBody: CreateTagBody,
+  updateTagBody: UpdateTagBody,
   options?: RequestInit,
 ): Promise<Tag> => {
   return customFetch<Tag>(getUpdateTagUrl(id), {
     ...options,
     method: "PUT",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createTagBody),
+    body: JSON.stringify(updateTagBody),
   });
 };
 
@@ -590,14 +591,14 @@ export const getUpdateTagMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateTag>>,
     TError,
-    { id: number; data: BodyType<CreateTagBody> },
+    { id: number; data: BodyType<UpdateTagBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof updateTag>>,
   TError,
-  { id: number; data: BodyType<CreateTagBody> },
+  { id: number; data: BodyType<UpdateTagBody> },
   TContext
 > => {
   const mutationKey = ["updateTag"];
@@ -611,7 +612,7 @@ export const getUpdateTagMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof updateTag>>,
-    { id: number; data: BodyType<CreateTagBody> }
+    { id: number; data: BodyType<UpdateTagBody> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -624,7 +625,7 @@ export const getUpdateTagMutationOptions = <
 export type UpdateTagMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateTag>>
 >;
-export type UpdateTagMutationBody = BodyType<CreateTagBody>;
+export type UpdateTagMutationBody = BodyType<UpdateTagBody>;
 export type UpdateTagMutationError = ErrorType<NotFoundResponse>;
 
 /**
@@ -637,14 +638,14 @@ export const useUpdateTag = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateTag>>,
     TError,
-    { id: number; data: BodyType<CreateTagBody> },
+    { id: number; data: BodyType<UpdateTagBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof updateTag>>,
   TError,
-  { id: number; data: BodyType<CreateTagBody> },
+  { id: number; data: BodyType<UpdateTagBody> },
   TContext
 > => {
   return useMutation(getUpdateTagMutationOptions(options));

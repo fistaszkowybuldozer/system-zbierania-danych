@@ -37,6 +37,7 @@ export interface User {
   firstName?: string | null;
   lastName?: string | null;
   role: UserRole;
+  roleId: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -50,6 +51,11 @@ export interface Tag {
   name: string;
   color: string;
   createdAt: string;
+}
+
+export interface UpdateTagBody {
+  name?: string;
+  color?: string;
 }
 
 export interface CreateTagBody {

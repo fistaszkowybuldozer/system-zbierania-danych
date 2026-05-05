@@ -173,7 +173,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateTagBody"
+              $ref: "#/components/schemas/UpdateTagBody"
       responses:
         "200":
           description: Updated tag
@@ -539,13 +539,15 @@ components:
           nullable: true
         role:
           $ref: "#/components/schemas/UserRole"
+        roleId:
+          type: integer
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
-      required: [id, email, role, createdAt, updatedAt]
+      required: [id, email, role, roleId, createdAt, updatedAt]
 
     UpdateRoleBody:
       type: object
@@ -567,6 +569,14 @@ components:
           type: string
           format: date-time
       required: [id, name, color, createdAt]
+
+    UpdateTagBody:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
 
     CreateTagBody:
       type: object

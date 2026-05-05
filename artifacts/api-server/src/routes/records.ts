@@ -66,6 +66,16 @@ router.get("/records", requireAuth, async (req, res) => {
 
   const { tagId, source, from, to, limit, offset } = parsed.data;
 
+  // Validate ISO date strings before constructing Date objects
+  if (from && isNaN(Date.parse(from))) {
+    res.status(400).json({ error: "Invalid 'from' date — must be ISO 8601 format" });
+    return;
+  }
+  if (to && isNaN(Date.parse(to))) {
+    res.status(400).json({ error: "Invalid 'to' date — must be ISO 8601 format" });
+    return;
+  }
+
   const conditions = [];
   if (source) conditions.push(eq(recordsTable.source, source));
   if (from) conditions.push(gte(recordsTable.createdAt, new Date(from)));
@@ -128,6 +138,10 @@ router.get("/records", requireAuth, async (req, res) => {
 // GET /records/:id — single record with tags
 router.get("/records/:id", requireAuth, async (req, res) => {
   const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid record id — must be a positive integer" });
+    return;
+  }
   const [record] = await db
     .select()
     .from(recordsTable)
@@ -196,6 +210,10 @@ router.put(
   requireRole(["administrator", "operator"]),
   async (req, res) => {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid record id — must be a positive integer" });
+      return;
+    }
     const schema = z.object({
       title: z.string().min(1).max(500).optional(),
       content: z.string().optional(),
@@ -259,6 +277,10 @@ router.delete(
   requireRole(["administrator"]),
   async (req, res) => {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid record id — must be a positive integer" });
+      return;
+    }
     const deleted = await db
       .delete(recordsTable)
       .where(eq(recordsTable.id, id))

@@ -33,6 +33,7 @@ export const GetMeResponse = zod.object({
   firstName: zod.string().nullish(),
   lastName: zod.string().nullish(),
   role: zod.enum(["administrator", "operator", "viewer"]),
+  roleId: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -46,6 +47,7 @@ export const ListUsersResponseItem = zod.object({
   firstName: zod.string().nullish(),
   lastName: zod.string().nullish(),
   role: zod.enum(["administrator", "operator", "viewer"]),
+  roleId: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -68,6 +70,7 @@ export const UpdateUserRoleResponse = zod.object({
   firstName: zod.string().nullish(),
   lastName: zod.string().nullish(),
   role: zod.enum(["administrator", "operator", "viewer"]),
+  roleId: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -99,7 +102,7 @@ export const UpdateTagParams = zod.object({
 });
 
 export const UpdateTagBody = zod.object({
-  name: zod.string(),
+  name: zod.string().optional(),
   color: zod.string().optional(),
 });
 
