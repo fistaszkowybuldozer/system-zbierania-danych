@@ -66,7 +66,8 @@ Due to a Replit platform limitation, expo-domain artifacts do not register their
 - **"Expo Metro"** workflow: runs the actual Metro bundler on port 9001 — **use this to get the QR code** — ALWAYS RUNNING
 - **"artifacts/mobile-app: expo"** workflow: runs a health check server on port 9000, always shows as FAILED (platform limitation, ignorable)
 
-To restart the Metro bundler: restart the **"Expo Metro"** workflow (not the artifact workflow).
+**"Expo Metro" is the authoritative run workflow.** It starts the API server, web app, and Metro bundler together. The "Project" run button points to "Expo Metro".
+To restart Metro: restart the **"Expo Metro"** workflow. The artifact workflow status (FAILED) is a platform limitation and can be ignored.
 
 ## Important Notes
 

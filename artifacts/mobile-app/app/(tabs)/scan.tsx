@@ -73,11 +73,12 @@ export default function ScanScreen() {
     try {
       const token = await getToken();
       const formData = new FormData();
-      formData.append("image", {
+      const filePayload = {
         uri: selectedImage.uri,
         type: selectedImage.mimeType ?? "image/jpeg",
         name: "scan.jpg",
-      } as unknown as Blob);
+      };
+      formData.append("image", filePayload as unknown as Blob);
 
       const baseUrl = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
       const response = await fetch(`${baseUrl}/api/ocr`, {
