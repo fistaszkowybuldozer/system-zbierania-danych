@@ -8,9 +8,11 @@ import {
   useCreateTag, 
   getListRecordsQueryKey, 
   getGetRecordsSummaryQueryKey,
-  getGetRecordQueryKey
+  getGetRecordQueryKey,
+  useGetMe,
+  getGetMeQueryKey
 } from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,8 +33,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useUser } from "@clerk/react";
+import { format } from "date-fns";
 
 export default function RecordEdit() {
   const { id: idStr } = useParams();
@@ -60,7 +62,7 @@ export default function RecordEdit() {
     if (record) {
       setTitle(record.title);
       setContent(record.content);
-      setSelectedTagIds(record.tags.map(t => t.id));
+      setSelectedTagIds(record.tags.map((t) => t.id));
     }
   }, [record]);
 
@@ -73,58 +75,31 @@ export default function RecordEdit() {
   const handleCreateTag = async (e: React.KeyboardEvent | React.MouseEvent) => {
     if ("key" in e && e.key !== "Enter") return;
     e.preventDefault();
-    
     if (!newTagName.trim()) return;
-
     try {
-      const tag = await createTag.mutateAsync({
-        data: { name: newTagName.trim() }
-      });
+      const tag = await createTag.mutateAsync({ data: { name: newTagName.trim() } });
       setSelectedTagIds((prev) => [...prev, tag.id]);
       setNewTagName("");
       queryClient.invalidateQueries({ queryKey: ["/api/tags"] });
-    } catch (err) {
-      toast({
-        title: "Błąd",
-        description: "Nie udało się utworzyć tagu.",
-        variant: "destructive"
-      });
+    } catch {
+      toast({ title: "Błąd", description: "Nie udało się utworzyć tagu.", variant: "destructive" });
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
     if (!title.trim() || !content.trim()) {
-      toast({
-        title: "Błąd",
-        description: "Tytuł i treść są wymagane.",
-        variant: "destructive"
-      });
+      toast({ title: "Błąd", description: "Tytuł i treść są wymagane.", variant: "destructive" });
       return;
     }
-
     try {
-      await updateRecord.mutateAsync({
-        id,
-        data: {
-          title,
-          content,
-          tagIds: selectedTagIds
-        }
-      });
-      
+      await updateRecord.mutateAsync({ id, data: { title, content, tagIds: selectedTagIds } });
       queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
-      
       toast({ title: "Sukces", description: "Zapisano zmiany." });
       setLocation("/records");
-    } catch (err) {
-      toast({
-        title: "Błąd",
-        description: "Wystąpił błąd podczas aktualizacji.",
-        variant: "destructive"
-      });
+    } catch {
+      toast({ title: "Błąd", description: "Wystąpił błąd podczas aktualizacji.", variant: "destructive" });
     }
   };
 
@@ -135,12 +110,8 @@ export default function RecordEdit() {
       queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() });
       toast({ title: "Sukces", description: "Rekord został usunięty." });
       setLocation("/records");
-    } catch (err) {
-      toast({
-        title: "Błąd",
-        description: "Nie udało się usunąć rekordu.",
-        variant: "destructive"
-      });
+    } catch {
+      toast({ title: "Błąd", description: "Nie udało się usunąć rekordu.", variant: "destructive" });
     }
   };
 
@@ -154,6 +125,62 @@ export default function RecordEdit() {
 
   const canEdit = me?.role === "administrator" || me?.role === "operator";
   const canDelete = me?.role === "administrator";
+
+  // Read-only view for viewers
+  if (!canEdit) {
+    return (
+      <div className="space-y-4 max-w-3xl mx-auto">
+        <div className="flex items-center gap-4">
+          <Link href="/records">
+            <Button variant="outline" size="icon">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Podgląd rekordu</h1>
+        </div>
+
+        <Card>
+          <CardContent className="pt-6 space-y-6">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tytuł</p>
+              <p className="text-base font-medium">{record.title}</p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Treść</p>
+              <p className="text-sm whitespace-pre-wrap">{record.content}</p>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tagi</p>
+              <div className="flex flex-wrap gap-2">
+                {record.tags.length === 0 ? (
+                  <span className="text-sm text-muted-foreground italic">Brak tagów</span>
+                ) : (
+                  record.tags.map((tag) => (
+                    <Badge key={tag.id} style={{ backgroundColor: tag.color, color: "white" }}>
+                      {tag.name}
+                    </Badge>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 pt-2 border-t">
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Źródło</p>
+                <Badge variant="outline">{record.source}</Badge>
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Data utworzenia</p>
+                <p className="text-sm">{format(new Date(record.createdAt), "dd.MM.yyyy HH:mm")}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
@@ -183,7 +210,12 @@ export default function RecordEdit() {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Anuluj</AlertDialogCancel>
-                <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Usuń</AlertDialogAction>
+                <AlertDialogAction
+                  onClick={handleDelete}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Usuń
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -199,7 +231,6 @@ export default function RecordEdit() {
                 id="title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                disabled={!canEdit}
                 placeholder="Wprowadź tytuł rekordu..."
               />
             </div>
@@ -210,7 +241,6 @@ export default function RecordEdit() {
                 id="content"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                disabled={!canEdit}
                 placeholder="Szczegóły rekordu..."
                 className="min-h-[150px]"
               />
@@ -226,45 +256,41 @@ export default function RecordEdit() {
                     <Badge
                       key={tag.id}
                       variant={isSelected ? "default" : "outline"}
-                      className={`px-3 py-1 ${canEdit ? 'cursor-pointer' : ''}`}
+                      className="px-3 py-1 cursor-pointer"
                       style={isSelected ? { backgroundColor: tag.color, color: 'white' } : { borderColor: tag.color, color: tag.color }}
-                      onClick={() => canEdit && toggleTag(tag.id)}
+                      onClick={() => toggleTag(tag.id)}
                     >
                       {tag.name}
-                      {isSelected && canEdit && <X className="ml-1 h-3 w-3 inline" />}
+                      {isSelected && <X className="ml-1 h-3 w-3 inline" />}
                     </Badge>
                   );
                 })}
               </div>
 
-              {canEdit && (
-                <div className="flex items-center gap-2 max-w-sm">
-                  <Input
-                    placeholder="Nowy tag..."
-                    value={newTagName}
-                    onChange={(e) => setNewTagName(e.target.value)}
-                    onKeyDown={handleCreateTag}
-                  />
-                  <Button 
-                    type="button" 
-                    variant="secondary" 
-                    onClick={handleCreateTag}
-                    disabled={!newTagName.trim() || createTag.isPending}
-                  >
-                    {createTag.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {canEdit && (
-              <div className="flex justify-end pt-4">
-                <Button type="submit" disabled={updateRecord.isPending}>
-                  {updateRecord.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Zapisz zmiany
+              <div className="flex items-center gap-2 max-w-sm">
+                <Input
+                  placeholder="Nowy tag..."
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  onKeyDown={handleCreateTag}
+                />
+                <Button 
+                  type="button" 
+                  variant="secondary" 
+                  onClick={handleCreateTag}
+                  disabled={!newTagName.trim() || createTag.isPending}
+                >
+                  {createTag.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 </Button>
               </div>
-            )}
+            </div>
+
+            <div className="flex justify-end pt-4">
+              <Button type="submit" disabled={updateRecord.isPending}>
+                {updateRecord.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Zapisz zmiany
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>

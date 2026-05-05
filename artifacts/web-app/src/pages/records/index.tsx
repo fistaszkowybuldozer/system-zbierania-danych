@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useListRecords, useListTags } from "@workspace/api-client-react";
+import { useListRecords, useListTags, useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
 import type { RecordSource } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { Plus, X } from "lucide-react";
+import { useUser } from "@clerk/react";
 
 export default function RecordsList() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
@@ -21,6 +22,8 @@ export default function RecordsList() {
   const [page, setPage] = useState(1);
   const limit = 20;
 
+  const { user } = useUser();
+  const { data: me } = useGetMe({ query: { enabled: !!user, queryKey: getGetMeQueryKey() } });
   const { data: tags } = useListTags();
 
   const { data, isLoading } = useListRecords({
@@ -31,6 +34,8 @@ export default function RecordsList() {
     limit,
     offset: (page - 1) * limit,
   });
+
+  const canEdit = me?.role === "administrator" || me?.role === "operator";
 
   const hasActiveFilters =
     sourceFilter !== "all" || tagFilter !== "all" || dateFrom !== "" || dateTo !== "";
@@ -47,12 +52,14 @@ export default function RecordsList() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold tracking-tight">Rekordy</h1>
-        <Link href="/records/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Dodaj rekord
-          </Button>
-        </Link>
+        {canEdit && (
+          <Link href="/records/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Dodaj rekord
+            </Button>
+          </Link>
+        )}
       </div>
 
       <Card>
@@ -140,13 +147,13 @@ export default function RecordsList() {
                     <TableHead>Źródło</TableHead>
                     <TableHead>Tagi</TableHead>
                     <TableHead>Data utworzenia</TableHead>
-                    <TableHead className="text-right">Akcje</TableHead>
+                    {canEdit && <TableHead className="text-right">Akcje</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {(data?.records?.length ?? 0) === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center text-muted-foreground h-24">
+                      <TableCell colSpan={canEdit ? 5 : 4} className="text-center text-muted-foreground h-24">
                         Brak rekordów
                       </TableCell>
                     </TableRow>
@@ -171,13 +178,15 @@ export default function RecordsList() {
                           </div>
                         </TableCell>
                         <TableCell>{format(new Date(record.createdAt), "yyyy-MM-dd HH:mm")}</TableCell>
-                        <TableCell className="text-right">
-                          <Link href={`/records/${record.id}`}>
-                            <Button variant="ghost" size="sm">
-                              Edytuj
-                            </Button>
-                          </Link>
-                        </TableCell>
+                        {canEdit && (
+                          <TableCell className="text-right">
+                            <Link href={`/records/${record.id}`}>
+                              <Button variant="ghost" size="sm">
+                                Edytuj
+                              </Button>
+                            </Link>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))
                   )}
@@ -186,7 +195,6 @@ export default function RecordsList() {
             </div>
           )}
 
-          {/* Pagination */}
           {(data?.total ?? 0) > limit && (
             <div className="flex items-center justify-between mt-4">
               <p className="text-sm text-muted-foreground">

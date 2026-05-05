@@ -1,31 +1,35 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { 
   useListReportDefinitions, 
-  useRunReportDefinition, 
   getRunReportDefinitionQueryKey 
 } from "@workspace/api-client-react";
+import { getRecordsSummary } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, Play } from "lucide-react";
+import { Loader2, Play, RefreshCw } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { runReportDefinition } from "@workspace/api-client-react";
 
 export default function ReportsList() {
   const { data: reports, isLoading } = useListReportDefinitions();
   const [activeReportId, setActiveReportId] = useState<number | null>(null);
+  const [runKey, setRunKey] = useState(0);
 
-  const { data: runResult, isFetching: isRunning } = useRunReportDefinition(
-    activeReportId as number,
-    {
-      query: {
-        enabled: activeReportId !== null,
-        queryKey: getRunReportDefinitionQueryKey(activeReportId as number),
-      },
-    }
-  );
+  const { data: runResult, isFetching: isRunning } = useQuery({
+    queryKey: [...getRunReportDefinitionQueryKey(activeReportId as number), runKey],
+    queryFn: () => runReportDefinition(activeReportId as number),
+    enabled: activeReportId !== null,
+  });
 
   const handleRunReport = (id: number) => {
-    setActiveReportId(id);
+    if (id === activeReportId) {
+      setRunKey((k) => k + 1);
+    } else {
+      setActiveReportId(id);
+      setRunKey(0);
+    }
   };
 
   return (
@@ -58,10 +62,12 @@ export default function ReportsList() {
                 >
                   {isRunning && activeReportId === report.id ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : activeReportId === report.id ? (
+                    <RefreshCw className="mr-2 h-4 w-4" />
                   ) : (
                     <Play className="mr-2 h-4 w-4" />
                   )}
-                  Uruchom
+                  {activeReportId === report.id ? "Odśwież" : "Uruchom"}
                 </Button>
               </CardContent>
             </Card>
