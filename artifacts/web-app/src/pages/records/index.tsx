@@ -147,13 +147,13 @@ export default function RecordsList() {
                     <TableHead>Źródło</TableHead>
                     <TableHead>Tagi</TableHead>
                     <TableHead>Data utworzenia</TableHead>
-                    {canEdit && <TableHead className="text-right">Akcje</TableHead>}
+                    <TableHead className="text-right">Akcje</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {(data?.records?.length ?? 0) === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={canEdit ? 5 : 4} className="text-center text-muted-foreground h-24">
+                      <TableCell colSpan={5} className="text-center text-muted-foreground h-24">
                         Brak rekordów
                       </TableCell>
                     </TableRow>
@@ -178,15 +178,13 @@ export default function RecordsList() {
                           </div>
                         </TableCell>
                         <TableCell>{format(new Date(record.createdAt), "yyyy-MM-dd HH:mm")}</TableCell>
-                        {canEdit && (
-                          <TableCell className="text-right">
-                            <Link href={`/records/${record.id}`}>
-                              <Button variant="ghost" size="sm">
-                                Edytuj
-                              </Button>
-                            </Link>
-                          </TableCell>
-                        )}
+                        <TableCell className="text-right">
+                          <Link href={`/records/${record.id}`}>
+                            <Button variant="ghost" size="sm">
+                              {canEdit ? "Edytuj" : "Szczegóły"}
+                            </Button>
+                          </Link>
+                        </TableCell>
                       </TableRow>
                     ))
                   )}
