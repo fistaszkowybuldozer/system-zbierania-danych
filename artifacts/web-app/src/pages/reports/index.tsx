@@ -1,16 +1,15 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { 
   useListReportDefinitions, 
-  getRunReportDefinitionQueryKey 
+  getRunReportDefinitionQueryKey,
+  runReportDefinition
 } from "@workspace/api-client-react";
-import { getRecordsSummary } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Loader2, Play, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { runReportDefinition } from "@workspace/api-client-react";
 
 export default function ReportsList() {
   const { data: reports, isLoading } = useListReportDefinitions();
@@ -54,8 +53,8 @@ export default function ReportsList() {
                 <CardDescription>{report.description || "Brak opisu"}</CardDescription>
               </CardHeader>
               <CardContent>
-                <Button 
-                  onClick={() => handleRunReport(report.id)} 
+                <Button
+                  onClick={() => handleRunReport(report.id)}
                   variant={activeReportId === report.id ? "default" : "outline"}
                   disabled={isRunning && activeReportId === report.id}
                   className="w-full"

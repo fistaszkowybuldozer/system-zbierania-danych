@@ -10,7 +10,8 @@ import {
   getGetRecordsSummaryQueryKey,
   getGetRecordQueryKey,
   useGetMe,
-  getGetMeQueryKey
+  getGetMeQueryKey,
+  getListTagsQueryKey
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -80,7 +81,7 @@ export default function RecordEdit() {
       const tag = await createTag.mutateAsync({ data: { name: newTagName.trim() } });
       setSelectedTagIds((prev) => [...prev, tag.id]);
       setNewTagName("");
-      queryClient.invalidateQueries({ queryKey: ["/api/tags"] });
+      queryClient.invalidateQueries({ queryKey: getListTagsQueryKey() });
     } catch {
       toast({ title: "Błąd", description: "Nie udało się utworzyć tagu.", variant: "destructive" });
     }

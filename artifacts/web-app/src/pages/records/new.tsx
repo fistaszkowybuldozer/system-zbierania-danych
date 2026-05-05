@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { useCreateRecord, useListTags, useCreateTag, getListRecordsQueryKey, getGetRecordsSummaryQueryKey } from "@workspace/api-client-react";
+import { useCreateRecord, useListTags, useCreateTag, getListRecordsQueryKey, getGetRecordsSummaryQueryKey, getListTagsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,7 +44,7 @@ export default function RecordNew() {
       });
       setSelectedTagIds((prev) => [...prev, tag.id]);
       setNewTagName("");
-      queryClient.invalidateQueries({ queryKey: ["/api/tags"] });
+      queryClient.invalidateQueries({ queryKey: getListTagsQueryKey() });
     } catch (err) {
       toast({
         title: "Błąd",
