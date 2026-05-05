@@ -24,12 +24,12 @@ args = "Expo Metro"
 name = "Expo Metro"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/mobile-app run expo"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/api-server run dev & pnpm --filter @workspace/web-app run dev & pnpm --filter @workspace/mobile-app run expo; wait"
 
 [agent]
 stack = "PNPM_WORKSPACE"
