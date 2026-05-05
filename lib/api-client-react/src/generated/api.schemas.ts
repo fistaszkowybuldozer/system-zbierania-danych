@@ -5,6 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface OcrResult {
+  /** Proposed document title */
+  title: string;
+  /** Full extracted text content */
+  content: string;
+  /** Suggested tag names based on content */
+  suggestedTags: string[];
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -191,4 +200,9 @@ export type ListRecordsParams = {
   to?: string;
   limit?: number;
   offset?: number;
+};
+
+export type ExtractTextFromImageBody = {
+  /** Image file (JPEG, PNG, or WebP, max 10 MB) */
+  image: Blob;
 };

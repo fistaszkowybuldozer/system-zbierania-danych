@@ -21,10 +21,13 @@ import type {
   CreateRecordBody,
   CreateReportDefinitionBody,
   CreateTagBody,
+  ErrorResponse,
+  ExtractTextFromImageBody,
   ForbiddenResponse,
   HealthStatus,
   ListRecordsParams,
   NotFoundResponse,
+  OcrResult,
   RecordListResponse,
   RecordWithTags,
   RecordsSummary,
@@ -1244,6 +1247,107 @@ export const useDeleteRecord = <
   TContext
 > => {
   return useMutation(getDeleteRecordMutationOptions(options));
+};
+
+/**
+ * @summary Extract text from an image using AI vision (admin/operator only)
+ */
+export const getExtractTextFromImageUrl = () => {
+  return `/api/ocr`;
+};
+
+export const extractTextFromImage = async (
+  extractTextFromImageBody: ExtractTextFromImageBody,
+  options?: RequestInit,
+): Promise<OcrResult> => {
+  const formData = new FormData();
+  formData.append(`image`, extractTextFromImageBody.image);
+
+  return customFetch<OcrResult>(getExtractTextFromImageUrl(), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getExtractTextFromImageMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | ErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof extractTextFromImage>>,
+    TError,
+    { data: BodyType<ExtractTextFromImageBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof extractTextFromImage>>,
+  TError,
+  { data: BodyType<ExtractTextFromImageBody> },
+  TContext
+> => {
+  const mutationKey = ["extractTextFromImage"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof extractTextFromImage>>,
+    { data: BodyType<ExtractTextFromImageBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return extractTextFromImage(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ExtractTextFromImageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof extractTextFromImage>>
+>;
+export type ExtractTextFromImageMutationBody =
+  BodyType<ExtractTextFromImageBody>;
+export type ExtractTextFromImageMutationError = ErrorType<
+  BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ErrorResponse
+>;
+
+/**
+ * @summary Extract text from an image using AI vision (admin/operator only)
+ */
+export const useExtractTextFromImage = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | ErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof extractTextFromImage>>,
+    TError,
+    { data: BodyType<ExtractTextFromImageBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof extractTextFromImage>>,
+  TError,
+  { data: BodyType<ExtractTextFromImageBody> },
+  TContext
+> => {
+  return useMutation(getExtractTextFromImageMutationOptions(options));
 };
 
 /**

@@ -18,6 +18,8 @@ tags:
     description: Record management
   - name: reports
     description: Report definitions and execution
+  - name: ocr
+    description: OCR text extraction from images
 
 paths:
   /healthz:
@@ -350,6 +352,63 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # ── OCR ──────────────────────────────────────────────────────────────────────
+  /ocr:
+    post:
+      operationId: extractTextFromImage
+      tags: [ocr]
+      summary: Extract text from an image using AI vision (admin/operator only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: Image file (JPEG, PNG, or WebP, max 10 MB)
+              required: [image]
+      responses:
+        "200":
+          description: Extracted text and metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OcrResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: File too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: AI API error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: AI API rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ── Reports ──────────────────────────────────────────────────────────────────
   /report-definitions:
     get:
@@ -488,6 +547,22 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    OcrResult:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Proposed document title
+        content:
+          type: string
+          description: Full extracted text content
+        suggestedTags:
+          type: array
+          items:
+            type: string
+          description: Suggested tag names based on content
+      required: [title, content, suggestedTags]
+
     HealthStatus:
       type: object
       properties:

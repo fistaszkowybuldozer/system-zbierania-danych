@@ -264,6 +264,23 @@ export const DeleteRecordResponse = zod.object({
 });
 
 /**
+ * @summary Extract text from an image using AI vision (admin/operator only)
+ */
+export const ExtractTextFromImageBody = zod.object({
+  image: zod
+    .instanceof(File)
+    .describe("Image file (JPEG, PNG, or WebP, max 10 MB)"),
+});
+
+export const ExtractTextFromImageResponse = zod.object({
+  title: zod.string().describe("Proposed document title"),
+  content: zod.string().describe("Full extracted text content"),
+  suggestedTags: zod
+    .array(zod.string())
+    .describe("Suggested tag names based on content"),
+});
+
+/**
  * @summary List all report definitions
  */
 export const ListReportDefinitionsResponseItem = zod.object({
