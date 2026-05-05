@@ -15,6 +15,16 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
+ * @summary List all available roles
+ */
+export const ListRolesResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string(),
+});
+export const ListRolesResponse = zod.array(ListRolesResponseItem);
+
+/**
  * @summary Get current user
  */
 export const GetMeResponse = zod.object({

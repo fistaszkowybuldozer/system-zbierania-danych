@@ -9,6 +9,12 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface Role {
+  id: number;
+  name: string;
+  description: string;
+}
+
 export interface ErrorResponse {
   error: string;
 }

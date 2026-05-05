@@ -1,19 +1,17 @@
-import { pgTable, text, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-
-export const userRoleEnum = pgEnum("user_role", [
-  "administrator",
-  "operator",
-  "viewer",
-]);
+import { rolesTable } from "./roles";
 
 export const usersTable = pgTable("users", {
   id: text("id").primaryKey(), // Clerk user ID
   email: text("email").notNull(),
   firstName: text("first_name"),
   lastName: text("last_name"),
-  role: userRoleEnum("role").notNull().default("viewer"),
+  roleId: integer("role_id")
+    .notNull()
+    .references(() => rolesTable.id)
+    .default(3), // default to "viewer" (seeded as id=3)
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
