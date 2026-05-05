@@ -5,18 +5,41 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  BadRequestResponse,
+  CreateRecordBody,
+  CreateReportDefinitionBody,
+  CreateTagBody,
+  ForbiddenResponse,
+  HealthStatus,
+  ListRecordsParams,
+  NotFoundResponse,
+  RecordListResponse,
+  RecordWithTags,
+  RecordsSummary,
+  ReportDefinition,
+  ReportRunResult,
+  SuccessResponse,
+  Tag,
+  UnauthorizedResponse,
+  UpdateRecordBody,
+  UpdateRoleBody,
+  User,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -25,7 +48,6 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const getHealthCheckUrl = () => {
@@ -92,6 +114,1483 @@ export function useHealthCheck<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getHealthCheckQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get current user
+ */
+export const getGetMeUrl = () => {
+  return `/api/users/me`;
+};
+
+export const getMe = async (options?: RequestInit): Promise<User> => {
+  return customFetch<User>(getGetMeUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMeQueryKey = () => {
+  return [`/api/users/me`] as const;
+};
+
+export const getGetMeQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMe>>,
+  TError = ErrorType<UnauthorizedResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMeQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMe>>> = ({
+    signal,
+  }) => getMe({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMe>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>;
+export type GetMeQueryError = ErrorType<UnauthorizedResponse>;
+
+/**
+ * @summary Get current user
+ */
+
+export function useGetMe<
+  TData = Awaited<ReturnType<typeof getMe>>,
+  TError = ErrorType<UnauthorizedResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMeQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all users (admin only)
+ */
+export const getListUsersUrl = () => {
+  return `/api/users`;
+};
+
+export const listUsers = async (options?: RequestInit): Promise<User[]> => {
+  return customFetch<User[]>(getListUsersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListUsersQueryKey = () => {
+  return [`/api/users`] as const;
+};
+
+export const getListUsersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listUsers>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListUsersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listUsers>>> = ({
+    signal,
+  }) => listUsers({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listUsers>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListUsersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listUsers>>
+>;
+export type ListUsersQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse
+>;
+
+/**
+ * @summary List all users (admin only)
+ */
+
+export function useListUsers<
+  TData = Awaited<ReturnType<typeof listUsers>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListUsersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update user role (admin only)
+ */
+export const getUpdateUserRoleUrl = (id: string) => {
+  return `/api/users/${id}/role`;
+};
+
+export const updateUserRole = async (
+  id: string,
+  updateRoleBody: UpdateRoleBody,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getUpdateUserRoleUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateRoleBody),
+  });
+};
+
+export const getUpdateUserRoleMutationOptions = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateUserRole>>,
+    TError,
+    { id: string; data: BodyType<UpdateRoleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateUserRole>>,
+  TError,
+  { id: string; data: BodyType<UpdateRoleBody> },
+  TContext
+> => {
+  const mutationKey = ["updateUserRole"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateUserRole>>,
+    { id: string; data: BodyType<UpdateRoleBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateUserRole(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateUserRoleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateUserRole>>
+>;
+export type UpdateUserRoleMutationBody = BodyType<UpdateRoleBody>;
+export type UpdateUserRoleMutationError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Update user role (admin only)
+ */
+export const useUpdateUserRole = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateUserRole>>,
+    TError,
+    { id: string; data: BodyType<UpdateRoleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateUserRole>>,
+  TError,
+  { id: string; data: BodyType<UpdateRoleBody> },
+  TContext
+> => {
+  return useMutation(getUpdateUserRoleMutationOptions(options));
+};
+
+/**
+ * @summary List all tags
+ */
+export const getListTagsUrl = () => {
+  return `/api/tags`;
+};
+
+export const listTags = async (options?: RequestInit): Promise<Tag[]> => {
+  return customFetch<Tag[]>(getListTagsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListTagsQueryKey = () => {
+  return [`/api/tags`] as const;
+};
+
+export const getListTagsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listTags>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListTagsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listTags>>> = ({
+    signal,
+  }) => listTags({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listTags>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListTagsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listTags>>
+>;
+export type ListTagsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all tags
+ */
+
+export function useListTags<
+  TData = Awaited<ReturnType<typeof listTags>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListTagsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a tag
+ */
+export const getCreateTagUrl = () => {
+  return `/api/tags`;
+};
+
+export const createTag = async (
+  createTagBody: CreateTagBody,
+  options?: RequestInit,
+): Promise<Tag> => {
+  return customFetch<Tag>(getCreateTagUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createTagBody),
+  });
+};
+
+export const getCreateTagMutationOptions = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createTag>>,
+    TError,
+    { data: BodyType<CreateTagBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createTag>>,
+  TError,
+  { data: BodyType<CreateTagBody> },
+  TContext
+> => {
+  const mutationKey = ["createTag"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createTag>>,
+    { data: BodyType<CreateTagBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createTag(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateTagMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createTag>>
+>;
+export type CreateTagMutationBody = BodyType<CreateTagBody>;
+export type CreateTagMutationError = ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Create a tag
+ */
+export const useCreateTag = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createTag>>,
+    TError,
+    { data: BodyType<CreateTagBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createTag>>,
+  TError,
+  { data: BodyType<CreateTagBody> },
+  TContext
+> => {
+  return useMutation(getCreateTagMutationOptions(options));
+};
+
+/**
+ * @summary Update a tag
+ */
+export const getUpdateTagUrl = (id: number) => {
+  return `/api/tags/${id}`;
+};
+
+export const updateTag = async (
+  id: number,
+  createTagBody: CreateTagBody,
+  options?: RequestInit,
+): Promise<Tag> => {
+  return customFetch<Tag>(getUpdateTagUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createTagBody),
+  });
+};
+
+export const getUpdateTagMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateTag>>,
+    TError,
+    { id: number; data: BodyType<CreateTagBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateTag>>,
+  TError,
+  { id: number; data: BodyType<CreateTagBody> },
+  TContext
+> => {
+  const mutationKey = ["updateTag"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateTag>>,
+    { id: number; data: BodyType<CreateTagBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateTag(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateTagMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateTag>>
+>;
+export type UpdateTagMutationBody = BodyType<CreateTagBody>;
+export type UpdateTagMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Update a tag
+ */
+export const useUpdateTag = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateTag>>,
+    TError,
+    { id: number; data: BodyType<CreateTagBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateTag>>,
+  TError,
+  { id: number; data: BodyType<CreateTagBody> },
+  TContext
+> => {
+  return useMutation(getUpdateTagMutationOptions(options));
+};
+
+/**
+ * @summary Delete a tag (admin only)
+ */
+export const getDeleteTagUrl = (id: number) => {
+  return `/api/tags/${id}`;
+};
+
+export const deleteTag = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getDeleteTagUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteTagMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTag>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteTag>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteTag"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteTag>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteTag(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteTagMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteTag>>
+>;
+
+export type DeleteTagMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Delete a tag (admin only)
+ */
+export const useDeleteTag = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTag>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTag>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteTagMutationOptions(options));
+};
+
+/**
+ * @summary List records with optional filters
+ */
+export const getListRecordsUrl = (params?: ListRecordsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/records?${stringifiedParams}`
+    : `/api/records`;
+};
+
+export const listRecords = async (
+  params?: ListRecordsParams,
+  options?: RequestInit,
+): Promise<RecordListResponse> => {
+  return customFetch<RecordListResponse>(getListRecordsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListRecordsQueryKey = (params?: ListRecordsParams) => {
+  return [`/api/records`, ...(params ? [params] : [])] as const;
+};
+
+export const getListRecordsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRecords>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListRecordsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listRecords>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListRecordsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listRecords>>> = ({
+    signal,
+  }) => listRecords(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRecords>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRecordsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRecords>>
+>;
+export type ListRecordsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List records with optional filters
+ */
+
+export function useListRecords<
+  TData = Awaited<ReturnType<typeof listRecords>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListRecordsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listRecords>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRecordsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a record
+ */
+export const getCreateRecordUrl = () => {
+  return `/api/records`;
+};
+
+export const createRecord = async (
+  createRecordBody: CreateRecordBody,
+  options?: RequestInit,
+): Promise<RecordWithTags> => {
+  return customFetch<RecordWithTags>(getCreateRecordUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createRecordBody),
+  });
+};
+
+export const getCreateRecordMutationOptions = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecord>>,
+    TError,
+    { data: BodyType<CreateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRecord>>,
+  TError,
+  { data: BodyType<CreateRecordBody> },
+  TContext
+> => {
+  const mutationKey = ["createRecord"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRecord>>,
+    { data: BodyType<CreateRecordBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createRecord(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createRecord>>
+>;
+export type CreateRecordMutationBody = BodyType<CreateRecordBody>;
+export type CreateRecordMutationError = ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Create a record
+ */
+export const useCreateRecord = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecord>>,
+    TError,
+    { data: BodyType<CreateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createRecord>>,
+  TError,
+  { data: BodyType<CreateRecordBody> },
+  TContext
+> => {
+  return useMutation(getCreateRecordMutationOptions(options));
+};
+
+/**
+ * @summary Get aggregate summary of records
+ */
+export const getGetRecordsSummaryUrl = () => {
+  return `/api/records/summary`;
+};
+
+export const getRecordsSummary = async (
+  options?: RequestInit,
+): Promise<RecordsSummary> => {
+  return customFetch<RecordsSummary>(getGetRecordsSummaryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRecordsSummaryQueryKey = () => {
+  return [`/api/records/summary`] as const;
+};
+
+export const getGetRecordsSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRecordsSummary>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getRecordsSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRecordsSummaryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRecordsSummary>>
+  > = ({ signal }) => getRecordsSummary({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRecordsSummary>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRecordsSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRecordsSummary>>
+>;
+export type GetRecordsSummaryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get aggregate summary of records
+ */
+
+export function useGetRecordsSummary<
+  TData = Awaited<ReturnType<typeof getRecordsSummary>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getRecordsSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRecordsSummaryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a single record
+ */
+export const getGetRecordUrl = (id: number) => {
+  return `/api/records/${id}`;
+};
+
+export const getRecord = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RecordWithTags> => {
+  return customFetch<RecordWithTags>(getGetRecordUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRecordQueryKey = (id: number) => {
+  return [`/api/records/${id}`] as const;
+};
+
+export const getGetRecordQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRecord>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRecord>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRecordQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getRecord>>> = ({
+    signal,
+  }) => getRecord(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getRecord>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetRecordQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRecord>>
+>;
+export type GetRecordQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Get a single record
+ */
+
+export function useGetRecord<
+  TData = Awaited<ReturnType<typeof getRecord>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRecord>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRecordQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update a record
+ */
+export const getUpdateRecordUrl = (id: number) => {
+  return `/api/records/${id}`;
+};
+
+export const updateRecord = async (
+  id: number,
+  updateRecordBody: UpdateRecordBody,
+  options?: RequestInit,
+): Promise<RecordWithTags> => {
+  return customFetch<RecordWithTags>(getUpdateRecordUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateRecordBody),
+  });
+};
+
+export const getUpdateRecordMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRecord>>,
+    TError,
+    { id: number; data: BodyType<UpdateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateRecord>>,
+  TError,
+  { id: number; data: BodyType<UpdateRecordBody> },
+  TContext
+> => {
+  const mutationKey = ["updateRecord"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateRecord>>,
+    { id: number; data: BodyType<UpdateRecordBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateRecord(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateRecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateRecord>>
+>;
+export type UpdateRecordMutationBody = BodyType<UpdateRecordBody>;
+export type UpdateRecordMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Update a record
+ */
+export const useUpdateRecord = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRecord>>,
+    TError,
+    { id: number; data: BodyType<UpdateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateRecord>>,
+  TError,
+  { id: number; data: BodyType<UpdateRecordBody> },
+  TContext
+> => {
+  return useMutation(getUpdateRecordMutationOptions(options));
+};
+
+/**
+ * @summary Delete a record (admin only)
+ */
+export const getDeleteRecordUrl = (id: number) => {
+  return `/api/records/${id}`;
+};
+
+export const deleteRecord = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getDeleteRecordUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteRecordMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRecord>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteRecord>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteRecord"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteRecord>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteRecord(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteRecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteRecord>>
+>;
+
+export type DeleteRecordMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Delete a record (admin only)
+ */
+export const useDeleteRecord = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRecord>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteRecord>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteRecordMutationOptions(options));
+};
+
+/**
+ * @summary List all report definitions
+ */
+export const getListReportDefinitionsUrl = () => {
+  return `/api/report-definitions`;
+};
+
+export const listReportDefinitions = async (
+  options?: RequestInit,
+): Promise<ReportDefinition[]> => {
+  return customFetch<ReportDefinition[]>(getListReportDefinitionsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListReportDefinitionsQueryKey = () => {
+  return [`/api/report-definitions`] as const;
+};
+
+export const getListReportDefinitionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listReportDefinitions>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listReportDefinitions>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListReportDefinitionsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listReportDefinitions>>
+  > = ({ signal }) => listReportDefinitions({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listReportDefinitions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListReportDefinitionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listReportDefinitions>>
+>;
+export type ListReportDefinitionsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all report definitions
+ */
+
+export function useListReportDefinitions<
+  TData = Awaited<ReturnType<typeof listReportDefinitions>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listReportDefinitions>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListReportDefinitionsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a report definition (admin only)
+ */
+export const getCreateReportDefinitionUrl = () => {
+  return `/api/report-definitions`;
+};
+
+export const createReportDefinition = async (
+  createReportDefinitionBody: CreateReportDefinitionBody,
+  options?: RequestInit,
+): Promise<ReportDefinition> => {
+  return customFetch<ReportDefinition>(getCreateReportDefinitionUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createReportDefinitionBody),
+  });
+};
+
+export const getCreateReportDefinitionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createReportDefinition>>,
+    TError,
+    { data: BodyType<CreateReportDefinitionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createReportDefinition>>,
+  TError,
+  { data: BodyType<CreateReportDefinitionBody> },
+  TContext
+> => {
+  const mutationKey = ["createReportDefinition"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createReportDefinition>>,
+    { data: BodyType<CreateReportDefinitionBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createReportDefinition(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateReportDefinitionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createReportDefinition>>
+>;
+export type CreateReportDefinitionMutationBody =
+  BodyType<CreateReportDefinitionBody>;
+export type CreateReportDefinitionMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a report definition (admin only)
+ */
+export const useCreateReportDefinition = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createReportDefinition>>,
+    TError,
+    { data: BodyType<CreateReportDefinitionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createReportDefinition>>,
+  TError,
+  { data: BodyType<CreateReportDefinitionBody> },
+  TContext
+> => {
+  return useMutation(getCreateReportDefinitionMutationOptions(options));
+};
+
+/**
+ * @summary Update a report definition (admin only)
+ */
+export const getUpdateReportDefinitionUrl = (id: number) => {
+  return `/api/report-definitions/${id}`;
+};
+
+export const updateReportDefinition = async (
+  id: number,
+  createReportDefinitionBody: CreateReportDefinitionBody,
+  options?: RequestInit,
+): Promise<ReportDefinition> => {
+  return customFetch<ReportDefinition>(getUpdateReportDefinitionUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createReportDefinitionBody),
+  });
+};
+
+export const getUpdateReportDefinitionMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateReportDefinition>>,
+    TError,
+    { id: number; data: BodyType<CreateReportDefinitionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateReportDefinition>>,
+  TError,
+  { id: number; data: BodyType<CreateReportDefinitionBody> },
+  TContext
+> => {
+  const mutationKey = ["updateReportDefinition"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateReportDefinition>>,
+    { id: number; data: BodyType<CreateReportDefinitionBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateReportDefinition(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateReportDefinitionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateReportDefinition>>
+>;
+export type UpdateReportDefinitionMutationBody =
+  BodyType<CreateReportDefinitionBody>;
+export type UpdateReportDefinitionMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Update a report definition (admin only)
+ */
+export const useUpdateReportDefinition = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateReportDefinition>>,
+    TError,
+    { id: number; data: BodyType<CreateReportDefinitionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateReportDefinition>>,
+  TError,
+  { id: number; data: BodyType<CreateReportDefinitionBody> },
+  TContext
+> => {
+  return useMutation(getUpdateReportDefinitionMutationOptions(options));
+};
+
+/**
+ * @summary Delete a report definition (admin only)
+ */
+export const getDeleteReportDefinitionUrl = (id: number) => {
+  return `/api/report-definitions/${id}`;
+};
+
+export const deleteReportDefinition = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getDeleteReportDefinitionUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteReportDefinitionMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteReportDefinition>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteReportDefinition>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteReportDefinition"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteReportDefinition>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteReportDefinition(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteReportDefinitionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteReportDefinition>>
+>;
+
+export type DeleteReportDefinitionMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Delete a report definition (admin only)
+ */
+export const useDeleteReportDefinition = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteReportDefinition>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteReportDefinition>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteReportDefinitionMutationOptions(options));
+};
+
+/**
+ * @summary Execute a report and return results
+ */
+export const getRunReportDefinitionUrl = (id: number) => {
+  return `/api/report-definitions/${id}/run`;
+};
+
+export const runReportDefinition = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ReportRunResult> => {
+  return customFetch<ReportRunResult>(getRunReportDefinitionUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getRunReportDefinitionQueryKey = (id: number) => {
+  return [`/api/report-definitions/${id}/run`] as const;
+};
+
+export const getRunReportDefinitionQueryOptions = <
+  TData = Awaited<ReturnType<typeof runReportDefinition>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof runReportDefinition>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getRunReportDefinitionQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof runReportDefinition>>
+  > = ({ signal }) => runReportDefinition(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof runReportDefinition>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type RunReportDefinitionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof runReportDefinition>>
+>;
+export type RunReportDefinitionQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Execute a report and return results
+ */
+
+export function useRunReportDefinition<
+  TData = Awaited<ReturnType<typeof runReportDefinition>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof runReportDefinition>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getRunReportDefinitionQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

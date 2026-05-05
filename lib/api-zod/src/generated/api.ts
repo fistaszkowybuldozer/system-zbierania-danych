@@ -8,9 +8,320 @@
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
+});
+
+/**
+ * @summary Get current user
+ */
+export const GetMeResponse = zod.object({
+  id: zod.string(),
+  email: zod.string(),
+  firstName: zod.string().nullish(),
+  lastName: zod.string().nullish(),
+  role: zod.enum(["administrator", "operator", "viewer"]),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List all users (admin only)
+ */
+export const ListUsersResponseItem = zod.object({
+  id: zod.string(),
+  email: zod.string(),
+  firstName: zod.string().nullish(),
+  lastName: zod.string().nullish(),
+  role: zod.enum(["administrator", "operator", "viewer"]),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListUsersResponse = zod.array(ListUsersResponseItem);
+
+/**
+ * @summary Update user role (admin only)
+ */
+export const UpdateUserRoleParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const UpdateUserRoleBody = zod.object({
+  role: zod.enum(["administrator", "operator", "viewer"]),
+});
+
+export const UpdateUserRoleResponse = zod.object({
+  id: zod.string(),
+  email: zod.string(),
+  firstName: zod.string().nullish(),
+  lastName: zod.string().nullish(),
+  role: zod.enum(["administrator", "operator", "viewer"]),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List all tags
+ */
+export const ListTagsResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  color: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+export const ListTagsResponse = zod.array(ListTagsResponseItem);
+
+/**
+ * @summary Create a tag
+ */
+export const CreateTagBody = zod.object({
+  name: zod.string(),
+  color: zod.string().optional(),
+});
+
+/**
+ * @summary Update a tag
+ */
+export const UpdateTagParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateTagBody = zod.object({
+  name: zod.string(),
+  color: zod.string().optional(),
+});
+
+export const UpdateTagResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  color: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a tag (admin only)
+ */
+export const DeleteTagParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteTagResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary List records with optional filters
+ */
+export const listRecordsQueryLimitDefault = 50;
+export const listRecordsQueryOffsetDefault = 0;
+
+export const ListRecordsQueryParams = zod.object({
+  tagId: zod.coerce.number().optional(),
+  source: zod.enum(["web_form", "mobile", "api"]).optional(),
+  from: zod.date().optional(),
+  to: zod.date().optional(),
+  limit: zod.coerce.number().default(listRecordsQueryLimitDefault),
+  offset: zod.coerce.number().default(listRecordsQueryOffsetDefault),
+});
+
+export const ListRecordsResponse = zod.object({
+  records: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      content: zod.string(),
+      source: zod.enum(["web_form", "mobile", "api"]),
+      createdBy: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+      tags: zod.array(
+        zod.object({
+          id: zod.number(),
+          name: zod.string(),
+          color: zod.string(),
+        }),
+      ),
+    }),
+  ),
+  total: zod.number(),
+});
+
+/**
+ * @summary Create a record
+ */
+export const CreateRecordBody = zod.object({
+  title: zod.string(),
+  content: zod.string().optional(),
+  source: zod.enum(["web_form", "mobile", "api"]).optional(),
+  tagIds: zod.array(zod.number()).optional(),
+});
+
+/**
+ * @summary Get aggregate summary of records
+ */
+export const GetRecordsSummaryResponse = zod.object({
+  total: zod.number(),
+  bySource: zod.array(
+    zod.object({
+      source: zod.enum(["web_form", "mobile", "api"]),
+      count: zod.number(),
+    }),
+  ),
+  byMonth: zod.array(
+    zod.object({
+      month: zod.string(),
+      count: zod.number(),
+    }),
+  ),
+  byTag: zod.array(
+    zod.object({
+      tagId: zod.number(),
+      tagName: zod.string(),
+      tagColor: zod.string(),
+      count: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Get a single record
+ */
+export const GetRecordParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetRecordResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  source: zod.enum(["web_form", "mobile", "api"]),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  tags: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      color: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary Update a record
+ */
+export const UpdateRecordParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateRecordBody = zod.object({
+  title: zod.string().optional(),
+  content: zod.string().optional(),
+  tagIds: zod.array(zod.number()).optional(),
+});
+
+export const UpdateRecordResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  source: zod.enum(["web_form", "mobile", "api"]),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  tags: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      color: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a record (admin only)
+ */
+export const DeleteRecordParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteRecordResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary List all report definitions
+ */
+export const ListReportDefinitionsResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string(),
+  queryConfig: zod.record(zod.string(), zod.unknown()),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListReportDefinitionsResponse = zod.array(
+  ListReportDefinitionsResponseItem,
+);
+
+/**
+ * @summary Create a report definition (admin only)
+ */
+export const CreateReportDefinitionBody = zod.object({
+  name: zod.string(),
+  description: zod.string().optional(),
+  queryConfig: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+/**
+ * @summary Update a report definition (admin only)
+ */
+export const UpdateReportDefinitionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateReportDefinitionBody = zod.object({
+  name: zod.string(),
+  description: zod.string().optional(),
+  queryConfig: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+export const UpdateReportDefinitionResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string(),
+  queryConfig: zod.record(zod.string(), zod.unknown()),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a report definition (admin only)
+ */
+export const DeleteReportDefinitionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteReportDefinitionResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Execute a report and return results
+ */
+export const RunReportDefinitionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const RunReportDefinitionResponse = zod.object({
+  report: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    description: zod.string(),
+    queryConfig: zod.record(zod.string(), zod.unknown()),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+  data: zod.array(zod.record(zod.string(), zod.unknown())),
 });

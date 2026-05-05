@@ -8,3 +8,167 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface ErrorResponse {
+  error: string;
+}
+
+export interface SuccessResponse {
+  success: boolean;
+}
+
+export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+
+export const UserRole = {
+  administrator: "administrator",
+  operator: "operator",
+  viewer: "viewer",
+} as const;
+
+export interface User {
+  id: string;
+  email: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  role: UserRole;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateRoleBody {
+  role: UserRole;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  color: string;
+  createdAt: string;
+}
+
+export interface CreateTagBody {
+  name: string;
+  color?: string;
+}
+
+export type RecordSource = (typeof RecordSource)[keyof typeof RecordSource];
+
+export const RecordSource = {
+  web_form: "web_form",
+  mobile: "mobile",
+  api: "api",
+} as const;
+
+export interface TagRef {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface RecordWithTags {
+  id: number;
+  title: string;
+  content: string;
+  source: RecordSource;
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  tags: TagRef[];
+}
+
+export interface RecordListResponse {
+  records: RecordWithTags[];
+  total: number;
+}
+
+export interface CreateRecordBody {
+  title: string;
+  content?: string;
+  source?: RecordSource;
+  tagIds?: number[];
+}
+
+export interface UpdateRecordBody {
+  title?: string;
+  content?: string;
+  tagIds?: number[];
+}
+
+export interface SummaryBySource {
+  source: RecordSource;
+  count: number;
+}
+
+export interface SummaryByMonth {
+  month: string;
+  count: number;
+}
+
+export interface SummaryByTag {
+  tagId: number;
+  tagName: string;
+  tagColor: string;
+  count: number;
+}
+
+export interface RecordsSummary {
+  total: number;
+  bySource: SummaryBySource[];
+  byMonth: SummaryByMonth[];
+  byTag: SummaryByTag[];
+}
+
+export type ReportDefinitionQueryConfig = { [key: string]: unknown };
+
+export interface ReportDefinition {
+  id: number;
+  name: string;
+  description: string;
+  queryConfig: ReportDefinitionQueryConfig;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CreateReportDefinitionBodyQueryConfig = { [key: string]: unknown };
+
+export interface CreateReportDefinitionBody {
+  name: string;
+  description?: string;
+  queryConfig?: CreateReportDefinitionBodyQueryConfig;
+}
+
+export type ReportRunResultDataItem = { [key: string]: unknown };
+
+export interface ReportRunResult {
+  report: ReportDefinition;
+  data: ReportRunResultDataItem[];
+}
+
+/**
+ * Unauthorized
+ */
+export type UnauthorizedResponse = ErrorResponse;
+
+/**
+ * Forbidden
+ */
+export type ForbiddenResponse = ErrorResponse;
+
+/**
+ * Not found
+ */
+export type NotFoundResponse = ErrorResponse;
+
+/**
+ * Bad request
+ */
+export type BadRequestResponse = ErrorResponse;
+
+export type ListRecordsParams = {
+  tagId?: number;
+  source?: RecordSource;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+};

@@ -10,13 +10,21 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: users
+    description: User management
+  - name: tags
+    description: Tag management
+  - name: records
+    description: Record management
+  - name: reports
+    description: Report definitions and execution
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +32,692 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Users ────────────────────────────────────────────────────────────────────
+  /users/me:
+    get:
+      operationId: getMe
+      tags: [users]
+      summary: Get current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users (admin only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /users/{id}/role:
+    put:
+      operationId: updateUserRole
+      tags: [users]
+      summary: Update user role (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoleBody"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── Tags ─────────────────────────────────────────────────────────────────────
+  /tags:
+    get:
+      operationId: listTags
+      tags: [tags]
+      summary: List all tags
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: List of tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tag"
+    post:
+      operationId: createTag
+      tags: [tags]
+      summary: Create a tag
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTagBody"
+      responses:
+        "201":
+          description: Created tag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /tags/{id}:
+    put:
+      operationId: updateTag
+      tags: [tags]
+      summary: Update a tag
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTagBody"
+      responses:
+        "200":
+          description: Updated tag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteTag
+      tags: [tags]
+      summary: Delete a tag (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── Records ──────────────────────────────────────────────────────────────────
+  /records:
+    get:
+      operationId: listRecords
+      tags: [records]
+      summary: List records with optional filters
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: tagId
+          in: query
+          schema:
+            type: integer
+        - name: source
+          in: query
+          schema:
+            $ref: "#/components/schemas/RecordSource"
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Paginated records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordListResponse"
+    post:
+      operationId: createRecord
+      tags: [records]
+      summary: Create a record
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRecordBody"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordWithTags"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /records/summary:
+    get:
+      operationId: getRecordsSummary
+      tags: [records]
+      summary: Get aggregate summary of records
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Summary data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordsSummary"
+
+  /records/{id}:
+    get:
+      operationId: getRecord
+      tags: [records]
+      summary: Get a single record
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Record with tags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordWithTags"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateRecord
+      tags: [records]
+      summary: Update a record
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRecordBody"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordWithTags"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteRecord
+      tags: [records]
+      summary: Delete a record (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── Reports ──────────────────────────────────────────────────────────────────
+  /report-definitions:
+    get:
+      operationId: listReportDefinitions
+      tags: [reports]
+      summary: List all report definitions
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: List of report definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReportDefinition"
+    post:
+      operationId: createReportDefinition
+      tags: [reports]
+      summary: Create a report definition (admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportDefinitionBody"
+      responses:
+        "201":
+          description: Created report definition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDefinition"
+
+  /report-definitions/{id}:
+    put:
+      operationId: updateReportDefinition
+      tags: [reports]
+      summary: Update a report definition (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportDefinitionBody"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDefinition"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteReportDefinition
+      tags: [reports]
+      summary: Delete a report definition (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /report-definitions/{id}/run:
+    get:
+      operationId: runReportDefinition
+      tags: [reports]
+      summary: Execute a report and return results
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Report results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportRunResult"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  responses:
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required: [success]
+
+    UserRole:
+      type: string
+      enum: [administrator, operator, viewer]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        role:
+          $ref: "#/components/schemas/UserRole"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, email, role, createdAt, updatedAt]
+
+    UpdateRoleBody:
+      type: object
+      properties:
+        role:
+          $ref: "#/components/schemas/UserRole"
+      required: [role]
+
+    Tag:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        color:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, color, createdAt]
+
+    CreateTagBody:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+      required: [name]
+
+    RecordSource:
+      type: string
+      enum: [web_form, mobile, api]
+
+    TagRef:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        color:
+          type: string
+      required: [id, name, color]
+
+    RecordWithTags:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        content:
+          type: string
+        source:
+          $ref: "#/components/schemas/RecordSource"
+        createdBy:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/TagRef"
+      required: [id, title, content, source, createdAt, updatedAt, tags]
+
+    RecordListResponse:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordWithTags"
+        total:
+          type: integer
+      required: [records, total]
+
+    CreateRecordBody:
+      type: object
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        source:
+          $ref: "#/components/schemas/RecordSource"
+        tagIds:
+          type: array
+          items:
+            type: integer
+      required: [title]
+
+    UpdateRecordBody:
+      type: object
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+
+    SummaryBySource:
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/RecordSource"
+        count:
+          type: integer
+      required: [source, count]
+
+    SummaryByMonth:
+      type: object
+      properties:
+        month:
+          type: string
+        count:
+          type: integer
+      required: [month, count]
+
+    SummaryByTag:
+      type: object
+      properties:
+        tagId:
+          type: integer
+        tagName:
+          type: string
+        tagColor:
+          type: string
+        count:
+          type: integer
+      required: [tagId, tagName, tagColor, count]
+
+    RecordsSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+        bySource:
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryBySource"
+        byMonth:
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryByMonth"
+        byTag:
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryByTag"
+      required: [total, bySource, byMonth, byTag]
+
+    ReportDefinition:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        queryConfig:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, name, description, queryConfig, createdAt, updatedAt]
+
+    CreateReportDefinitionBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        queryConfig:
+          type: object
+          additionalProperties: true
+      required: [name]
+
+    ReportRunResult:
+      type: object
+      properties:
+        report:
+          $ref: "#/components/schemas/ReportDefinition"
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      required: [report, data]
