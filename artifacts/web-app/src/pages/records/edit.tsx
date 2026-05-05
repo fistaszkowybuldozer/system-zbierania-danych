@@ -1,0 +1,273 @@
+import { useState, useEffect } from "react";
+import { useLocation, useParams } from "wouter";
+import { 
+  useGetRecord, 
+  useUpdateRecord, 
+  useDeleteRecord,
+  useListTags, 
+  useCreateTag, 
+  getListRecordsQueryKey, 
+  getGetRecordsSummaryQueryKey,
+  getGetRecordQueryKey
+} from "@workspace/api-client-react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Loader2, Plus, X, Trash2 } from "lucide-react";
+import { Link } from "wouter";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
+import { useUser } from "@clerk/react";
+
+export default function RecordEdit() {
+  const { id: idStr } = useParams();
+  const id = Number(idStr);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { user } = useUser();
+  const { data: me } = useGetMe({ query: { enabled: !!user, queryKey: getGetMeQueryKey() } });
+
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const [newTagName, setNewTagName] = useState("");
+  
+  const { data: tags } = useListTags();
+  const { data: record, isLoading } = useGetRecord(id, { 
+    query: { enabled: !!id, queryKey: getGetRecordQueryKey(id) } 
+  });
+  const updateRecord = useUpdateRecord();
+  const deleteRecord = useDeleteRecord();
+  const createTag = useCreateTag();
+
+  useEffect(() => {
+    if (record) {
+      setTitle(record.title);
+      setContent(record.content);
+      setSelectedTagIds(record.tags.map(t => t.id));
+    }
+  }, [record]);
+
+  const toggleTag = (tagId: number) => {
+    setSelectedTagIds((prev) =>
+      prev.includes(tagId) ? prev.filter((t) => t !== tagId) : [...prev, tagId]
+    );
+  };
+
+  const handleCreateTag = async (e: React.KeyboardEvent | React.MouseEvent) => {
+    if ("key" in e && e.key !== "Enter") return;
+    e.preventDefault();
+    
+    if (!newTagName.trim()) return;
+
+    try {
+      const tag = await createTag.mutateAsync({
+        data: { name: newTagName.trim() }
+      });
+      setSelectedTagIds((prev) => [...prev, tag.id]);
+      setNewTagName("");
+      queryClient.invalidateQueries({ queryKey: ["/api/tags"] });
+    } catch (err) {
+      toast({
+        title: "Błąd",
+        description: "Nie udało się utworzyć tagu.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!title.trim() || !content.trim()) {
+      toast({
+        title: "Błąd",
+        description: "Tytuł i treść są wymagane.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      await updateRecord.mutateAsync({
+        id,
+        data: {
+          title,
+          content,
+          tagIds: selectedTagIds
+        }
+      });
+      
+      queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
+      
+      toast({ title: "Sukces", description: "Zapisano zmiany." });
+      setLocation("/records");
+    } catch (err) {
+      toast({
+        title: "Błąd",
+        description: "Wystąpił błąd podczas aktualizacji.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      await deleteRecord.mutateAsync({ id });
+      queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() });
+      toast({ title: "Sukces", description: "Rekord został usunięty." });
+      setLocation("/records");
+    } catch (err) {
+      toast({
+        title: "Błąd",
+        description: "Nie udało się usunąć rekordu.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  if (isLoading) {
+    return <div className="flex justify-center py-10"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  }
+
+  if (!record) {
+    return <div className="text-center py-10">Nie znaleziono rekordu</div>;
+  }
+
+  const canEdit = me?.role === "administrator" || me?.role === "operator";
+  const canDelete = me?.role === "administrator";
+
+  return (
+    <div className="space-y-4 max-w-3xl mx-auto">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link href="/records">
+            <Button variant="outline" size="icon">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Edycja rekordu</h1>
+        </div>
+        
+        {canDelete && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" size="icon">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Czy na pewno chcesz usunąć ten rekord?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Tej operacji nie można cofnąć. Spowoduje to trwałe usunięcie danych.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Anuluj</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Usuń</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </div>
+
+      <Card>
+        <CardContent className="pt-6">
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="title">Tytuł</Label>
+              <Input
+                id="title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                disabled={!canEdit}
+                placeholder="Wprowadź tytuł rekordu..."
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="content">Treść</Label>
+              <Textarea
+                id="content"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                disabled={!canEdit}
+                placeholder="Szczegóły rekordu..."
+                className="min-h-[150px]"
+              />
+            </div>
+
+            <div className="space-y-3">
+              <Label>Tagi</Label>
+              
+              <div className="flex flex-wrap gap-2 mb-3">
+                {tags?.map((tag) => {
+                  const isSelected = selectedTagIds.includes(tag.id);
+                  return (
+                    <Badge
+                      key={tag.id}
+                      variant={isSelected ? "default" : "outline"}
+                      className={`px-3 py-1 ${canEdit ? 'cursor-pointer' : ''}`}
+                      style={isSelected ? { backgroundColor: tag.color, color: 'white' } : { borderColor: tag.color, color: tag.color }}
+                      onClick={() => canEdit && toggleTag(tag.id)}
+                    >
+                      {tag.name}
+                      {isSelected && canEdit && <X className="ml-1 h-3 w-3 inline" />}
+                    </Badge>
+                  );
+                })}
+              </div>
+
+              {canEdit && (
+                <div className="flex items-center gap-2 max-w-sm">
+                  <Input
+                    placeholder="Nowy tag..."
+                    value={newTagName}
+                    onChange={(e) => setNewTagName(e.target.value)}
+                    onKeyDown={handleCreateTag}
+                  />
+                  <Button 
+                    type="button" 
+                    variant="secondary" 
+                    onClick={handleCreateTag}
+                    disabled={!newTagName.trim() || createTag.isPending}
+                  >
+                    {createTag.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {canEdit && (
+              <div className="flex justify-end pt-4">
+                <Button type="submit" disabled={updateRecord.isPending}>
+                  {updateRecord.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Zapisz zmiany
+                </Button>
+              </div>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
