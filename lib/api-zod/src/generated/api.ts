@@ -292,7 +292,7 @@ export const UpdateReportDefinitionParams = zod.object({
 });
 
 export const UpdateReportDefinitionBody = zod.object({
-  name: zod.string(),
+  name: zod.string().optional(),
   description: zod.string().optional(),
   queryConfig: zod.record(zod.string(), zod.unknown()).optional(),
 });

@@ -402,7 +402,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateReportDefinitionBody"
+              $ref: "#/components/schemas/UpdateReportDefinitionBody"
       responses:
         "200":
           description: Updated
@@ -725,6 +725,17 @@ components:
           type: string
           format: date-time
       required: [id, name, description, queryConfig, createdAt, updatedAt]
+
+    UpdateReportDefinitionBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        queryConfig:
+          type: object
+          additionalProperties: true
 
     CreateReportDefinitionBody:
       type: object

@@ -35,6 +35,7 @@ import type {
   Tag,
   UnauthorizedResponse,
   UpdateRecordBody,
+  UpdateReportDefinitionBody,
   UpdateRoleBody,
   User,
 } from "./api.schemas";
@@ -1415,14 +1416,14 @@ export const getUpdateReportDefinitionUrl = (id: number) => {
 
 export const updateReportDefinition = async (
   id: number,
-  createReportDefinitionBody: CreateReportDefinitionBody,
+  updateReportDefinitionBody: UpdateReportDefinitionBody,
   options?: RequestInit,
 ): Promise<ReportDefinition> => {
   return customFetch<ReportDefinition>(getUpdateReportDefinitionUrl(id), {
     ...options,
     method: "PUT",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createReportDefinitionBody),
+    body: JSON.stringify(updateReportDefinitionBody),
   });
 };
 
@@ -1433,14 +1434,14 @@ export const getUpdateReportDefinitionMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateReportDefinition>>,
     TError,
-    { id: number; data: BodyType<CreateReportDefinitionBody> },
+    { id: number; data: BodyType<UpdateReportDefinitionBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof updateReportDefinition>>,
   TError,
-  { id: number; data: BodyType<CreateReportDefinitionBody> },
+  { id: number; data: BodyType<UpdateReportDefinitionBody> },
   TContext
 > => {
   const mutationKey = ["updateReportDefinition"];
@@ -1454,7 +1455,7 @@ export const getUpdateReportDefinitionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof updateReportDefinition>>,
-    { id: number; data: BodyType<CreateReportDefinitionBody> }
+    { id: number; data: BodyType<UpdateReportDefinitionBody> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -1468,7 +1469,7 @@ export type UpdateReportDefinitionMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateReportDefinition>>
 >;
 export type UpdateReportDefinitionMutationBody =
-  BodyType<CreateReportDefinitionBody>;
+  BodyType<UpdateReportDefinitionBody>;
 export type UpdateReportDefinitionMutationError = ErrorType<NotFoundResponse>;
 
 /**
@@ -1481,14 +1482,14 @@ export const useUpdateReportDefinition = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateReportDefinition>>,
     TError,
-    { id: number; data: BodyType<CreateReportDefinitionBody> },
+    { id: number; data: BodyType<UpdateReportDefinitionBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof updateReportDefinition>>,
   TError,
-  { id: number; data: BodyType<CreateReportDefinitionBody> },
+  { id: number; data: BodyType<UpdateReportDefinitionBody> },
   TContext
 > => {
   return useMutation(getUpdateReportDefinitionMutationOptions(options));

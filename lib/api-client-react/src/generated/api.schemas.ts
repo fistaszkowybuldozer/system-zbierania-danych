@@ -135,6 +135,14 @@ export interface ReportDefinition {
   updatedAt: string;
 }
 
+export type UpdateReportDefinitionBodyQueryConfig = { [key: string]: unknown };
+
+export interface UpdateReportDefinitionBody {
+  name?: string;
+  description?: string;
+  queryConfig?: UpdateReportDefinitionBodyQueryConfig;
+}
+
 export type CreateReportDefinitionBodyQueryConfig = { [key: string]: unknown };
 
 export interface CreateReportDefinitionBody {
