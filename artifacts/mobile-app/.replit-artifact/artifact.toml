@@ -1,0 +1,26 @@
+kind = "mobile"
+previewPath = "/mobile-app/"
+title = "Aplikacja mobilna"
+version = "1.0.0"
+id = "artifacts/mobile-app"
+router = "path"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+name = "expo"
+paths = [ "/mobile-app/" ]
+localPort = 9000
+
+[services.development]
+run = "pnpm --filter @workspace/mobile-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/mobile-app", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/mobile-app", "run", "serve" ]
+
+[services.env]
+PORT = "9000"
+BASE_PATH = "/mobile-app/"

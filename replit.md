@@ -56,6 +56,18 @@ pnpm workspace monorepo using TypeScript. Multi-source data collection system wi
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
+### Mobile App (artifacts/mobile-app)
+- Built with Expo 54 + expo-router, @clerk/expo (v3.2.7 from legacy import path)
+- Sign-in screen, home (records list), add record, scan (OCR), verify OCR result
+- Uses `@clerk/expo/legacy` for `useSignIn` — the main `@clerk/expo` export uses signals-based API incompatible with destructuring
+
+### Mobile Workflow Setup (Important)
+Due to a Replit platform limitation, expo-domain artifacts do not register their localPort in `.replit [[ports]]`, causing the workflow health check to always fail:
+- **"Expo Metro"** workflow: runs the actual Metro bundler on port 9001 — **use this to get the QR code** — ALWAYS RUNNING
+- **"artifacts/mobile-app: expo"** workflow: runs a health check server on port 9000, always shows as FAILED (platform limitation, ignorable)
+
+To restart the Metro bundler: restart the **"Expo Metro"** workflow (not the artifact workflow).
+
 ## Important Notes
 
 - Orval zod config uses `mode: "single"` (not "split") to avoid naming conflicts between Zod validators and TypeScript interfaces
