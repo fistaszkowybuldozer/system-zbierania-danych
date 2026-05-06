@@ -1,7 +1,16 @@
 # Wersjonowanie kodu z GitHub
 
+Repozytorium: **https://github.com/fistaszkowybuldozer/system-zbierania-danych**
+
 Ten projekt jest zintegrowany z GitHub, co umożliwia śledzenie historii zmian,
 wydawanie wersji i powrót do poprzednich stanów kodu.
+
+---
+
+## Wymagania
+
+Sekret `GITHUB_TOKEN` musi być skonfigurowany w Replit Secrets (już dodany).
+Skrypty używają go automatycznie — nie trzeba nic ustawiać ręcznie.
 
 ---
 
@@ -57,56 +66,53 @@ v2.0.0 — Nowa architektura bazy danych
 ### Lista wszystkich wersji
 
 ```bash
-git tag --sort=-version:refname
+git --no-optional-locks tag --sort=-version:refname
 ```
 
 ### Historia commitów
 
 ```bash
-git log --oneline
+git --no-optional-locks log --oneline
 ```
 
 ### Historia konkretnej wersji
 
 ```bash
-git show v1.0.0
+git --no-optional-locks show v1.0.0
 ```
 
 ### Porównanie dwóch wersji
 
 ```bash
-git diff v1.0.0 v1.1.0
+git --no-optional-locks diff v1.0.0 v1.1.0
 ```
 
 ### Zmiany w konkretnym pliku
 
 ```bash
-git log --oneline -- artifacts/api-server/src/routes/records.ts
+git --no-optional-locks log --oneline -- artifacts/api-server/src/routes/records.ts
 ```
 
 ---
 
-## Ręczne komendy git
+## Ręczne wypychanie na GitHub
 
-Jeśli wolisz bez skryptów:
+Jeśli wolisz bez skryptów — użyj zmiennej GITHUB_TOKEN z Replit Secrets:
 
 ```bash
-# Commitowanie zmian
+REPO="https://fistaszkowybuldozer:${GITHUB_TOKEN}@github.com/fistaszkowybuldozer/system-zbierania-danych.git"
+
+# Commit i push
 git add -A
 git commit -m "opis zmian"
+GIT_TERMINAL_PROMPT=0 git --no-optional-locks push "$REPO" main
 
-# Tagowanie wersji
+# Tagowanie i push tagu
 git tag -a v1.0.0 -m "Opis wersji"
-
-# Wypychanie na GitHub
-git push origin main
-git push origin v1.0.0
-
-# Pobranie zmian z GitHub
-git pull origin main
+GIT_TERMINAL_PROMPT=0 git --no-optional-locks push "$REPO" v1.0.0
 
 # Pobranie wszystkich tagów
-git fetch origin --tags
+GIT_TERMINAL_PROMPT=0 git --no-optional-locks fetch "$REPO" --tags
 ```
 
 ---
@@ -116,29 +122,31 @@ git fetch origin --tags
 ```
 /
 ├── artifacts/
-│   ├── api-server/       # Backend Express + TypeScript
-│   ├── web-app/          # Aplikacja webowa React + Vite
-│   └── mobile-app/       # Aplikacja mobilna Expo
+│   ├── api-server/          # Backend Express + TypeScript
+│   ├── web-app/             # Aplikacja webowa React + Vite
+│   └── mobile-app/          # Aplikacja mobilna Expo
 ├── lib/
-│   ├── db/               # Schemat bazy danych (Drizzle ORM)
-│   └── api-client-react/ # Klient API (React Query)
+│   ├── db/                  # Schemat bazy danych (Drizzle ORM)
+│   └── api-client-react/    # Klient API (React Query + typy z OpenAPI)
 ├── scripts/
-│   ├── release.sh        # Skrypt wydawania wersji
-│   └── checkout-version.sh # Skrypt przełączania wersji
-└── GITHUB_WORKFLOW.md    # Ten plik
+│   ├── release.sh           # Wydawanie nowej wersji
+│   ├── checkout-version.sh  # Przełączanie na poprzednią wersję
+│   └── post-merge.sh        # Uruchamiany po merge (pnpm install + db push)
+├── GITHUB_WORKFLOW.md       # Ten plik
+└── .gitignore               # Wykluczone pliki (node_modules, .env, dist, secrets)
 ```
 
 ---
 
 ## Rozwiązywanie problemów
 
-### `git push` odrzucony
-
-Gałąź main może być chroniona. Pobierz zmiany i spróbuj ponownie:
+### Push odrzucony (rejected)
 
 ```bash
-git pull origin main --rebase
-git push origin main
+# Pobierz zmiany z GitHub i spróbuj ponownie
+REPO="https://fistaszkowybuldozer:${GITHUB_TOKEN}@github.com/fistaszkowybuldozer/system-zbierania-danych.git"
+GIT_TERMINAL_PROMPT=0 git --no-optional-locks fetch "$REPO" main
+git rebase origin/main
 ```
 
 ### Tag już istnieje
@@ -146,7 +154,7 @@ git push origin main
 Nie można nadpisać istniejącego tagu. Użyj kolejnego numeru wersji:
 
 ```bash
-git tag --sort=-version:refname  # sprawdź istniejące tagi
+git --no-optional-locks tag --sort=-version:refname   # sprawdź istniejące tagi
 ./scripts/release.sh v1.0.1 "Opis poprawki"
 ```
 
@@ -154,5 +162,5 @@ git tag --sort=-version:refname  # sprawdź istniejące tagi
 
 ```bash
 git checkout main
-pnpm install  # przywróć zależności na bieżącą wersję
+pnpm install   # przywróć zależności na bieżącą wersję
 ```
