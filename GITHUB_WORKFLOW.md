@@ -12,6 +12,11 @@ wydawanie wersji i powrót do poprzednich stanów kodu.
 Sekret `GITHUB_TOKEN` musi być skonfigurowany w Replit Secrets (już dodany).
 Skrypty używają go automatycznie — nie trzeba nic ustawiać ręcznie.
 
+> **Bezpieczeństwo:** Nigdy nie wklejaj `GITHUB_TOKEN` bezpośrednio w kodzie
+> ani nie wypisuj go poleceniem `echo`. Trzymaj token wyłącznie w Replit Secrets.
+> Token jest wstrzykiwany do URL git tylko w czasie wykonania skryptu i nie jest
+> zapisywany w historii `.git/config`.
+
 ---
 
 ## Szybki start

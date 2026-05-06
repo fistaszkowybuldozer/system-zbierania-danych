@@ -1,27 +1,20 @@
 #!/bin/bash
 set -e
 
+# Pomocniczy skrypt do weryfikacji połączenia z GitHub.
+# Nie wymaga modyfikacji .git/config — używa tokenu w URL.
+# Uruchom raz, aby sprawdzić, czy GITHUB_TOKEN działa poprawnie.
+
 if [ -z "$GITHUB_TOKEN" ]; then
-  echo "Błąd: Brak zmiennej GITHUB_TOKEN"
+  echo "Blad: Brak zmiennej GITHUB_TOKEN w Replit Secrets"
   exit 1
 fi
 
 REPO_URL="https://fistaszkowybuldozer:${GITHUB_TOKEN}@github.com/fistaszkowybuldozer/system-zbierania-danych.git"
 
-git config user.email "fistaszkowybuldozer@users.noreply.github.com"
-git config user.name "Fistaszkowy Buldożer"
-
-if git remote | grep -q "^origin$"; then
-  echo "Aktualizuję remote origin..."
-  git remote set-url origin "$REPO_URL"
-else
-  echo "Dodaję remote origin..."
-  git remote add origin "$REPO_URL"
-fi
-
-echo "Wypychanie kodu na GitHub (branch: main)..."
-git push -u origin main
+echo "Sprawdzam polaczenie z GitHub..."
+GIT_TERMINAL_PROMPT=0 git --no-optional-locks ls-remote "$REPO_URL" HEAD 2>&1 | grep -q "HEAD" && echo "Polaczenie OK" || echo "Blad polaczenia"
 
 echo ""
-echo "Gotowe! Kod wypchnięty na:"
-echo "  https://github.com/fistaszkowybuldozer/system-zbierania-danych"
+echo "Repozytorium: https://github.com/fistaszkowybuldozer/system-zbierania-danych"
+echo "Aby wypchnac kod: ./scripts/release.sh v1.0.0 \"Opis wersji\""
