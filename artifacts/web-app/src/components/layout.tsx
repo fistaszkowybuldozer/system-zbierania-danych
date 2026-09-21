@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { NotificationBell } from "@/components/notification-bell";
 import { useState } from "react";
 
 interface LayoutProps {
@@ -115,7 +116,7 @@ export function Layout({ children }: LayoutProps) {
             <span className="sr-only">Toggle menu</span>
           </Button>
           <div className="flex flex-1 items-center justify-end">
-            {/* Optional header actions */}
+            <NotificationBell />
           </div>
         </header>
         <main className="flex-1 p-4 md:p-6 lg:p-8">

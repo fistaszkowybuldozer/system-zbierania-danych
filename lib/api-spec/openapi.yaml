@@ -20,6 +20,8 @@ tags:
     description: Report definitions and execution
   - name: ocr
     description: OCR text extraction from images
+  - name: notifications
+    description: Activity feed and unread notifications
 
 paths:
   /healthz:
@@ -351,6 +353,55 @@ paths:
                 $ref: "#/components/schemas/SuccessResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /records/{id}/history:
+    get:
+      operationId: getRecordHistory
+      tags: [records]
+      summary: Get chronological change history for a record
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Change history entries, most recent first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordHistoryResponse"
+
+  # ── Notifications ────────────────────────────────────────────────────────────
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: Get recent activity from other users and the unread count
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Notification feed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationsResponse"
+
+  /notifications/mark-read:
+    post:
+      operationId: markNotificationsRead
+      tags: [notifications]
+      summary: Mark all current notifications as read
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
 
   # ── OCR ──────────────────────────────────────────────────────────────────────
   /ocr:
@@ -740,6 +791,107 @@ components:
           type: array
           items:
             type: integer
+
+    RecordHistoryAction:
+      type: string
+      enum: [created, updated, deleted]
+
+    RecordHistoryFieldChange:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+      required: [from, to]
+
+    RecordHistoryTagChange:
+      type: object
+      properties:
+        added:
+          type: array
+          items:
+            type: string
+        removed:
+          type: array
+          items:
+            type: string
+      required: [added, removed]
+
+    RecordHistoryChanges:
+      type: object
+      description: Field-level diff. Only fields that actually changed are present.
+      properties:
+        title:
+          $ref: "#/components/schemas/RecordHistoryFieldChange"
+        content:
+          $ref: "#/components/schemas/RecordHistoryFieldChange"
+        tags:
+          $ref: "#/components/schemas/RecordHistoryTagChange"
+
+    RecordHistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        recordId:
+          type: integer
+        recordTitle:
+          type: string
+        action:
+          $ref: "#/components/schemas/RecordHistoryAction"
+        changes:
+          allOf:
+            - $ref: "#/components/schemas/RecordHistoryChanges"
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        userId:
+          type: string
+          nullable: true
+        userEmail:
+          type: string
+          nullable: true
+        userFirstName:
+          type: string
+          nullable: true
+        userLastName:
+          type: string
+          nullable: true
+      required:
+        [
+          id,
+          recordId,
+          recordTitle,
+          action,
+          changes,
+          createdAt,
+          userId,
+          userEmail,
+          userFirstName,
+          userLastName,
+        ]
+
+    RecordHistoryResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordHistoryEntry"
+      required: [entries]
+
+    NotificationsResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordHistoryEntry"
+        unreadCount:
+          type: integer
+      required: [entries, unreadCount]
 
     SummaryBySource:
       type: object

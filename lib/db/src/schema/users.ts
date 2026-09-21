@@ -18,6 +18,11 @@ export const usersTable = pgTable("users", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  // Cursor for the notification feed: entries newer than this are "unread".
+  // Null means the user has never opened the notification panel.
+  notificationsReadAt: timestamp("notifications_read_at", {
+    withTimezone: true,
+  }),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable);

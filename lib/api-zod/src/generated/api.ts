@@ -264,6 +264,106 @@ export const DeleteRecordResponse = zod.object({
 });
 
 /**
+ * @summary Get chronological change history for a record
+ */
+export const GetRecordHistoryParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetRecordHistoryResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      recordId: zod.number(),
+      recordTitle: zod.string(),
+      action: zod.enum(["created", "updated", "deleted"]),
+      changes: zod
+        .object({
+          title: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
+          content: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
+          tags: zod
+            .object({
+              added: zod.array(zod.string()),
+              removed: zod.array(zod.string()),
+            })
+            .optional(),
+        })
+        .describe(
+          "Field-level diff. Only fields that actually changed are present.",
+        )
+        .nullable(),
+      createdAt: zod.coerce.date(),
+      userId: zod.string().nullable(),
+      userEmail: zod.string().nullable(),
+      userFirstName: zod.string().nullable(),
+      userLastName: zod.string().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary Get recent activity from other users and the unread count
+ */
+export const ListNotificationsResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      recordId: zod.number(),
+      recordTitle: zod.string(),
+      action: zod.enum(["created", "updated", "deleted"]),
+      changes: zod
+        .object({
+          title: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
+          content: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
+          tags: zod
+            .object({
+              added: zod.array(zod.string()),
+              removed: zod.array(zod.string()),
+            })
+            .optional(),
+        })
+        .describe(
+          "Field-level diff. Only fields that actually changed are present.",
+        )
+        .nullable(),
+      createdAt: zod.coerce.date(),
+      userId: zod.string().nullable(),
+      userEmail: zod.string().nullable(),
+      userFirstName: zod.string().nullable(),
+      userLastName: zod.string().nullable(),
+    }),
+  ),
+  unreadCount: zod.number(),
+});
+
+/**
+ * @summary Mark all current notifications as read
+ */
+export const MarkNotificationsReadResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
  * @summary Extract text from an image using AI vision (admin/operator only)
  */
 export const ExtractTextFromImageBody = zod.object({

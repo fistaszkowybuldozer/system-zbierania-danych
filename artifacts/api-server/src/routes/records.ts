@@ -4,12 +4,25 @@ import {
   recordsTable,
   tagsTable,
   recordTagsTable,
+  recordHistoryTable,
+  usersTable,
+  type RecordChangeSet,
 } from "@workspace/db/schema";
 import { eq, and, inArray, sql, desc, gte, lte } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { z } from "zod";
 
 const router: IRouter = Router();
+
+type TagRef = { id: number; name: string; color: string };
+
+async function getRecordTags(recordId: number): Promise<TagRef[]> {
+  return db
+    .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
+    .from(recordTagsTable)
+    .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+    .where(eq(recordTagsTable.recordId, recordId));
+}
 
 // GET /records/summary — must be defined before /records/:id
 router.get("/records/summary", requireAuth, async (_req, res) => {
@@ -199,6 +212,13 @@ router.post(
             .where(inArray(tagsTable.id, tagIds))
         : [];
 
+    await db.insert(recordHistoryTable).values({
+      recordId: record.id,
+      recordTitle: record.title,
+      action: "created",
+      userId: req.userId ?? null,
+    });
+
     res.status(201).json({ ...record, tags });
   },
 );
@@ -227,9 +247,10 @@ router.put(
 
     const { tagIds, ...data } = parsed.data;
 
-    // Verify record exists BEFORE touching tags to avoid FK-driven 500s
+    // Verify record exists BEFORE touching tags to avoid FK-driven 500s.
+    // Fetch full previous state so we can log a field-level diff afterwards.
     const [existing] = await db
-      .select({ id: recordsTable.id })
+      .select()
       .from(recordsTable)
       .where(eq(recordsTable.id, id))
       .limit(1);
@@ -237,6 +258,7 @@ router.put(
       res.status(404).json({ error: "Record not found" });
       return;
     }
+    const previousTags = tagIds !== undefined ? await getRecordTags(id) : [];
 
     if (Object.keys(data).length > 0) {
       await db
@@ -260,11 +282,35 @@ router.put(
       .where(eq(recordsTable.id, id))
       .limit(1);
 
-    const tags = await db
-      .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
-      .from(recordTagsTable)
-      .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
-      .where(eq(recordTagsTable.recordId, id));
+    const tags = await getRecordTags(id);
+
+    const changes: RecordChangeSet = {};
+    if (data.title !== undefined && data.title !== existing.title) {
+      changes.title = { from: existing.title, to: data.title };
+    }
+    if (data.content !== undefined && data.content !== existing.content) {
+      changes.content = { from: existing.content, to: data.content };
+    }
+    if (tagIds !== undefined) {
+      const previousNames = new Set(previousTags.map((t) => t.name));
+      const nextNames = new Set(tags.map((t) => t.name));
+      const added = tags.map((t) => t.name).filter((n) => !previousNames.has(n));
+      const removed = previousTags
+        .map((t) => t.name)
+        .filter((n) => !nextNames.has(n));
+      if (added.length > 0 || removed.length > 0) {
+        changes.tags = { added, removed };
+      }
+    }
+    if (Object.keys(changes).length > 0) {
+      await db.insert(recordHistoryTable).values({
+        recordId: id,
+        recordTitle: record.title,
+        action: "updated",
+        changes,
+        userId: req.userId ?? null,
+      });
+    }
 
     res.json({ ...record, tags });
   },
@@ -289,8 +335,45 @@ router.delete(
       res.status(404).json({ error: "Record not found" });
       return;
     }
+
+    await db.insert(recordHistoryTable).values({
+      recordId: id,
+      recordTitle: deleted[0].title,
+      action: "deleted",
+      userId: req.userId ?? null,
+    });
+
     res.json({ success: true });
   },
 );
+
+// GET /records/:id/history — chronological change log for a record
+router.get("/records/:id/history", requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid record id — must be a positive integer" });
+    return;
+  }
+
+  const entries = await db
+    .select({
+      id: recordHistoryTable.id,
+      recordId: recordHistoryTable.recordId,
+      recordTitle: recordHistoryTable.recordTitle,
+      action: recordHistoryTable.action,
+      changes: recordHistoryTable.changes,
+      createdAt: recordHistoryTable.createdAt,
+      userId: recordHistoryTable.userId,
+      userEmail: usersTable.email,
+      userFirstName: usersTable.firstName,
+      userLastName: usersTable.lastName,
+    })
+    .from(recordHistoryTable)
+    .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
+    .where(eq(recordHistoryTable.recordId, id))
+    .orderBy(desc(recordHistoryTable.createdAt));
+
+  res.json({ entries });
+});
 
 export default router;

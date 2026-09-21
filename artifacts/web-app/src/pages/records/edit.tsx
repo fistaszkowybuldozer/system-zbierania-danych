@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUser } from "@clerk/react";
 import { format } from "date-fns";
+import { RecordHistorySection } from "@/components/record-history-section";
 
 export default function RecordEdit() {
   const { id: idStr } = useParams();
@@ -179,6 +180,8 @@ export default function RecordEdit() {
             </div>
           </CardContent>
         </Card>
+
+        <RecordHistorySection recordId={id} />
       </div>
     );
   }
@@ -295,6 +298,8 @@ export default function RecordEdit() {
           </form>
         </CardContent>
       </Card>
+
+      <RecordHistorySection recordId={id} />
     </div>
   );
 }

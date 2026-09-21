@@ -115,6 +115,56 @@ export interface UpdateRecordBody {
   tagIds?: number[];
 }
 
+export type RecordHistoryAction =
+  (typeof RecordHistoryAction)[keyof typeof RecordHistoryAction];
+
+export const RecordHistoryAction = {
+  created: "created",
+  updated: "updated",
+  deleted: "deleted",
+} as const;
+
+export interface RecordHistoryFieldChange {
+  from: string;
+  to: string;
+}
+
+export interface RecordHistoryTagChange {
+  added: string[];
+  removed: string[];
+}
+
+/**
+ * Field-level diff. Only fields that actually changed are present.
+ */
+export interface RecordHistoryChanges {
+  title?: RecordHistoryFieldChange;
+  content?: RecordHistoryFieldChange;
+  tags?: RecordHistoryTagChange;
+}
+
+export interface RecordHistoryEntry {
+  id: number;
+  recordId: number;
+  recordTitle: string;
+  action: RecordHistoryAction;
+  changes: RecordHistoryChanges | null;
+  createdAt: string;
+  userId: string | null;
+  userEmail: string | null;
+  userFirstName: string | null;
+  userLastName: string | null;
+}
+
+export interface RecordHistoryResponse {
+  entries: RecordHistoryEntry[];
+}
+
+export interface NotificationsResponse {
+  entries: RecordHistoryEntry[];
+  unreadCount: number;
+}
+
 export interface SummaryBySource {
   source: RecordSource;
   count: number;

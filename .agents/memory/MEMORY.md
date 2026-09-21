@@ -1,0 +1,2 @@
+- [drizzle-kit push enum blocker](db-schema-push-enum-blocker.md) — orphaned `users.role`/`user_role` enum makes any new enum push hang on an unanswerable prompt; apply DDL manually instead.
+- [web-app pre-existing typecheck errors](web-app-typecheck-preexisting-errors.md) — calendar.tsx/spinner.tsx fail typecheck from a duplicate @types/react install; confirmed pre-existing via git stash, not your changes.
