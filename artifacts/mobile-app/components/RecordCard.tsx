@@ -35,9 +35,18 @@ export function RecordCard({ title, content, source, createdAt, tags, onPress }:
 
   return (
     <TouchableOpacity
-      style={[styles.container, { backgroundColor: colors.card, borderColor: colors.border }]}
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+          borderRadius: colors.radius,
+        },
+      ]}
       onPress={onPress}
       activeOpacity={0.75}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={onPress ? `Otwórz rekord: ${title}` : undefined}
     >
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
@@ -74,7 +83,6 @@ export function RecordCard({ title, content, source, createdAt, tags, onPress }:
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: 12,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,

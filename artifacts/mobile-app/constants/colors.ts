@@ -1,31 +1,31 @@
 const colors = {
   light: {
-    text: "#0f172a",
-    tint: "#1a56db",
+    text: "#0f1729",
+    tint: "#0072f5",
 
-    background: "#f8fafc",
-    foreground: "#0f172a",
+    background: "#fafafa",
+    foreground: "#0f1729",
 
     card: "#ffffff",
-    cardForeground: "#0f172a",
+    cardForeground: "#0f1729",
 
-    primary: "#1a56db",
-    primaryForeground: "#ffffff",
+    primary: "#0072f5",
+    primaryForeground: "#f8fafc",
 
     secondary: "#f1f5f9",
-    secondaryForeground: "#334155",
+    secondaryForeground: "#0f1729",
 
     muted: "#f1f5f9",
     mutedForeground: "#64748b",
 
-    accent: "#dbeafe",
-    accentForeground: "#1e40af",
+    accent: "#f1f5f9",
+    accentForeground: "#0f1729",
 
     destructive: "#ef4444",
-    destructiveForeground: "#ffffff",
+    destructiveForeground: "#f8fafc",
 
-    border: "#e2e8f0",
-    input: "#e2e8f0",
+    border: "#e1e7ef",
+    input: "#e1e7ef",
 
     success: "#22c55e",
     warning: "#f59e0b",
@@ -33,37 +33,37 @@ const colors = {
 
   dark: {
     text: "#f8fafc",
-    tint: "#3b82f6",
+    tint: "#0072f5",
 
-    background: "#0f172a",
+    background: "#0f1729",
     foreground: "#f8fafc",
 
-    card: "#1e293b",
+    card: "#0f1729",
     cardForeground: "#f8fafc",
 
-    primary: "#3b82f6",
-    primaryForeground: "#ffffff",
+    primary: "#0072f5",
+    primaryForeground: "#f8fafc",
 
-    secondary: "#1e293b",
-    secondaryForeground: "#cbd5e1",
+    secondary: "#1d2839",
+    secondaryForeground: "#f8fafc",
 
-    muted: "#1e293b",
+    muted: "#1d2839",
     mutedForeground: "#94a3b8",
 
-    accent: "#1e3a5f",
-    accentForeground: "#93c5fd",
+    accent: "#1d2839",
+    accentForeground: "#f8fafc",
 
-    destructive: "#f87171",
-    destructiveForeground: "#ffffff",
+    destructive: "#7f1d1d",
+    destructiveForeground: "#f8fafc",
 
-    border: "#334155",
-    input: "#334155",
+    border: "#1d2839",
+    input: "#1d2839",
 
     success: "#4ade80",
     warning: "#fbbf24",
   },
 
-  radius: 10,
+  radius: 4,
 };
 
 export default colors;

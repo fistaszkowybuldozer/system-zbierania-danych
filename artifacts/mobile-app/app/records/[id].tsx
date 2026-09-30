@@ -1,0 +1,291 @@
+import { Feather } from "@expo/vector-icons";
+import {
+  getGetRecordHistoryQueryKey,
+  getGetRecordQueryKey,
+  useGetRecord,
+  useGetRecordHistory,
+} from "@workspace/api-client-react";
+import { useLocalSearchParams } from "expo-router";
+import React from "react";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+import { RecordHistoryList } from "@/components/RecordHistoryList";
+import { useColors } from "@/hooks/useColors";
+import { formatHistoryDate } from "@/lib/record-history";
+
+const sourceLabels: Record<string, string> = {
+  mobile: "Aplikacja mobilna",
+  web_form: "Formularz internetowy",
+  api: "API",
+};
+
+export default function RecordDetailsScreen() {
+  const colors = useColors();
+  const { id: rawId } = useLocalSearchParams<{ id: string }>();
+  const recordId = Number(rawId);
+  const validId = Number.isSafeInteger(recordId) && recordId > 0;
+
+  const recordQuery = useGetRecord(recordId, {
+    query: {
+      enabled: validId,
+      queryKey: getGetRecordQueryKey(recordId),
+    },
+  });
+  const historyQuery = useGetRecordHistory(recordId, {
+    query: {
+      enabled: validId,
+      queryKey: getGetRecordHistoryQueryKey(recordId),
+    },
+  });
+  const refreshing = recordQuery.isRefetching || historyQuery.isRefetching;
+
+  const refresh = () => {
+    void Promise.all([recordQuery.refetch(), historyQuery.refetch()]);
+  };
+
+  if (!validId) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <Feather name="alert-circle" size={30} color={colors.destructive} />
+        <Text style={[styles.stateText, { color: colors.text }]}>
+          Nieprawidłowy numer rekordu.
+        </Text>
+      </View>
+    );
+  }
+
+  if (recordQuery.isLoading && !recordQuery.data) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  const record = recordQuery.data;
+
+  return (
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={colors.primary}
+        />
+      }
+    >
+      {record ? (
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderRadius: colors.radius,
+            },
+          ]}
+        >
+          <Text style={[styles.title, { color: colors.text }]}>
+            {record.title}
+          </Text>
+          <Text style={[styles.body, { color: colors.text }]}>
+            {record.content || "Brak treści"}
+          </Text>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <Text style={[styles.label, { color: colors.mutedForeground }]}>
+            TAGI
+          </Text>
+          {record.tags.length > 0 ? (
+            <View style={styles.tags}>
+              {record.tags.map((tag) => (
+                <View
+                  key={tag.id}
+                  style={[styles.tag, { backgroundColor: `${tag.color}22` }]}
+                >
+                  <Text style={[styles.tagText, { color: tag.color }]}>
+                    {tag.name}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+              Brak tagów
+            </Text>
+          )}
+
+          <View style={styles.metadata}>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+              {sourceLabels[record.source] ?? record.source}
+            </Text>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+              Dodano {formatHistoryDate(record.createdAt)}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.unavailable,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderRadius: colors.radius,
+            },
+          ]}
+        >
+          <Feather name="file-text" size={24} color={colors.mutedForeground} />
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Rekord jest niedostępny
+          </Text>
+          <Text style={[styles.stateText, { color: colors.mutedForeground }]}>
+            Mógł zostać usunięty. Zachowana historia zmian jest widoczna poniżej.
+          </Text>
+          {recordQuery.isError && (
+            <TouchableOpacity
+              onPress={() => void recordQuery.refetch()}
+              accessibilityRole="button"
+              testID="retry-record"
+            >
+              <Text style={[styles.retry, { color: colors.primary }]}>
+                Spróbuj ponownie
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {recordQuery.isError && record && (
+        <Text style={[styles.errorNote, { color: colors.destructive }]}>
+          Nie udało się odświeżyć szczegółów rekordu.
+        </Text>
+      )}
+
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderRadius: colors.radius,
+          },
+        ]}
+      >
+        <View style={styles.sectionHeader}>
+          <Feather name="clock" size={18} color={colors.primary} />
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Historia zmian
+          </Text>
+        </View>
+        <RecordHistoryList
+          entries={historyQuery.data?.entries ?? []}
+          isLoading={historyQuery.isLoading}
+          isError={historyQuery.isError}
+        />
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    padding: 24,
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 32,
+    gap: 14,
+  },
+  card: {
+    borderWidth: 1,
+    padding: 16,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: "700",
+    lineHeight: 29,
+  },
+  body: {
+    marginTop: 12,
+    fontSize: 15,
+    lineHeight: 23,
+  },
+  divider: {
+    height: 1,
+    marginVertical: 16,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.7,
+    marginBottom: 8,
+  },
+  tags: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  tag: {
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  tagText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  metadata: {
+    marginTop: 16,
+    gap: 4,
+  },
+  meta: {
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  unavailable: {
+    borderWidth: 1,
+    alignItems: "center",
+    padding: 18,
+    gap: 8,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  stateText: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  errorNote: {
+    fontSize: 13,
+    paddingHorizontal: 4,
+  },
+  retry: {
+    fontSize: 14,
+    fontWeight: "600",
+    paddingVertical: 8,
+  },
+});

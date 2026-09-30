@@ -16,7 +16,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RecordCard } from "@/components/RecordCard";
 import { useColors } from "@/hooks/useColors";
-import { useListRecords } from "@workspace/api-client-react";
+import {
+  useListRecords,
+  useListNotifications,
+} from "@workspace/api-client-react";
 
 export default function HomeScreen() {
   const colors = useColors();
@@ -25,13 +28,21 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const { data, isLoading, isError, refetch } = useListRecords({ source: "mobile", limit: 50 });
+  const {
+    data: notificationData,
+    refetch: refetchNotifications,
+  } = useListNotifications();
 
   const records = data?.records ?? [];
+  const unreadCount = notificationData?.unreadCount ?? 0;
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
+    try {
+      await Promise.all([refetch(), refetchNotifications()]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -74,12 +85,32 @@ export default function HomeScreen() {
                 {records.length} rekord{records.length === 1 ? "" : records.length < 5 ? "y" : "ów"} z aplikacji mobilnej
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={handleSignOut}
-              style={[styles.signOutBtn, { backgroundColor: colors.muted, borderColor: colors.border }]}
-            >
-              <Feather name="log-out" size={16} color={colors.mutedForeground} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={() => router.push("/activity")}
+                style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel="Otwórz aktywność"
+                testID="open-activity"
+              >
+                <Feather name="bell" size={18} color={colors.text} />
+                {unreadCount > 0 && (
+                  <View style={[styles.unreadBadge, { backgroundColor: colors.destructive }]}>
+                    <Text style={[styles.unreadBadgeText, { color: colors.destructiveForeground }]}>
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSignOut}
+                style={[styles.signOutBtn, { backgroundColor: colors.muted, borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel="Wyloguj się"
+              >
+                <Feather name="log-out" size={16} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
           </View>
         }
         ListEmptyComponent={
@@ -93,7 +124,10 @@ export default function HomeScreen() {
                 Nie udało się załadować rekordów. Sprawdź połączenie.
               </Text>
               <TouchableOpacity
-                style={[styles.retryBtn, { backgroundColor: colors.primary }]}
+                style={[
+                  styles.retryBtn,
+                  { backgroundColor: colors.primary, borderRadius: colors.radius },
+                ]}
                 onPress={() => refetch()}
               >
                 <Text style={styles.retryBtnText}>Spróbuj ponownie</Text>
@@ -118,6 +152,12 @@ export default function HomeScreen() {
             source={item.source}
             createdAt={item.createdAt}
             tags={item.tags}
+            onPress={() =>
+              router.push({
+                pathname: "/records/[id]",
+                params: { id: String(item.id) },
+              })
+            }
           />
         )}
       />
@@ -129,18 +169,29 @@ export default function HomeScreen() {
         ]}
       >
         <TouchableOpacity
-          style={[styles.fabBtn, { backgroundColor: colors.primary }]}
+          style={[
+            styles.fabBtn,
+            { backgroundColor: colors.primary, borderRadius: colors.radius },
+          ]}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             router.push("/add");
           }}
           activeOpacity={0.85}
         >
-          <Feather name="plus" size={22} color="#fff" />
+          <Feather name="plus" size={22} color={colors.primaryForeground} />
           <Text style={styles.fabText}>Dodaj ręcznie</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.fabBtn, styles.fabSecondary, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[
+            styles.fabBtn,
+            styles.fabSecondary,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderRadius: colors.radius,
+            },
+          ]}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             router.push("/scan");
@@ -186,6 +237,35 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  unreadBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unreadBadgeText: {
+    fontSize: 9,
+    lineHeight: 12,
+    fontWeight: "700",
+  },
   emptyState: {
     alignItems: "center",
     paddingTop: 60,
@@ -204,7 +284,6 @@ const styles = StyleSheet.create({
   retryBtn: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 8,
     marginTop: 4,
   },
   retryBtnText: {
@@ -224,7 +303,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 14,
-    borderRadius: 12,
   },
   fabSecondary: {
     borderWidth: 1,

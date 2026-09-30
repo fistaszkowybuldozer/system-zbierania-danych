@@ -10,11 +10,12 @@ import * as SecureStore from "expo-secure-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
@@ -46,9 +47,20 @@ function TokenSync() {
 }
 
 function RootLayoutNav() {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded, userId } = useAuth();
+  const queryClient = useQueryClient();
+  const authCacheScope = `${isSignedIn ? "signed-in" : "signed-out"}:${userId ?? ""}`;
+  const [cacheReadyForScope, setCacheReadyForScope] = useState<string | null>(
+    null,
+  );
 
-  if (!isLoaded) {
+  useEffect(() => {
+    if (!isLoaded) return;
+    queryClient.clear();
+    setCacheReadyForScope(authCacheScope);
+  }, [authCacheScope, isLoaded, queryClient]);
+
+  if (!isLoaded || cacheReadyForScope !== authCacheScope) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator />
@@ -65,6 +77,11 @@ function RootLayoutNav() {
         ) : (
           <>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="activity" options={{ title: "Aktywność" }} />
+            <Stack.Screen
+              name="records/[id]"
+              options={{ title: "Szczegóły rekordu" }}
+            />
             <Stack.Screen
               name="verify"
               options={{ title: "Weryfikuj skan", presentation: "modal" }}
