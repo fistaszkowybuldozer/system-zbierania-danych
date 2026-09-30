@@ -160,6 +160,71 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  /tags/history:
+    get:
+      operationId: getTagHistory
+      tags: [tags]
+      summary: Get the latest tag audit events, including deleted tags
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 10000000
+      responses:
+        "200":
+          description: Tag history entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntityHistoryResponse"
+
+  /tags/{id}/history:
+    get:
+      operationId: getTagHistoryById
+      tags: [tags]
+      summary: Get history for one tag, even after it is deleted
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 10000000
+      responses:
+        "200":
+          description: Tag history entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntityHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   /tags/{id}:
     put:
       operationId: updateTag
@@ -494,6 +559,71 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReportDefinition"
+
+  /report-definitions/history:
+    get:
+      operationId: getReportDefinitionHistory
+      tags: [reports]
+      summary: Get the latest report definition audit events, including deletions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 10000000
+      responses:
+        "200":
+          description: Report definition history entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntityHistoryResponse"
+
+  /report-definitions/{id}/history:
+    get:
+      operationId: getReportDefinitionHistoryById
+      tags: [reports]
+      summary: Get history for one report definition, even after deletion
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 10000000
+      responses:
+        "200":
+          description: Report definition history entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntityHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /report-definitions/{id}:
     put:
@@ -881,6 +1011,85 @@ components:
           items:
             $ref: "#/components/schemas/RecordHistoryEntry"
       required: [entries]
+
+    AuditedEntityType:
+      type: string
+      enum: [tag, report_definition]
+
+    EntityHistoryAction:
+      type: string
+      enum: [created, updated, deleted]
+
+    EntityHistoryFieldChange:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+      required: [from, to]
+
+    EntityHistoryChanges:
+      type: object
+      description: Only fields that changed are included.
+      properties:
+        name:
+          $ref: "#/components/schemas/EntityHistoryFieldChange"
+        color:
+          $ref: "#/components/schemas/EntityHistoryFieldChange"
+        description:
+          $ref: "#/components/schemas/EntityHistoryFieldChange"
+        queryConfig:
+          $ref: "#/components/schemas/EntityHistoryFieldChange"
+
+    EntityHistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        entityType:
+          $ref: "#/components/schemas/AuditedEntityType"
+        entityId:
+          type: integer
+        entityName:
+          type: string
+        action:
+          $ref: "#/components/schemas/EntityHistoryAction"
+        changes:
+          anyOf:
+            - $ref: "#/components/schemas/EntityHistoryChanges"
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        actorName:
+          type: string
+      required:
+        [
+          id,
+          entityType,
+          entityId,
+          entityName,
+          action,
+          changes,
+          createdAt,
+          actorName,
+        ]
+
+    EntityHistoryResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntityHistoryEntry"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+      required: [entries, total, limit, offset]
 
     NotificationsResponse:
       type: object

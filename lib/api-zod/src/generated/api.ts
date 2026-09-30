@@ -95,6 +95,152 @@ export const CreateTagBody = zod.object({
 });
 
 /**
+ * @summary Get the latest tag audit events, including deleted tags
+ */
+export const getTagHistoryQueryLimitDefault = 50;
+export const getTagHistoryQueryLimitMax = 100;
+
+export const getTagHistoryQueryOffsetDefault = 0;
+export const getTagHistoryQueryOffsetMin = 0;
+export const getTagHistoryQueryOffsetMax = 10000000;
+
+export const GetTagHistoryQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(getTagHistoryQueryLimitMax)
+    .default(getTagHistoryQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(getTagHistoryQueryOffsetMin)
+    .max(getTagHistoryQueryOffsetMax)
+    .default(getTagHistoryQueryOffsetDefault),
+});
+
+export const GetTagHistoryResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["tag", "report_definition"]),
+      entityId: zod.number(),
+      entityName: zod.string(),
+      action: zod.enum(["created", "updated", "deleted"]),
+      changes: zod.union([
+        zod
+          .object({
+            name: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            color: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            description: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            queryConfig: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+          })
+          .describe("Only fields that changed are included."),
+        zod.null(),
+      ]),
+      createdAt: zod.coerce.date(),
+      actorName: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+/**
+ * @summary Get history for one tag, even after it is deleted
+ */
+export const GetTagHistoryByIdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const getTagHistoryByIdQueryLimitDefault = 50;
+export const getTagHistoryByIdQueryLimitMax = 100;
+
+export const getTagHistoryByIdQueryOffsetDefault = 0;
+export const getTagHistoryByIdQueryOffsetMin = 0;
+export const getTagHistoryByIdQueryOffsetMax = 10000000;
+
+export const GetTagHistoryByIdQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(getTagHistoryByIdQueryLimitMax)
+    .default(getTagHistoryByIdQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(getTagHistoryByIdQueryOffsetMin)
+    .max(getTagHistoryByIdQueryOffsetMax)
+    .default(getTagHistoryByIdQueryOffsetDefault),
+});
+
+export const GetTagHistoryByIdResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["tag", "report_definition"]),
+      entityId: zod.number(),
+      entityName: zod.string(),
+      action: zod.enum(["created", "updated", "deleted"]),
+      changes: zod.union([
+        zod
+          .object({
+            name: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            color: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            description: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            queryConfig: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+          })
+          .describe("Only fields that changed are included."),
+        zod.null(),
+      ]),
+      createdAt: zod.coerce.date(),
+      actorName: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+/**
  * @summary Update a tag
  */
 export const UpdateTagParams = zod.object({
@@ -402,6 +548,152 @@ export const CreateReportDefinitionBody = zod.object({
   name: zod.string(),
   description: zod.string().optional(),
   queryConfig: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+/**
+ * @summary Get the latest report definition audit events, including deletions
+ */
+export const getReportDefinitionHistoryQueryLimitDefault = 50;
+export const getReportDefinitionHistoryQueryLimitMax = 100;
+
+export const getReportDefinitionHistoryQueryOffsetDefault = 0;
+export const getReportDefinitionHistoryQueryOffsetMin = 0;
+export const getReportDefinitionHistoryQueryOffsetMax = 10000000;
+
+export const GetReportDefinitionHistoryQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(getReportDefinitionHistoryQueryLimitMax)
+    .default(getReportDefinitionHistoryQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(getReportDefinitionHistoryQueryOffsetMin)
+    .max(getReportDefinitionHistoryQueryOffsetMax)
+    .default(getReportDefinitionHistoryQueryOffsetDefault),
+});
+
+export const GetReportDefinitionHistoryResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["tag", "report_definition"]),
+      entityId: zod.number(),
+      entityName: zod.string(),
+      action: zod.enum(["created", "updated", "deleted"]),
+      changes: zod.union([
+        zod
+          .object({
+            name: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            color: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            description: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            queryConfig: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+          })
+          .describe("Only fields that changed are included."),
+        zod.null(),
+      ]),
+      createdAt: zod.coerce.date(),
+      actorName: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+/**
+ * @summary Get history for one report definition, even after deletion
+ */
+export const GetReportDefinitionHistoryByIdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const getReportDefinitionHistoryByIdQueryLimitDefault = 50;
+export const getReportDefinitionHistoryByIdQueryLimitMax = 100;
+
+export const getReportDefinitionHistoryByIdQueryOffsetDefault = 0;
+export const getReportDefinitionHistoryByIdQueryOffsetMin = 0;
+export const getReportDefinitionHistoryByIdQueryOffsetMax = 10000000;
+
+export const GetReportDefinitionHistoryByIdQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(getReportDefinitionHistoryByIdQueryLimitMax)
+    .default(getReportDefinitionHistoryByIdQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(getReportDefinitionHistoryByIdQueryOffsetMin)
+    .max(getReportDefinitionHistoryByIdQueryOffsetMax)
+    .default(getReportDefinitionHistoryByIdQueryOffsetDefault),
+});
+
+export const GetReportDefinitionHistoryByIdResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["tag", "report_definition"]),
+      entityId: zod.number(),
+      entityName: zod.string(),
+      action: zod.enum(["created", "updated", "deleted"]),
+      changes: zod.union([
+        zod
+          .object({
+            name: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            color: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            description: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+            queryConfig: zod
+              .object({
+                from: zod.string(),
+                to: zod.string(),
+              })
+              .optional(),
+          })
+          .describe("Only fields that changed are included."),
+        zod.null(),
+      ]),
+      createdAt: zod.coerce.date(),
+      actorName: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
 });
 
 /**

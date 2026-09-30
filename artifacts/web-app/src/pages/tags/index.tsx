@@ -6,7 +6,7 @@ import {
   useDeleteTag,
   getListTagsQueryKey,
   useGetMe,
-  getGetMeQueryKey
+  getGetMeQueryKey,
 } from "@workspace/api-client-react";
 import type { Tag } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,8 +17,12 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, Save, Trash2, Edit2, X } from "lucide-react";
+import { History, Loader2, Plus, Save, Trash2, Edit2, X } from "lucide-react";
 import { useUser } from "@clerk/react";
+import {
+  EntityHistoryDialog,
+  type EntityHistorySelection,
+} from "@/components/entity-history-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +52,8 @@ export default function TagsManage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState("");
+  const [historySelection, setHistorySelection] =
+    useState<EntityHistorySelection | null>(null);
 
   const isAdmin = me?.role === "administrator";
   const canEdit = me?.role === "administrator" || me?.role === "operator";
@@ -61,6 +67,7 @@ export default function TagsManage() {
       setNewTagName("");
       setNewTagColor("#3b82f6");
       queryClient.invalidateQueries({ queryKey: getListTagsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["entity-history", "tag"] });
       toast({ title: "Sukces", description: "Tag dodany pomyślnie." });
     } catch {
       toast({ title: "Błąd", description: "Nie udało się dodać tagu.", variant: "destructive" });
@@ -86,6 +93,7 @@ export default function TagsManage() {
       });
       setEditingId(null);
       queryClient.invalidateQueries({ queryKey: getListTagsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["entity-history", "tag"] });
       toast({ title: "Sukces", description: "Tag zaktualizowany." });
     } catch {
       toast({ title: "Błąd", description: "Nie udało się zaktualizować tagu.", variant: "destructive" });
@@ -96,6 +104,7 @@ export default function TagsManage() {
     try {
       await deleteTag.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListTagsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["entity-history", "tag"] });
       toast({ title: "Sukces", description: "Tag usunięty." });
     } catch {
       toast({ title: "Błąd", description: "Nie udało się usunąć tagu.", variant: "destructive" });
@@ -104,9 +113,20 @@ export default function TagsManage() {
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Zarządzanie tagami</h1>
-        <p className="text-muted-foreground mt-1">Konfiguruj dostępne tagi dla rekordów</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Zarządzanie tagami</h1>
+          <p className="text-muted-foreground mt-1">Konfiguruj dostępne tagi dla rekordów</p>
+        </div>
+        {canEdit && (
+          <Button
+            variant="outline"
+            onClick={() => setHistorySelection({ kind: "all" })}
+          >
+            <History className="mr-2 h-4 w-4" />
+            Historia tagów
+          </Button>
+        )}
       </div>
 
       {canEdit && (
@@ -214,6 +234,21 @@ export default function TagsManage() {
                                 </>
                               ) : (
                                 <>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Historia tagu ${tag.name}`}
+                                    title={`Historia tagu ${tag.name}`}
+                                    onClick={() =>
+                                      setHistorySelection({
+                                        kind: "entity",
+                                        id: tag.id,
+                                        name: tag.name,
+                                      })
+                                    }
+                                  >
+                                    <History className="h-4 w-4" />
+                                  </Button>
                                   <Button variant="ghost" size="icon" onClick={() => startEdit(tag)}>
                                     <Edit2 className="h-4 w-4" />
                                   </Button>
@@ -252,6 +287,20 @@ export default function TagsManage() {
           )}
         </CardContent>
       </Card>
+
+      <EntityHistoryDialog
+        entityType="tag"
+        selection={historySelection}
+        onClose={() => setHistorySelection(null)}
+        onShowAll={() => setHistorySelection({ kind: "all" })}
+        onSelectEntity={(entry) =>
+          setHistorySelection({
+            kind: "entity",
+            id: entry.entityId,
+            name: entry.entityName,
+          })
+        }
+      />
     </div>
   );
 }

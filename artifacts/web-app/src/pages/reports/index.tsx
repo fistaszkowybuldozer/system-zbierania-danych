@@ -8,13 +8,19 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, Play, RefreshCw } from "lucide-react";
+import { History, Loader2, Play, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import {
+  EntityHistoryDialog,
+  type EntityHistorySelection,
+} from "@/components/entity-history-dialog";
 
 export default function ReportsList() {
   const { data: reports, isLoading } = useListReportDefinitions();
   const [activeReportId, setActiveReportId] = useState<number | null>(null);
   const [runKey, setRunKey] = useState(0);
+  const [historySelection, setHistorySelection] =
+    useState<EntityHistorySelection | null>(null);
 
   const { data: runResult, isFetching: isRunning } = useQuery({
     queryKey: [...getRunReportDefinitionQueryKey(activeReportId as number), runKey],
@@ -33,9 +39,18 @@ export default function ReportsList() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Raporty</h1>
-        <p className="text-muted-foreground mt-1">Dostępne definicje raportów w systemie</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Raporty</h1>
+          <p className="text-muted-foreground mt-1">Dostępne definicje raportów w systemie</p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => setHistorySelection({ kind: "all" })}
+        >
+          <History className="mr-2 h-4 w-4" />
+          Historia zmian
+        </Button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -67,6 +82,20 @@ export default function ReportsList() {
                     <Play className="mr-2 h-4 w-4" />
                   )}
                   {activeReportId === report.id ? "Odśwież" : "Uruchom"}
+                </Button>
+                <Button
+                  className="mt-2 w-full"
+                  variant="ghost"
+                  onClick={() =>
+                    setHistorySelection({
+                      kind: "entity",
+                      id: report.id,
+                      name: report.name,
+                    })
+                  }
+                >
+                  <History className="mr-2 h-4 w-4" />
+                  Historia raportu
                 </Button>
               </CardContent>
             </Card>
@@ -113,6 +142,20 @@ export default function ReportsList() {
           </CardContent>
         </Card>
       )}
+
+      <EntityHistoryDialog
+        entityType="report_definition"
+        selection={historySelection}
+        onClose={() => setHistorySelection(null)}
+        onShowAll={() => setHistorySelection({ kind: "all" })}
+        onSelectEntity={(entry) =>
+          setHistorySelection({
+            kind: "entity",
+            id: entry.entityId,
+            name: entry.entityName,
+          })
+        }
+      />
     </div>
   );
 }

@@ -21,9 +21,14 @@ import type {
   CreateRecordBody,
   CreateReportDefinitionBody,
   CreateTagBody,
+  EntityHistoryResponse,
   ErrorResponse,
   ExtractTextFromImageBody,
   ForbiddenResponse,
+  GetReportDefinitionHistoryByIdParams,
+  GetReportDefinitionHistoryParams,
+  GetTagHistoryByIdParams,
+  GetTagHistoryParams,
   HealthStatus,
   ListRecordsParams,
   NotFoundResponse,
@@ -568,6 +573,213 @@ export const useCreateTag = <
 > => {
   return useMutation(getCreateTagMutationOptions(options));
 };
+
+/**
+ * @summary Get the latest tag audit events, including deleted tags
+ */
+export const getGetTagHistoryUrl = (params?: GetTagHistoryParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/tags/history?${stringifiedParams}`
+    : `/api/tags/history`;
+};
+
+export const getTagHistory = async (
+  params?: GetTagHistoryParams,
+  options?: RequestInit,
+): Promise<EntityHistoryResponse> => {
+  return customFetch<EntityHistoryResponse>(getGetTagHistoryUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTagHistoryQueryKey = (params?: GetTagHistoryParams) => {
+  return [`/api/tags/history`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetTagHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTagHistory>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetTagHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTagHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetTagHistoryQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getTagHistory>>> = ({
+    signal,
+  }) => getTagHistory(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTagHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTagHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTagHistory>>
+>;
+export type GetTagHistoryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the latest tag audit events, including deleted tags
+ */
+
+export function useGetTagHistory<
+  TData = Awaited<ReturnType<typeof getTagHistory>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetTagHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTagHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTagHistoryQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get history for one tag, even after it is deleted
+ */
+export const getGetTagHistoryByIdUrl = (
+  id: number,
+  params?: GetTagHistoryByIdParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/tags/${id}/history?${stringifiedParams}`
+    : `/api/tags/${id}/history`;
+};
+
+export const getTagHistoryById = async (
+  id: number,
+  params?: GetTagHistoryByIdParams,
+  options?: RequestInit,
+): Promise<EntityHistoryResponse> => {
+  return customFetch<EntityHistoryResponse>(
+    getGetTagHistoryByIdUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetTagHistoryByIdQueryKey = (
+  id: number,
+  params?: GetTagHistoryByIdParams,
+) => {
+  return [`/api/tags/${id}/history`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetTagHistoryByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTagHistoryById>>,
+  TError = ErrorType<BadRequestResponse>,
+>(
+  id: number,
+  params?: GetTagHistoryByIdParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTagHistoryById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetTagHistoryByIdQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getTagHistoryById>>
+  > = ({ signal }) =>
+    getTagHistoryById(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTagHistoryById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTagHistoryByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTagHistoryById>>
+>;
+export type GetTagHistoryByIdQueryError = ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Get history for one tag, even after it is deleted
+ */
+
+export function useGetTagHistoryById<
+  TData = Awaited<ReturnType<typeof getTagHistoryById>>,
+  TError = ErrorType<BadRequestResponse>,
+>(
+  id: number,
+  params?: GetTagHistoryByIdParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTagHistoryById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTagHistoryByIdQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Update a tag
@@ -1756,6 +1968,237 @@ export const useCreateReportDefinition = <
 > => {
   return useMutation(getCreateReportDefinitionMutationOptions(options));
 };
+
+/**
+ * @summary Get the latest report definition audit events, including deletions
+ */
+export const getGetReportDefinitionHistoryUrl = (
+  params?: GetReportDefinitionHistoryParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/report-definitions/history?${stringifiedParams}`
+    : `/api/report-definitions/history`;
+};
+
+export const getReportDefinitionHistory = async (
+  params?: GetReportDefinitionHistoryParams,
+  options?: RequestInit,
+): Promise<EntityHistoryResponse> => {
+  return customFetch<EntityHistoryResponse>(
+    getGetReportDefinitionHistoryUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetReportDefinitionHistoryQueryKey = (
+  params?: GetReportDefinitionHistoryParams,
+) => {
+  return [
+    `/api/report-definitions/history`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetReportDefinitionHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getReportDefinitionHistory>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetReportDefinitionHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getReportDefinitionHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetReportDefinitionHistoryQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getReportDefinitionHistory>>
+  > = ({ signal }) =>
+    getReportDefinitionHistory(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getReportDefinitionHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetReportDefinitionHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getReportDefinitionHistory>>
+>;
+export type GetReportDefinitionHistoryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the latest report definition audit events, including deletions
+ */
+
+export function useGetReportDefinitionHistory<
+  TData = Awaited<ReturnType<typeof getReportDefinitionHistory>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetReportDefinitionHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getReportDefinitionHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetReportDefinitionHistoryQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get history for one report definition, even after deletion
+ */
+export const getGetReportDefinitionHistoryByIdUrl = (
+  id: number,
+  params?: GetReportDefinitionHistoryByIdParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/report-definitions/${id}/history?${stringifiedParams}`
+    : `/api/report-definitions/${id}/history`;
+};
+
+export const getReportDefinitionHistoryById = async (
+  id: number,
+  params?: GetReportDefinitionHistoryByIdParams,
+  options?: RequestInit,
+): Promise<EntityHistoryResponse> => {
+  return customFetch<EntityHistoryResponse>(
+    getGetReportDefinitionHistoryByIdUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetReportDefinitionHistoryByIdQueryKey = (
+  id: number,
+  params?: GetReportDefinitionHistoryByIdParams,
+) => {
+  return [
+    `/api/report-definitions/${id}/history`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetReportDefinitionHistoryByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getReportDefinitionHistoryById>>,
+  TError = ErrorType<BadRequestResponse>,
+>(
+  id: number,
+  params?: GetReportDefinitionHistoryByIdParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getReportDefinitionHistoryById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetReportDefinitionHistoryByIdQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getReportDefinitionHistoryById>>
+  > = ({ signal }) =>
+    getReportDefinitionHistoryById(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getReportDefinitionHistoryById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetReportDefinitionHistoryByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getReportDefinitionHistoryById>>
+>;
+export type GetReportDefinitionHistoryByIdQueryError =
+  ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Get history for one report definition, even after deletion
+ */
+
+export function useGetReportDefinitionHistoryById<
+  TData = Awaited<ReturnType<typeof getReportDefinitionHistoryById>>,
+  TError = ErrorType<BadRequestResponse>,
+>(
+  id: number,
+  params?: GetReportDefinitionHistoryByIdParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getReportDefinitionHistoryById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetReportDefinitionHistoryByIdQueryOptions(
+    id,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Update a report definition (admin only)

@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import {
+  entityHistoryTable,
   reportDefinitionsTable,
   recordsTable,
   tagsTable,
@@ -9,8 +10,22 @@ import {
 import { eq, sql, desc, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { z } from "zod";
+import {
+  diffEntityHistoryChanges,
+  getAuditActorName,
+  listEntityHistory,
+} from "../lib/entity-history";
 
 const router: IRouter = Router();
+const historyQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(10_000_000).default(0),
+});
+
+function parseId(value: string | string[]) {
+  const id = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 
 // GET /report-definitions
 router.get("/report-definitions", requireAuth, async (_req, res) => {
@@ -20,6 +35,42 @@ router.get("/report-definitions", requireAuth, async (_req, res) => {
     .orderBy(reportDefinitionsTable.name);
   res.json(reports);
 });
+
+// GET /report-definitions/history — includes report definitions that were deleted.
+router.get("/report-definitions/history", requireAuth, async (req, res) => {
+  const parsed = historyQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return void res.status(400).json({ error: parsed.error.flatten() });
+  }
+  const response = await listEntityHistory(
+    "report_definition",
+    undefined,
+    parsed.data.limit,
+    parsed.data.offset,
+  );
+  res.json(response);
+});
+
+// GET /report-definitions/:id/history — addressable after deletion.
+router.get(
+  "/report-definitions/:id/history",
+  requireAuth,
+  async (req, res) => {
+    const id = parseId(req.params.id);
+    if (id === null) return void res.status(400).json({ error: "Invalid report id" });
+    const parsed = historyQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return void res.status(400).json({ error: parsed.error.flatten() });
+    }
+    const response = await listEntityHistory(
+      "report_definition",
+      id,
+      parsed.data.limit,
+      parsed.data.offset,
+    );
+    res.json(response);
+  },
+);
 
 // POST /report-definitions (admin only)
 router.post(
@@ -35,10 +86,28 @@ router.post(
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: parsed.error.flatten() });
 
-    const [report] = await db
-      .insert(reportDefinitionsTable)
-      .values(parsed.data)
-      .returning();
+    const actorName = await getAuditActorName(req.userId);
+    const report = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(reportDefinitionsTable)
+        .values(parsed.data)
+        .returning();
+      const changes = diffEntityHistoryChanges(
+        {},
+        created,
+        ["name", "description", "queryConfig"],
+      );
+      await tx.insert(entityHistoryTable).values({
+        entityType: "report_definition",
+        entityId: created.id,
+        entityName: created.name,
+        action: "created",
+        changes,
+        userId: req.userId ?? null,
+        actorName,
+      });
+      return created;
+    });
     res.status(201).json(report);
   },
 );
@@ -49,7 +118,8 @@ router.put(
   requireAuth,
   requireRole(["administrator"]),
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
+    if (id === null) return void res.status(400).json({ error: "Invalid report id" });
     const schema = z.object({
       name: z.string().min(1).max(200).optional(),
       description: z.string().optional(),
@@ -58,13 +128,41 @@ router.put(
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: parsed.error.flatten() });
 
-    const updated = await db
-      .update(reportDefinitionsTable)
-      .set({ ...parsed.data, updatedAt: new Date() })
-      .where(eq(reportDefinitionsTable.id, id))
-      .returning();
-    if (updated.length === 0) return void res.status(404).json({ error: "Report not found" });
-    res.json(updated[0]);
+    const actorName = await getAuditActorName(req.userId);
+    const updated = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(reportDefinitionsTable)
+        .where(eq(reportDefinitionsTable.id, id))
+        .for("update");
+      if (!existing) return null;
+
+      const nextValues = { ...existing, ...parsed.data };
+      const changes = diffEntityHistoryChanges(
+        existing,
+        nextValues,
+        ["name", "description", "queryConfig"],
+      );
+      if (!changes) return existing;
+
+      const [next] = await tx
+        .update(reportDefinitionsTable)
+        .set({ ...parsed.data, updatedAt: new Date() })
+        .where(eq(reportDefinitionsTable.id, id))
+        .returning();
+      await tx.insert(entityHistoryTable).values({
+        entityType: "report_definition",
+        entityId: next.id,
+        entityName: next.name,
+        action: "updated",
+        changes,
+        userId: req.userId ?? null,
+        actorName,
+      });
+      return next;
+    });
+    if (!updated) return void res.status(404).json({ error: "Report not found" });
+    res.json(updated);
   },
 );
 
@@ -74,11 +172,32 @@ router.delete(
   requireAuth,
   requireRole(["administrator"]),
   async (req, res) => {
-    const deleted = await db
-      .delete(reportDefinitionsTable)
-      .where(eq(reportDefinitionsTable.id, Number(req.params.id)))
-      .returning();
-    if (deleted.length === 0) return void res.status(404).json({ error: "Report not found" });
+    const id = parseId(req.params.id);
+    if (id === null) return void res.status(400).json({ error: "Invalid report id" });
+    const actorName = await getAuditActorName(req.userId);
+    const deleted = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(reportDefinitionsTable)
+        .where(eq(reportDefinitionsTable.id, id))
+        .for("update");
+      if (!existing) return false;
+
+      await tx
+        .delete(reportDefinitionsTable)
+        .where(eq(reportDefinitionsTable.id, id));
+      await tx.insert(entityHistoryTable).values({
+        entityType: "report_definition",
+        entityId: existing.id,
+        entityName: existing.name,
+        action: "deleted",
+        changes: null,
+        userId: req.userId ?? null,
+        actorName,
+      });
+      return true;
+    });
+    if (!deleted) return void res.status(404).json({ error: "Report not found" });
     res.json({ success: true });
   },
 );

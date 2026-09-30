@@ -160,6 +160,56 @@ export interface RecordHistoryResponse {
   entries: RecordHistoryEntry[];
 }
 
+export type AuditedEntityType =
+  (typeof AuditedEntityType)[keyof typeof AuditedEntityType];
+
+export const AuditedEntityType = {
+  tag: "tag",
+  report_definition: "report_definition",
+} as const;
+
+export type EntityHistoryAction =
+  (typeof EntityHistoryAction)[keyof typeof EntityHistoryAction];
+
+export const EntityHistoryAction = {
+  created: "created",
+  updated: "updated",
+  deleted: "deleted",
+} as const;
+
+export interface EntityHistoryFieldChange {
+  from: string;
+  to: string;
+}
+
+/**
+ * Only fields that changed are included.
+ */
+export interface EntityHistoryChanges {
+  name?: EntityHistoryFieldChange;
+  color?: EntityHistoryFieldChange;
+  description?: EntityHistoryFieldChange;
+  queryConfig?: EntityHistoryFieldChange;
+}
+
+export interface EntityHistoryEntry {
+  id: number;
+  entityType: AuditedEntityType;
+  entityId: number;
+  entityName: string;
+  action: EntityHistoryAction;
+  changes: EntityHistoryChanges | null;
+  createdAt: string;
+  actorName: string;
+}
+
+export interface EntityHistoryResponse {
+  entries: EntityHistoryEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface NotificationsResponse {
   entries: RecordHistoryEntry[];
   unreadCount: number;
@@ -243,6 +293,32 @@ export type NotFoundResponse = ErrorResponse;
  */
 export type BadRequestResponse = ErrorResponse;
 
+export type GetTagHistoryParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  offset?: number;
+};
+
+export type GetTagHistoryByIdParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  offset?: number;
+};
+
 export type ListRecordsParams = {
   tagId?: number;
   source?: RecordSource;
@@ -255,4 +331,30 @@ export type ListRecordsParams = {
 export type ExtractTextFromImageBody = {
   /** Image file (JPEG, PNG, or WebP, max 10 MB) */
   image: Blob;
+};
+
+export type GetReportDefinitionHistoryParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  offset?: number;
+};
+
+export type GetReportDefinitionHistoryByIdParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   * @maximum 10000000
+   */
+  offset?: number;
 };

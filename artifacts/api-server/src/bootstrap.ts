@@ -1,5 +1,12 @@
 import { db } from "@workspace/db";
-import { rolesTable, tagsTable, reportDefinitionsTable } from "@workspace/db/schema";
+import {
+  entityHistoryTable,
+  rolesTable,
+  tagsTable,
+  reportDefinitionsTable,
+} from "@workspace/db/schema";
+import { inArray, sql } from "drizzle-orm";
+import { diffEntityHistoryChanges } from "./lib/entity-history";
 import { logger } from "./lib/logger";
 
 const DEFAULT_ROLES = [
@@ -36,7 +43,8 @@ const DEFAULT_REPORTS = [
 
 /**
  * Ensures required seed data exists in the database.
- * This runs on every server start — all inserts are idempotent (ON CONFLICT DO NOTHING).
+ * This runs on every server start and records history only for newly inserted
+ * default tags and report definitions.
  * If the roles table is empty, the server exits with a 1 because auth would be broken.
  */
 export async function bootstrap(): Promise<void> {
@@ -56,11 +64,67 @@ export async function bootstrap(): Promise<void> {
   }
   logger.info({ count: roles.length }, "Roles verified");
 
-  // 2. Seed default tags
-  await db.insert(tagsTable).values(DEFAULT_TAGS).onConflictDoNothing();
+  // 2. Seed default tags and report definitions, auditing only new rows.
+  await db.transaction(async (tx) => {
+    // The definitions table has no unique name constraint; serialize this
+    // check-and-insert block across server instances to keep seeding idempotent.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(7264387102091)`);
 
-  // 3. Seed default report definitions
-  await db.insert(reportDefinitionsTable).values(DEFAULT_REPORTS).onConflictDoNothing();
+    const createdTags = await tx
+      .insert(tagsTable)
+      .values(DEFAULT_TAGS)
+      .onConflictDoNothing()
+      .returning();
+    for (const tag of createdTags) {
+      await tx.insert(entityHistoryTable).values({
+        entityType: "tag",
+        entityId: tag.id,
+        entityName: tag.name,
+        action: "created",
+        changes: diffEntityHistoryChanges({}, tag, ["name", "color"]),
+        userId: null,
+        actorName: "System",
+      });
+    }
+
+    const existingReportNames = new Set(
+      (
+        await tx
+          .select({ name: reportDefinitionsTable.name })
+          .from(reportDefinitionsTable)
+          .where(
+            inArray(
+              reportDefinitionsTable.name,
+              DEFAULT_REPORTS.map((report) => report.name),
+            ),
+          )
+      ).map((report) => report.name),
+    );
+    const newReportDefinitions = DEFAULT_REPORTS.filter(
+      (report) => !existingReportNames.has(report.name),
+    );
+    if (newReportDefinitions.length > 0) {
+      const createdReports = await tx
+        .insert(reportDefinitionsTable)
+        .values(newReportDefinitions)
+        .returning();
+      for (const report of createdReports) {
+        await tx.insert(entityHistoryTable).values({
+          entityType: "report_definition",
+          entityId: report.id,
+          entityName: report.name,
+          action: "created",
+          changes: diffEntityHistoryChanges(
+            {},
+            report,
+            ["name", "description", "queryConfig"],
+          ),
+          userId: null,
+          actorName: "System",
+        });
+      }
+    }
+  });
 
   logger.info("Bootstrap complete");
 }
