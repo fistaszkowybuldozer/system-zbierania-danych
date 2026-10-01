@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  index,
   pgTable,
   serial,
   integer,
@@ -43,7 +44,23 @@ export const recordHistoryTable = pgTable("record_history", {
     // writer transaction that commits later from appearing before a reader's
     // read-through cursor.
     .default(sql`clock_timestamp()`),
-});
+}, (table) => [
+  // Supports the per-record history endpoint's equality filter and stable
+  // newest-first ordering without sorting the record's matching events.
+  index("record_history_record_created_id_idx").on(
+    table.recordId,
+    table.createdAt.desc(),
+    table.id.desc(),
+  ),
+  // The installed Drizzle version cannot declare PostgreSQL INCLUDE columns.
+  // Keeping user_id as the final key still covers feed filtering/counting;
+  // created_at,id preserve the required ordering.
+  index("record_history_created_id_user_idx").on(
+    table.createdAt.desc(),
+    table.id.desc(),
+    table.userId,
+  ),
+]);
 
 export const insertRecordHistorySchema = createInsertSchema(
   recordHistoryTable,

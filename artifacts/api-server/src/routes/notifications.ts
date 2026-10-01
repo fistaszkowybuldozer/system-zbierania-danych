@@ -14,7 +14,9 @@ export const notificationReadCursorSchema = z.object({
   readThrough: z.string().datetime({ offset: true }),
 });
 
-export async function getNotificationFeed(userId: string) {
+// This phase must stay independent of history size. The lock drains older
+// writers before sampling the cutoff, and COMMIT releases it immediately.
+export async function captureNotificationCutoff(userId: string) {
   return db.transaction(
     async (tx) => {
       // Take the exclusive activity lock before the cutoff query. READ
@@ -44,6 +46,22 @@ export async function getNotificationFeed(userId: string) {
       const readThrough = clock.readThrough;
       const readAt = clock.readAt ?? EPOCH;
 
+      return { readThrough, readAt };
+    },
+    { isolationLevel: "read committed", accessMode: "read only" },
+  );
+}
+
+export async function readNotificationFeedAtCutoff(
+  userId: string,
+  { readThrough, readAt }: Awaited<ReturnType<typeof captureNotificationCutoff>>,
+) {
+  // History is append-only: writers that start after the barrier stamp their
+  // events after readThrough. The cutoff therefore remains complete without
+  // retaining the advisory lock while scanning/counting history. Both queries
+  // share an MVCC snapshot, including their user-profile joins.
+  return db.transaction(
+    async (tx) => {
       const fromOthers = or(
         isNull(recordHistoryTable.userId),
         ne(recordHistoryTable.userId, userId),
@@ -82,8 +100,13 @@ export async function getNotificationFeed(userId: string) {
         readThrough,
       };
     },
-    { isolationLevel: "read committed", accessMode: "read only" },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+export async function getNotificationFeed(userId: string) {
+  const cutoff = await captureNotificationCutoff(userId);
+  return readNotificationFeedAtCutoff(userId, cutoff);
 }
 
 export async function advanceNotificationsReadCursor(

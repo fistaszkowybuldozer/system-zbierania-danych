@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { eq, inArray, sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { db, pool } from "@workspace/db";
 import {
   recordHistoryTable,
   rolesTable,
@@ -10,12 +10,17 @@ import {
 } from "@workspace/db/schema";
 import notificationsRouter, {
   advanceNotificationsReadCursor,
+  captureNotificationCutoff,
   getNotificationFeed,
   notificationReadCursorSchema,
+  readNotificationFeedAtCutoff,
 } from "../routes/notifications";
 import recordsRouter from "../routes/records";
 import { requireAuth } from "../middlewares/auth";
-import { recordActivityWriteLock } from "../lib/record-activity-lock";
+import {
+  recordActivityWriteLock,
+  RECORD_ACTIVITY_ADVISORY_LOCK_KEY,
+} from "../lib/record-activity-lock";
 
 type RouteLayer = {
   route?: {
@@ -49,6 +54,109 @@ test("history and notification reads are authentication-only for all signed-in r
     "/records/:id/history",
   );
   assertAuthenticationOnlyGetRoute(notificationsRouter, "/notifications");
+});
+
+test("the cutoff barrier releases writers before history reads; later activity remains unread", async () => {
+  const suffix = randomUUID();
+  const userId = `notification-barrier-reader-${suffix}`;
+  const actorId = `notification-barrier-actor-${suffix}`;
+  const historyIds: number[] = [];
+  try {
+    const [role] = await db.select({ id: rolesTable.id }).from(rolesTable)
+      .where(eq(rolesTable.name, "viewer")).limit(1);
+    assert.ok(role);
+    await db.insert(usersTable).values([
+      { id: userId, email: `${userId}@example.test`, roleId: role.id },
+      { id: actorId, email: `${actorId}@example.test`, roleId: role.id },
+    ]);
+    const baseline = await getNotificationFeed(userId);
+    await db.transaction(async (tx) => {
+      await tx.execute(recordActivityWriteLock);
+      const [entry] = await tx.insert(recordHistoryTable).values({
+        recordId: 1_700_000_000, recordTitle: `before-${suffix}`,
+        action: "created", userId: actorId, createdAt: sql`clock_timestamp()`,
+      }).returning({ id: recordHistoryTable.id });
+      historyIds.push(entry.id);
+    });
+    const cutoff = await captureNotificationCutoff(userId);
+    // A real writer commits while the history-read phase has not even begun.
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
+      await tx.execute(recordActivityWriteLock);
+      const [entry] = await tx.insert(recordHistoryTable).values({
+        recordId: 1_700_000_001, recordTitle: `after-${suffix}`,
+        action: "created", userId: actorId, createdAt: sql`clock_timestamp()`,
+      }).returning({ id: recordHistoryTable.id });
+      historyIds.push(entry.id);
+    });
+    const feed = await readNotificationFeedAtCutoff(userId, cutoff);
+    assert.equal(feed.readThrough, cutoff.readThrough);
+    assert.equal(feed.unreadCount, baseline.unreadCount + 1);
+    assert.ok(feed.entries.some((entry) => entry.id === historyIds[0]));
+    assert.ok(!feed.entries.some((entry) => entry.id === historyIds[1]));
+    assert.equal(await advanceNotificationsReadCursor(userId, feed.readThrough), true);
+    const nextFeed = await getNotificationFeed(userId);
+    assert.equal(nextFeed.unreadCount, 1);
+    assert.ok(nextFeed.entries.some((entry) => entry.id === historyIds[1]));
+  } finally {
+    if (historyIds.length) await db.delete(recordHistoryTable)
+      .where(inArray(recordHistoryTable.id, historyIds));
+    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+  }
+});
+
+test("a blocked production feed history query does not retain the advisory barrier", async () => {
+  const suffix = randomUUID();
+  const userId = `notification-slow-reader-${suffix}`;
+  const blocker = await pool.connect();
+  const observer = await pool.connect();
+  let pendingFeed: ReturnType<typeof getNotificationFeed> | undefined;
+  try {
+    const [role] = await db.select({ id: rolesTable.id }).from(rolesTable)
+      .where(eq(rolesTable.name, "viewer")).limit(1);
+    assert.ok(role);
+    await db.insert(usersTable).values({
+      id: userId, email: `${userId}@example.test`, roleId: role.id,
+    });
+    await blocker.query("BEGIN");
+    await blocker.query("SET LOCAL lock_timeout = '2s'");
+    await blocker.query("LOCK TABLE record_history IN ACCESS EXCLUSIVE MODE");
+    pendingFeed = getNotificationFeed(userId);
+    // Observe an actual blocked SELECT, not an arbitrary sleep or test hook.
+    let blocked = false;
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      const result = await observer.query<{ blocked: boolean }>(`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database()
+            AND wait_event_type = 'Lock'
+            AND query LIKE 'select %record_history%'
+        ) AS blocked
+      `);
+      if (result.rows[0].blocked) { blocked = true; break; }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(blocked, "the real feed should be waiting on the history table");
+    await observer.query("BEGIN");
+    const lock = await observer.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_xact_lock_shared($1) AS acquired",
+      [RECORD_ACTIVITY_ADVISORY_LOCK_KEY],
+    );
+    assert.equal(lock.rows[0].acquired, true,
+      "even a stalled history read must not block activity writers");
+    await observer.query("ROLLBACK");
+    await blocker.query("ROLLBACK");
+    const feed = await pendingFeed;
+    assert.ok(feed.readThrough);
+  } finally {
+    await observer.query("ROLLBACK");
+    await blocker.query("ROLLBACK");
+    await pendingFeed?.catch(() => {});
+    blocker.release();
+    observer.release();
+    await db.delete(usersTable).where(eq(usersTable.id, userId));
+  }
 });
 
 test("notification feed excludes own actions, counts globally, and advances only through its cutoff", async () => {
