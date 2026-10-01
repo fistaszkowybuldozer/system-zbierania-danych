@@ -1,20 +1,18 @@
 ---
-name: Drizzle schema-push blockers
-description: Legacy users enum cleanup and the separate roles constraint mismatch that still interrupts schema pushes.
+name: Drizzle role schema safety
+description: Development role constraints are aligned; avoid destructive schema-push choices and verify the production database before publishing changes.
 ---
 
-## Resolved legacy enum blocker
+## Development database state
 
-On 2026-09-30, the development database was verified to have one user with `users.role = 'viewer'` and the active `role_id` also resolving to `viewer`. Code uses `role_id`/`roles`, not the legacy enum. The unused `users.role` column and `user_role` enum were then dropped; no users or active role assignments were deleted. The current Drizzle schema already omits both.
+As of 2026-10-01, the development database has the named unique constraint `roles_name_key`, and `users.role_id` is `NOT NULL` with a foreign key to `roles.id`. A normal Drizzle push after aligning the schema completed without a role-table truncation prompt. Existing role rows and user assignments were preserved.
 
-This cleanup was applied only to the development database. For Replit-managed production, use the normal Publish schema-diff flow; do not run DDL directly against production.
+The unused legacy `users.role` column and `user_role` enum were removed from development earlier; application code uses `role_id` and `roles`.
 
-## Remaining unrelated push prompt
+There was no production database as of 2026-10-01. Verify the production environment again before any publish that applies schema changes.
 
-After the cleanup, a temporary new-enum smoke test reached a different Drizzle prompt first: it wanted to add `roles_name_unique`, even though the database already has an equivalent unique constraint named `roles_name_key`. The prompt offers truncating `roles`; do not choose truncation. The schema-push attempt was stopped before applying changes, and the temporary enum fixture was removed.
+For Replit-managed production, use the normal Publish schema-diff flow; do not run DDL directly against production.
 
-The database also currently allows `users.role_id` to be null although the source schema marks it not-null; existing users have non-null role IDs. These are separate schema-alignment issues, not the removed `user_role` rename ambiguity.
+**Why:** a generated diff can confuse equivalent constraints when their names differ; accepting an option that truncates `roles` could break accounts and role assignments.
 
-**Why:** the old type no longer exists in development, so it cannot be mistaken for a future enum there. Schema pushes may still stop on independent drift, and accepting a prompt that truncates `roles` could break active role assignments.
-
-**How to apply:** if the old rename prompt reappears, first check which database environment is targeted; production may not yet reflect the dev cleanup. If a push asks to truncate `roles` to recreate its unique constraint, stop and reconcile the existing `roles_name_key` constraint with the Drizzle schema rather than accepting truncation.
+**How to apply:** before schema changes, verify the target environment and existing data. If a push proposes truncating `roles`, stop and reconcile the existing `roles_name_key` with the Drizzle schema. In this project, confirm the current production database exists before relying on Publish to apply its schema diff.

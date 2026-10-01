@@ -8,12 +8,7 @@ import {
 import { inArray, sql } from "drizzle-orm";
 import { diffEntityHistoryChanges } from "./lib/entity-history";
 import { logger } from "./lib/logger";
-
-const DEFAULT_ROLES = [
-  { id: 1, name: "administrator", description: "Full access including user management" },
-  { id: 2, name: "operator", description: "Can create and edit records and tags" },
-  { id: 3, name: "viewer", description: "Read-only access" },
-] as const;
+import { seedDefaultRoles } from "./lib/role-seeding";
 
 const DEFAULT_TAGS = [
   { name: "Faktura", color: "#EF4444" },
@@ -51,16 +46,23 @@ export async function bootstrap(): Promise<void> {
   logger.info("Running database bootstrap...");
 
   // 1. Seed roles — critical for auth to work
-  await db
-    .insert(rolesTable)
-    .values(DEFAULT_ROLES.map((r) => ({ id: r.id, name: r.name, description: r.description })))
-    .onConflictDoNothing();
-
-  // Verify roles seeded — fail fast if still missing
-  const roles = await db.select().from(rolesTable);
-  if (roles.length === 0) {
-    logger.error("FATAL: roles table is empty after seed — cannot start server safely");
+  let roles;
+  try {
+    roles = await seedDefaultRoles({
+      async insertDefaultsIfMissing(defaultRoles) {
+        await db
+          .insert(rolesTable)
+          .values([...defaultRoles])
+          .onConflictDoNothing();
+      },
+      async listRoles() {
+        return db.select().from(rolesTable);
+      },
+    });
+  } catch (err) {
+    logger.error({ err }, "FATAL: required roles are missing after seed");
     process.exit(1);
+    return;
   }
   logger.info({ count: roles.length }, "Roles verified");
 

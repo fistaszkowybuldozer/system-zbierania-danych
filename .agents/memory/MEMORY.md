@@ -1,2 +1,2 @@
-- [Drizzle schema-push blockers](db-schema-push-enum-blocker.md) — dev `user_role` is removed; an unrelated role-constraint mismatch still prompts, and truncating `roles` is unsafe.
+- [Drizzle role schema safety](db-schema-push-enum-blocker.md) — dev role constraints align; never accept destructive truncation, and production schema changes use Publish.
 - [web-app pre-existing typecheck errors](web-app-typecheck-preexisting-errors.md) — calendar.tsx/spinner.tsx fail typecheck from a duplicate @types/react install; confirmed pre-existing via git stash, not your changes.

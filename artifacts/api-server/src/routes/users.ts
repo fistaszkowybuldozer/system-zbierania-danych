@@ -3,19 +3,31 @@ import { db } from "@workspace/db";
 import { usersTable, rolesTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
-import { z } from "zod";
+import {
+  updateUserRole,
+  type UserRoleUpdateRepository,
+} from "../lib/role-management";
 
 const router: IRouter = Router();
 
-// Helper: get role id by name
-async function getRoleIdByName(name: string): Promise<number | null> {
-  const [role] = await db
-    .select({ id: rolesTable.id })
-    .from(rolesTable)
-    .where(eq(rolesTable.name, name))
-    .limit(1);
-  return role?.id ?? null;
-}
+const userRoleUpdateRepository: UserRoleUpdateRepository = {
+  async getRoleIdByName(roleName) {
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, roleName))
+      .limit(1);
+    return role?.id ?? null;
+  },
+  async updateUserRole(userId, roleId) {
+    const updated = await db
+      .update(usersTable)
+      .set({ roleId, updatedAt: new Date() })
+      .where(eq(usersTable.id, userId))
+      .returning({ id: usersTable.id });
+    return updated.length > 0;
+  },
+};
 
 // GET /users/me — current user info with role name
 router.get("/users/me", requireAuth, async (req, res) => {
@@ -63,22 +75,19 @@ router.put(
   requireAuth,
   requireRole(["administrator"]),
   async (req, res) => {
-    const schema = z.object({ role: z.enum(["administrator", "operator", "viewer"]) });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
+    const userId = String(req.params.id);
+    const result = await updateUserRole(
+      userRoleUpdateRepository,
+      userId,
+      req.body?.role,
+    );
+    if (result.status === "invalid-role") {
       return void res.status(400).json({ error: "Invalid role" });
     }
-    const roleId = await getRoleIdByName(parsed.data.role);
-    if (!roleId) {
+    if (result.status === "role-not-found") {
       return void res.status(400).json({ error: "Role not found in database" });
     }
-    const userId = String(req.params.id);
-    const updated = await db
-      .update(usersTable)
-      .set({ roleId, updatedAt: new Date() })
-      .where(eq(usersTable.id, userId))
-      .returning();
-    if (updated.length === 0) {
+    if (result.status === "user-not-found") {
       return void res.status(404).json({ error: "User not found" });
     }
     const [user] = await db
