@@ -30,12 +30,6 @@ export function historyAttributionLine(entry: RecordHistoryEntry): string {
   return `${historyActionVerb(entry)} przez ${historyActorName(entry)}`;
 }
 
-function truncate(text: string, max = 60): string {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return `${trimmed.slice(0, max)}`;
-  return `${trimmed.slice(0, max)}…`;
-}
-
 /** Human-readable lines describing exactly what changed in an "updated" entry. */
 export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
   const changes = entry.changes;
@@ -43,18 +37,18 @@ export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
   const details: string[] = [];
   if (changes.title) {
     details.push(
-      `Tytuł: „${truncate(changes.title.from)}” → „${truncate(changes.title.to)}”`,
+      `Tytuł zmieniony z „${changes.title.from}” na „${changes.title.to}”`,
     );
   }
   if (changes.content) {
-    details.push("Treść została zaktualizowana");
+    details.push(`Treść zmieniona z „${changes.content.from}” na „${changes.content.to}”`);
   }
   if (changes.tags) {
     if (changes.tags.added.length > 0) {
-      details.push(`Dodano tagi: ${changes.tags.added.join(", ")}`);
+      details.push(...changes.tags.added.map((name) => `Dodano tag: ${name}`));
     }
     if (changes.tags.removed.length > 0) {
-      details.push(`Usunięto tagi: ${changes.tags.removed.join(", ")}`);
+      details.push(...changes.tags.removed.map((name) => `Usunięto tag: ${name}`));
     }
   }
   return details;

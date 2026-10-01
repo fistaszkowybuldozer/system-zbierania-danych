@@ -1,0 +1,315 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { eq, inArray, sql } from "drizzle-orm";
+import { db } from "@workspace/db";
+import {
+  recordHistoryTable,
+  rolesTable,
+  usersTable,
+} from "@workspace/db/schema";
+import notificationsRouter, {
+  advanceNotificationsReadCursor,
+  getNotificationFeed,
+  notificationReadCursorSchema,
+} from "../routes/notifications";
+import recordsRouter from "../routes/records";
+import { requireAuth } from "../middlewares/auth";
+import { recordActivityWriteLock } from "../lib/record-activity-lock";
+
+type RouteLayer = {
+  route?: {
+    path?: string;
+    methods?: Record<string, boolean>;
+    stack?: { handle: unknown }[];
+  };
+};
+
+function assertAuthenticationOnlyGetRoute(
+  router: unknown,
+  routePath: string,
+): void {
+  const layers = (router as { stack: RouteLayer[] }).stack;
+  const route = layers.find(
+    (layer) =>
+      layer.route?.path === routePath && layer.route.methods?.get === true,
+  )?.route;
+  assert.ok(route, `GET ${routePath} route should be registered`);
+  assert.equal(route.stack?.length, 2);
+  assert.equal(
+    route.stack?.[0].handle,
+    requireAuth,
+    `GET ${routePath} should authenticate without imposing a role restriction`,
+  );
+}
+
+test("history and notification reads are authentication-only for all signed-in roles", () => {
+  assertAuthenticationOnlyGetRoute(
+    recordsRouter,
+    "/records/:id/history",
+  );
+  assertAuthenticationOnlyGetRoute(notificationsRouter, "/notifications");
+});
+
+test("notification feed excludes own actions, counts globally, and advances only through its cutoff", async () => {
+  const suffix = randomUUID();
+  const userId = `notification-reader-${suffix}`;
+  const actorId = `notification-actor-${suffix}`;
+  let historyIds: number[] = [];
+
+  try {
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
+    assert.ok(role, "viewer role must be seeded for database tests");
+    const now = Date.now();
+    await db.insert(usersTable).values([
+      {
+        id: userId,
+        email: `${userId}@example.test`,
+        roleId: role.id,
+        notificationsReadAt: new Date(now - 12 * 60_000),
+      },
+      { id: actorId, email: `${actorId}@example.test`, roleId: role.id },
+    ]);
+
+    const baseline = await getNotificationFeed(userId);
+    const historyRows: (typeof recordHistoryTable.$inferInsert)[] = Array.from(
+      { length: 35 },
+      (_, index) => ({
+        recordId: 1_500_000_000 + index,
+        recordTitle: `notification-${suffix}-${index}`,
+        action: "updated" as const,
+        userId: actorId,
+        createdAt: new Date(now - 10 * 60_000 + index * 1_000),
+      }),
+    );
+    historyRows.push(
+      {
+        recordId: 1_500_000_035,
+        recordTitle: `notification-own-${suffix}`,
+        action: "updated",
+        userId,
+        createdAt: new Date(now - 9 * 60_000),
+      },
+      {
+        recordId: 1_500_000_036,
+        recordTitle: `notification-anonymous-${suffix}`,
+        action: "created",
+        userId: null,
+        createdAt: new Date(now - 8 * 60_000),
+      },
+      {
+        recordId: 1_500_000_037,
+        recordTitle: `notification-tie-a-${suffix}`,
+        action: "updated",
+        userId: actorId,
+        createdAt: new Date(now - 60_000),
+      },
+      {
+        recordId: 1_500_000_038,
+        recordTitle: `notification-tie-b-${suffix}`,
+        action: "updated",
+        userId: actorId,
+        createdAt: new Date(now - 60_000),
+      },
+      {
+        recordId: 1_500_000_039,
+        recordTitle: `notification-after-cutoff-${suffix}`,
+        action: "created",
+        userId: actorId,
+        createdAt: new Date(now + 5 * 60_000),
+      },
+    );
+    const insertedHistory = await db
+      .insert(recordHistoryTable)
+      .values(historyRows)
+      .returning({ id: recordHistoryTable.id, recordTitle: recordHistoryTable.recordTitle });
+    historyIds = insertedHistory.map((entry) => entry.id);
+
+    const feed = await getNotificationFeed(userId);
+    assert.match(
+      feed.readThrough,
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/,
+      "read-through cursor must preserve PostgreSQL microseconds in ISO form",
+    );
+    assert.equal(feed.entries.length, 30);
+    assert.equal(
+      feed.unreadCount,
+      baseline.unreadCount + 38,
+      "unread count must include every matching entry, not just the 30-entry feed page",
+    );
+    assert.ok(feed.entries.every((entry) => entry.userId !== userId));
+    assert.equal(
+      feed.entries.some((entry) =>
+        entry.recordTitle.startsWith("notification-after-cutoff-"),
+      ),
+      false,
+      "events later than the returned cutoff must not appear in the feed",
+    );
+    const tiedEntryIds = feed.entries
+      .filter((entry) => entry.recordTitle.startsWith("notification-tie-"))
+      .map((entry) => entry.id);
+    const expectedTieIds = insertedHistory
+      .filter((entry) => entry.recordTitle.startsWith("notification-tie-"))
+      .map((entry) => entry.id)
+      .sort((a, b) => b - a);
+    assert.deepEqual(tiedEntryIds, expectedTieIds);
+
+    assert.equal(notificationReadCursorSchema.safeParse({}).success, false);
+    assert.equal(
+      notificationReadCursorSchema.safeParse({
+        readThrough: "2025-01-02T03:04:05",
+      }).success,
+      false,
+      "mark-read requires an explicit timezone offset",
+    );
+    assert.equal(
+      notificationReadCursorSchema.safeParse({
+        readThrough: "2025-01-02T03:04:05.123456+00:00",
+      }).success,
+      true,
+    );
+
+    assert.equal(
+      await advanceNotificationsReadCursor(userId, feed.readThrough),
+      true,
+    );
+    const readCursorQuery = () =>
+      db
+        .select({
+          cursor: sql<string>`to_char(
+            ${usersTable.notificationsReadAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )`,
+        })
+        .from(usersTable)
+        .where(eq(usersTable.id, userId));
+    const [cursorAfterRead] = await readCursorQuery();
+    assert.equal(cursorAfterRead.cursor, feed.readThrough);
+
+    assert.equal(
+      await advanceNotificationsReadCursor(
+        userId,
+        "2000-01-01T00:00:00.000000Z",
+      ),
+      true,
+      "older cursors are valid but cannot move the stored cursor backwards",
+    );
+    const [cursorAfterOlderValue] = await readCursorQuery();
+    assert.equal(cursorAfterOlderValue.cursor, feed.readThrough);
+
+    assert.equal(
+      await advanceNotificationsReadCursor(
+        userId,
+        new Date(Date.now() + 60 * 60_000).toISOString(),
+      ),
+      false,
+      "the database must reject a cursor later than its current timestamp",
+    );
+    const [cursorAfterFutureValue] = await readCursorQuery();
+    assert.equal(cursorAfterFutureValue.cursor, feed.readThrough);
+
+    const afterAcknowledgement = await getNotificationFeed(userId);
+    assert.equal(afterAcknowledgement.unreadCount, 0);
+  } finally {
+    if (historyIds.length > 0) {
+      await db
+        .delete(recordHistoryTable)
+        .where(inArray(recordHistoryTable.id, historyIds));
+    }
+    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+  }
+});
+
+test("notification feed waits for in-flight activity writers before capturing its cutoff", async () => {
+  const suffix = randomUUID();
+  const userId = `notification-lock-reader-${suffix}`;
+  const actorId = `notification-lock-actor-${suffix}`;
+  let historyId: number | undefined;
+  let releaseWriter = () => {};
+  let writerTransaction: Promise<void> | undefined;
+
+  try {
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
+    assert.ok(role, "viewer role must be seeded for database tests");
+    await db.insert(usersTable).values([
+      {
+        id: userId,
+        email: `${userId}@example.test`,
+        roleId: role.id,
+        notificationsReadAt: new Date(Date.now() - 5 * 60_000),
+      },
+      { id: actorId, email: `${actorId}@example.test`, roleId: role.id },
+    ]);
+    const baseline = await getNotificationFeed(userId);
+
+    let notifyInserted = () => {};
+    const inserted = new Promise<void>((resolve) => {
+      notifyInserted = resolve;
+    });
+    const holdWriter = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    writerTransaction = db.transaction(async (tx) => {
+      await tx.execute(recordActivityWriteLock);
+      const [entry] = await tx
+        .insert(recordHistoryTable)
+        .values({
+          recordId: 1_600_000_000,
+          recordTitle: `notification-inflight-${suffix}`,
+          action: "created",
+          userId: actorId,
+          createdAt: sql`clock_timestamp()`,
+        })
+        .returning({ id: recordHistoryTable.id });
+      historyId = entry.id;
+      notifyInserted();
+      await holdWriter;
+    });
+    await inserted;
+
+    let feedSettled = false;
+    const pendingFeed = getNotificationFeed(userId).then(
+      (feed) => {
+        feedSettled = true;
+        return { feed };
+      },
+      (error: unknown) => {
+        feedSettled = true;
+        return { error };
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(
+      feedSettled,
+      false,
+      "the exclusive feed lock should wait while the writer's shared lock is held",
+    );
+
+    releaseWriter();
+    await writerTransaction;
+    const result = await pendingFeed;
+    if (!("feed" in result)) throw result.error;
+    assert.ok(
+      result.feed.entries.some((entry) => entry.id === historyId),
+      "the feed must see the previously uncommitted old-timestamp history row",
+    );
+    assert.equal(result.feed.unreadCount, baseline.unreadCount + 1);
+  } finally {
+    releaseWriter();
+    await writerTransaction?.catch(() => {});
+    if (historyId !== undefined) {
+      await db
+        .delete(recordHistoryTable)
+        .where(eq(recordHistoryTable.id, historyId));
+    }
+    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+  }
+});

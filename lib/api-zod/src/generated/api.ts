@@ -500,11 +500,22 @@ export const ListNotificationsResponse = zod.object({
     }),
   ),
   unreadCount: zod.number(),
+  readThrough: zod.coerce
+    .date()
+    .describe(
+      "Server snapshot cursor to acknowledge after displaying this feed.",
+    ),
 });
 
 /**
- * @summary Mark all current notifications as read
+ * @summary Mark activity through the fetched feed cursor as read
  */
+export const MarkNotificationsReadBody = zod.object({
+  readThrough: zod.coerce
+    .date()
+    .describe("Exact cursor returned by the notification feed."),
+});
+
 export const MarkNotificationsReadResponse = zod.object({
   success: zod.boolean(),
 });

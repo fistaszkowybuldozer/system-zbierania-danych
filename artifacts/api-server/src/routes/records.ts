@@ -10,18 +10,230 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, inArray, sql, desc, gte, lte } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
+import { recordActivityWriteLock } from "../lib/record-activity-lock";
 import { z } from "zod";
 
 const router: IRouter = Router();
 
 type TagRef = { id: number; name: string; color: string };
+const tagIdSchema = z.number().int().positive().max(2_147_483_647);
 
-async function getRecordTags(recordId: number): Promise<TagRef[]> {
-  return db
-    .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
-    .from(recordTagsTable)
-    .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
-    .where(eq(recordTagsTable.recordId, recordId));
+type CreateRecordInput = {
+  title: string;
+  content: string;
+  source: "web_form" | "mobile" | "api";
+  tagIds: number[];
+};
+
+type UpdateRecordInput = {
+  title?: string;
+  content?: string;
+  tagIds?: number[];
+};
+
+type RecordMutationResult =
+  | { status: "invalid-tags" }
+  | { status: "not-found" }
+  | { status: "ok"; record: typeof recordsTable.$inferSelect; tags: TagRef[] };
+type CreateRecordResult =
+  | { status: "invalid-tags" }
+  | Extract<RecordMutationResult, { status: "ok" }>;
+
+function uniqueTagIds(tagIds: number[]): number[] {
+  return [...new Set(tagIds)];
+}
+
+export async function createRecordWithHistory(
+  input: CreateRecordInput,
+  userId?: string,
+): Promise<CreateRecordResult> {
+  return db.transaction(async (tx) => {
+    await tx.execute(recordActivityWriteLock);
+    const tagIds = uniqueTagIds(input.tagIds);
+    const tagRows =
+      tagIds.length > 0
+        ? await tx
+            .select({
+              id: tagsTable.id,
+              name: tagsTable.name,
+              color: tagsTable.color,
+            })
+            .from(tagsTable)
+            .where(inArray(tagsTable.id, tagIds))
+            .for("key share")
+        : [];
+    if (tagRows.length !== tagIds.length) return { status: "invalid-tags" };
+
+    const [record] = await tx
+      .insert(recordsTable)
+      .values({
+        title: input.title,
+        content: input.content,
+        source: input.source,
+        createdBy: userId,
+      })
+      .returning();
+
+    if (tagIds.length > 0) {
+      await tx
+        .insert(recordTagsTable)
+        .values(tagIds.map((tagId) => ({ recordId: record.id, tagId })));
+    }
+    await tx.insert(recordHistoryTable).values({
+      recordId: record.id,
+      recordTitle: record.title,
+      action: "created",
+      userId: userId ?? null,
+      createdAt: sql`clock_timestamp()`,
+    });
+
+    return { status: "ok", record, tags: tagRows };
+  });
+}
+
+export async function updateRecordWithHistory(
+  id: number,
+  input: UpdateRecordInput,
+  userId?: string,
+): Promise<RecordMutationResult> {
+  return db.transaction(async (tx) => {
+    await tx.execute(recordActivityWriteLock);
+    const [existing] = await tx
+      .select()
+      .from(recordsTable)
+      .where(eq(recordsTable.id, id))
+      .for("update")
+      .limit(1);
+    if (!existing) return { status: "not-found" };
+
+    const tagIds =
+      input.tagIds === undefined ? undefined : uniqueTagIds(input.tagIds);
+    const nextTags =
+      tagIds && tagIds.length > 0
+        ? await tx
+            .select({
+              id: tagsTable.id,
+              name: tagsTable.name,
+              color: tagsTable.color,
+            })
+            .from(tagsTable)
+            .where(inArray(tagsTable.id, tagIds))
+            .for("key share")
+        : [];
+    if (tagIds && nextTags.length !== tagIds.length) {
+      return { status: "invalid-tags" };
+    }
+
+    const previousTags =
+      tagIds === undefined
+        ? []
+        : await tx
+            .select({
+              id: tagsTable.id,
+              name: tagsTable.name,
+              color: tagsTable.color,
+            })
+            .from(recordTagsTable)
+            .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+            .where(eq(recordTagsTable.recordId, id));
+
+    const changes: RecordChangeSet = {};
+    if (input.title !== undefined && input.title !== existing.title) {
+      changes.title = { from: existing.title, to: input.title };
+    }
+    if (input.content !== undefined && input.content !== existing.content) {
+      changes.content = { from: existing.content, to: input.content };
+    }
+    if (tagIds !== undefined) {
+      const previousIds = new Set(previousTags.map((tag) => tag.id));
+      const nextIds = new Set(nextTags.map((tag) => tag.id));
+      const added = nextTags
+        .filter((tag) => !previousIds.has(tag.id))
+        .map((tag) => tag.name);
+      const removed = previousTags
+        .filter((tag) => !nextIds.has(tag.id))
+        .map((tag) => tag.name);
+      if (added.length > 0 || removed.length > 0) {
+        changes.tags = { added, removed };
+      }
+    }
+
+    const hasChanges = Object.keys(changes).length > 0;
+    let record = existing;
+    if (hasChanges) {
+      const [updated] = await tx
+        .update(recordsTable)
+        .set({
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.content !== undefined ? { content: input.content } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(recordsTable.id, id))
+        .returning();
+      record = updated;
+
+      if (tagIds !== undefined && changes.tags) {
+        await tx.delete(recordTagsTable).where(eq(recordTagsTable.recordId, id));
+        if (tagIds.length > 0) {
+          await tx
+            .insert(recordTagsTable)
+            .values(tagIds.map((tagId) => ({ recordId: id, tagId })));
+        }
+      }
+
+      await tx.insert(recordHistoryTable).values({
+        recordId: id,
+        recordTitle: record.title,
+        action: "updated",
+        changes,
+        userId: userId ?? null,
+        createdAt: sql`clock_timestamp()`,
+      });
+    }
+
+    return {
+      status: "ok",
+      record,
+      tags:
+        tagIds === undefined
+          ? await tx
+              .select({
+                id: tagsTable.id,
+                name: tagsTable.name,
+                color: tagsTable.color,
+              })
+              .from(recordTagsTable)
+              .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+              .where(eq(recordTagsTable.recordId, id))
+          : nextTags,
+    };
+  });
+}
+
+export async function deleteRecordWithHistory(
+  id: number,
+  userId?: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(recordActivityWriteLock);
+    const [record] = await tx
+      .select()
+      .from(recordsTable)
+      .where(eq(recordsTable.id, id))
+      .for("update")
+      .limit(1);
+    if (!record) return false;
+
+    await tx.delete(recordsTable).where(eq(recordsTable.id, id));
+    await tx.insert(recordHistoryTable).values({
+      recordId: id,
+      recordTitle: record.title,
+      action: "deleted",
+      userId: userId ?? null,
+      createdAt: sql`clock_timestamp()`,
+    });
+    return true;
+  });
 }
 
 // GET /records/summary — must be defined before /records/:id
@@ -184,7 +396,7 @@ router.post(
       title: z.string().min(1).max(500),
       content: z.string().default(""),
       source: z.enum(["web_form", "mobile", "api"]).default("web_form"),
-      tagIds: z.array(z.number()).default([]),
+      tagIds: z.array(tagIdSchema).default([]),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -192,34 +404,12 @@ router.post(
       return;
     }
 
-    const { tagIds, ...data } = parsed.data;
-    const [record] = await db
-      .insert(recordsTable)
-      .values({ ...data, createdBy: req.userId })
-      .returning();
-
-    if (tagIds.length > 0) {
-      await db.insert(recordTagsTable).values(
-        tagIds.map((tagId) => ({ recordId: record.id, tagId })),
-      );
+    const result = await createRecordWithHistory(parsed.data, req.userId);
+    if (result.status === "invalid-tags") {
+      res.status(400).json({ error: "One or more tag IDs are invalid" });
+      return;
     }
-
-    const tags =
-      tagIds.length > 0
-        ? await db
-            .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
-            .from(tagsTable)
-            .where(inArray(tagsTable.id, tagIds))
-        : [];
-
-    await db.insert(recordHistoryTable).values({
-      recordId: record.id,
-      recordTitle: record.title,
-      action: "created",
-      userId: req.userId ?? null,
-    });
-
-    res.status(201).json({ ...record, tags });
+    res.status(201).json({ ...result.record, tags: result.tags });
   },
 );
 
@@ -237,7 +427,7 @@ router.put(
     const schema = z.object({
       title: z.string().min(1).max(500).optional(),
       content: z.string().optional(),
-      tagIds: z.array(z.number()).optional(),
+      tagIds: z.array(tagIdSchema).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -245,74 +435,16 @@ router.put(
       return;
     }
 
-    const { tagIds, ...data } = parsed.data;
-
-    // Verify record exists BEFORE touching tags to avoid FK-driven 500s.
-    // Fetch full previous state so we can log a field-level diff afterwards.
-    const [existing] = await db
-      .select()
-      .from(recordsTable)
-      .where(eq(recordsTable.id, id))
-      .limit(1);
-    if (!existing) {
+    const result = await updateRecordWithHistory(id, parsed.data, req.userId);
+    if (result.status === "not-found") {
       res.status(404).json({ error: "Record not found" });
       return;
     }
-    const previousTags = tagIds !== undefined ? await getRecordTags(id) : [];
-
-    if (Object.keys(data).length > 0) {
-      await db
-        .update(recordsTable)
-        .set({ ...data, updatedAt: new Date() })
-        .where(eq(recordsTable.id, id));
+    if (result.status === "invalid-tags") {
+      res.status(400).json({ error: "One or more tag IDs are invalid" });
+      return;
     }
-
-    if (tagIds !== undefined) {
-      await db.delete(recordTagsTable).where(eq(recordTagsTable.recordId, id));
-      if (tagIds.length > 0) {
-        await db.insert(recordTagsTable).values(
-          tagIds.map((tagId) => ({ recordId: id, tagId })),
-        );
-      }
-    }
-
-    const [record] = await db
-      .select()
-      .from(recordsTable)
-      .where(eq(recordsTable.id, id))
-      .limit(1);
-
-    const tags = await getRecordTags(id);
-
-    const changes: RecordChangeSet = {};
-    if (data.title !== undefined && data.title !== existing.title) {
-      changes.title = { from: existing.title, to: data.title };
-    }
-    if (data.content !== undefined && data.content !== existing.content) {
-      changes.content = { from: existing.content, to: data.content };
-    }
-    if (tagIds !== undefined) {
-      const previousNames = new Set(previousTags.map((t) => t.name));
-      const nextNames = new Set(tags.map((t) => t.name));
-      const added = tags.map((t) => t.name).filter((n) => !previousNames.has(n));
-      const removed = previousTags
-        .map((t) => t.name)
-        .filter((n) => !nextNames.has(n));
-      if (added.length > 0 || removed.length > 0) {
-        changes.tags = { added, removed };
-      }
-    }
-    if (Object.keys(changes).length > 0) {
-      await db.insert(recordHistoryTable).values({
-        recordId: id,
-        recordTitle: record.title,
-        action: "updated",
-        changes,
-        userId: req.userId ?? null,
-      });
-    }
-
-    res.json({ ...record, tags });
+    res.json({ ...result.record, tags: result.tags });
   },
 );
 
@@ -327,21 +459,11 @@ router.delete(
       res.status(400).json({ error: "Invalid record id — must be a positive integer" });
       return;
     }
-    const deleted = await db
-      .delete(recordsTable)
-      .where(eq(recordsTable.id, id))
-      .returning();
-    if (deleted.length === 0) {
+    const deleted = await deleteRecordWithHistory(id, req.userId);
+    if (!deleted) {
       res.status(404).json({ error: "Record not found" });
       return;
     }
-
-    await db.insert(recordHistoryTable).values({
-      recordId: id,
-      recordTitle: deleted[0].title,
-      action: "deleted",
-      userId: req.userId ?? null,
-    });
 
     res.json({ success: true });
   },
@@ -371,7 +493,7 @@ router.get("/records/:id/history", requireAuth, async (req, res) => {
     .from(recordHistoryTable)
     .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
     .where(eq(recordHistoryTable.recordId, id))
-    .orderBy(desc(recordHistoryTable.createdAt));
+    .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id));
 
   res.json({ entries });
 });

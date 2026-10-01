@@ -32,6 +32,7 @@ import type {
   HealthStatus,
   ListRecordsParams,
   NotFoundResponse,
+  NotificationReadCursor,
   NotificationsResponse,
   OcrResult,
   RecordHistoryResponse,
@@ -1626,18 +1627,21 @@ export function useListNotifications<
 }
 
 /**
- * @summary Mark all current notifications as read
+ * @summary Mark activity through the fetched feed cursor as read
  */
 export const getMarkNotificationsReadUrl = () => {
   return `/api/notifications/mark-read`;
 };
 
 export const markNotificationsRead = async (
+  notificationReadCursor: NotificationReadCursor,
   options?: RequestInit,
 ): Promise<SuccessResponse> => {
   return customFetch<SuccessResponse>(getMarkNotificationsReadUrl(), {
     ...options,
     method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(notificationReadCursor),
   });
 };
 
@@ -1648,14 +1652,14 @@ export const getMarkNotificationsReadMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof markNotificationsRead>>,
     TError,
-    void,
+    { data: BodyType<NotificationReadCursor> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof markNotificationsRead>>,
   TError,
-  void,
+  { data: BodyType<NotificationReadCursor> },
   TContext
 > => {
   const mutationKey = ["markNotificationsRead"];
@@ -1669,9 +1673,11 @@ export const getMarkNotificationsReadMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof markNotificationsRead>>,
-    void
-  > = () => {
-    return markNotificationsRead(requestOptions);
+    { data: BodyType<NotificationReadCursor> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return markNotificationsRead(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -1680,11 +1686,12 @@ export const getMarkNotificationsReadMutationOptions = <
 export type MarkNotificationsReadMutationResult = NonNullable<
   Awaited<ReturnType<typeof markNotificationsRead>>
 >;
-
+export type MarkNotificationsReadMutationBody =
+  BodyType<NotificationReadCursor>;
 export type MarkNotificationsReadMutationError = ErrorType<unknown>;
 
 /**
- * @summary Mark all current notifications as read
+ * @summary Mark activity through the fetched feed cursor as read
  */
 export const useMarkNotificationsRead = <
   TError = ErrorType<unknown>,
@@ -1693,14 +1700,14 @@ export const useMarkNotificationsRead = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof markNotificationsRead>>,
     TError,
-    void,
+    { data: BodyType<NotificationReadCursor> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof markNotificationsRead>>,
   TError,
-  void,
+  { data: BodyType<NotificationReadCursor> },
   TContext
 > => {
   return useMutation(getMarkNotificationsReadMutationOptions(options));

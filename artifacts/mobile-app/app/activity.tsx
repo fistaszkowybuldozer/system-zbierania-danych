@@ -57,8 +57,8 @@ export default function ActivityScreen() {
     useCallback(() => {
       let isActive = true;
       void refetch().then((result) => {
-        if (isActive && (result.data?.unreadCount ?? 0) > 0) {
-          markNotificationsRead(undefined, {
+        if (isActive && !result.isError && result.data && result.data.unreadCount > 0) {
+          markNotificationsRead({ data: { readThrough: result.data.readThrough } }, {
             onSuccess: () => {
               void queryClient.invalidateQueries({
                 queryKey: getListNotificationsQueryKey(),
@@ -104,10 +104,10 @@ export default function ActivityScreen() {
                   ? unreadLabel(unreadCount)
                   : "Wszystkie zmiany zostały przeczytane"}
               </Text>
-              {markReadError && (
+              {markReadError && data && (
                 <TouchableOpacity
                   onPress={() =>
-                    markNotificationsRead(undefined, {
+                    markNotificationsRead({ data: { readThrough: data.readThrough } }, {
                       onSuccess: () => {
                         void queryClient.invalidateQueries({
                           queryKey: getListNotificationsQueryKey(),

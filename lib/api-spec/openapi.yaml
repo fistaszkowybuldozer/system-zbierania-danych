@@ -458,8 +458,14 @@ paths:
     post:
       operationId: markNotificationsRead
       tags: [notifications]
-      summary: Mark all current notifications as read
+      summary: Mark activity through the fetched feed cursor as read
       security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationReadCursor"
       responses:
         "200":
           description: Marked as read
@@ -1100,7 +1106,20 @@ components:
             $ref: "#/components/schemas/RecordHistoryEntry"
         unreadCount:
           type: integer
-      required: [entries, unreadCount]
+        readThrough:
+          type: string
+          format: date-time
+          description: Server snapshot cursor to acknowledge after displaying this feed.
+      required: [entries, unreadCount, readThrough]
+
+    NotificationReadCursor:
+      type: object
+      properties:
+        readThrough:
+          type: string
+          format: date-time
+          description: Exact cursor returned by the notification feed.
+      required: [readThrough]
 
     SummaryBySource:
       type: object

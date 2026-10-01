@@ -11,7 +11,9 @@ import {
   getGetRecordQueryKey,
   useGetMe,
   getGetMeQueryKey,
-  getListTagsQueryKey
+   getListTagsQueryKey,
+   getGetRecordHistoryQueryKey,
+   getListNotificationsQueryKey
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -53,7 +55,7 @@ export default function RecordEdit() {
   const [newTagName, setNewTagName] = useState("");
   
   const { data: tags } = useListTags();
-  const { data: record, isLoading } = useGetRecord(id, { 
+  const { data: record, isLoading, error, refetch } = useGetRecord(id, {
     query: { enabled: !!id, queryKey: getGetRecordQueryKey(id) } 
   });
   const updateRecord = useUpdateRecord();
@@ -98,6 +100,8 @@ export default function RecordEdit() {
       await updateRecord.mutateAsync({ id, data: { title, content, tagIds: selectedTagIds } });
       queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
       toast({ title: "Sukces", description: "Zapisano zmiany." });
       setLocation("/records");
     } catch {
@@ -110,6 +114,7 @@ export default function RecordEdit() {
       await deleteRecord.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
       toast({ title: "Sukces", description: "Rekord został usunięty." });
       setLocation("/records");
     } catch {
@@ -122,7 +127,17 @@ export default function RecordEdit() {
   }
 
   if (!record) {
-    return <div className="text-center py-10">Nie znaleziono rekordu</div>;
+    if (error && error.status !== 404) {
+      return <div role="alert" className="space-y-3 text-center py-10">
+        <p>Nie udało się pobrać rekordu.</p>
+        <Button variant="outline" onClick={() => void refetch()}>Spróbuj ponownie</Button>
+      </div>;
+    }
+    return <div className="space-y-4 max-w-3xl mx-auto">
+      <Link href="/records"><Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" />Wróć do rekordów</Button></Link>
+      <p>Rekord został usunięty lub nie istnieje. Zachowana historia zmian jest dostępna poniżej.</p>
+      <RecordHistorySection recordId={id} />
+    </div>;
   }
 
   const canEdit = me?.role === "administrator" || me?.role === "operator";

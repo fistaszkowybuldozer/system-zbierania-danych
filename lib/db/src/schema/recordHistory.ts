@@ -1,4 +1,13 @@
-import { pgTable, serial, integer, text, jsonb, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  pgTable,
+  serial,
+  integer,
+  text,
+  jsonb,
+  timestamp,
+  pgEnum,
+} from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -30,7 +39,10 @@ export const recordHistoryTable = pgTable("record_history", {
   userId: text("user_id").references(() => usersTable.id),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
-    .defaultNow(),
+    // Stamp at insertion rather than transaction start. This prevents a long
+    // writer transaction that commits later from appearing before a reader's
+    // read-through cursor.
+    .default(sql`clock_timestamp()`),
 });
 
 export const insertRecordHistorySchema = createInsertSchema(

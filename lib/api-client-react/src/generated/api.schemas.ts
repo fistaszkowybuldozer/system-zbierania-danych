@@ -213,6 +213,13 @@ export interface EntityHistoryResponse {
 export interface NotificationsResponse {
   entries: RecordHistoryEntry[];
   unreadCount: number;
+  /** Server snapshot cursor to acknowledge after displaying this feed. */
+  readThrough: string;
+}
+
+export interface NotificationReadCursor {
+  /** Exact cursor returned by the notification feed. */
+  readThrough: string;
 }
 
 export interface SummaryBySource {

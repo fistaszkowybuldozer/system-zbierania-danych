@@ -2,6 +2,7 @@ import { useGetRecordHistory, getGetRecordHistoryQueryKey } from "@workspace/api
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, History } from "lucide-react";
 import { format } from "date-fns";
+import { Button } from "@/components/ui/button";
 import {
   historyActorName,
   historyActionVerb,
@@ -9,7 +10,7 @@ import {
 } from "@/lib/record-history";
 
 export function RecordHistorySection({ recordId }: { recordId: number }) {
-  const { data, isLoading } = useGetRecordHistory(recordId, {
+  const { data, isLoading, isError, refetch } = useGetRecordHistory(recordId, {
     query: {
       enabled: !!recordId,
       queryKey: getGetRecordHistoryQueryKey(recordId),
@@ -31,6 +32,11 @@ export function RecordHistorySection({ recordId }: { recordId: number }) {
           <div className="flex justify-center py-6">
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
+        ) : isError ? (
+          <div role="alert" className="space-y-2 text-sm text-destructive">
+            <p>Nie udało się pobrać historii zmian.</p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>Spróbuj ponownie</Button>
+          </div>
         ) : entries.length === 0 ? (
           <p className="text-sm italic text-muted-foreground">
             Brak odnotowanych zmian.
@@ -40,7 +46,7 @@ export function RecordHistorySection({ recordId }: { recordId: number }) {
             {entries.map((entry) => {
               const details = historyChangeDetails(entry);
               return (
-                <li key={entry.id} className="relative border-l-2 pl-4">
+                <li key={entry.id} className="relative break-words border-l-2 pl-4">
                   <span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-primary" />
                   <p className="text-sm font-medium">
                     {historyActionVerb(entry)} przez {historyActorName(entry)}
@@ -51,8 +57,13 @@ export function RecordHistorySection({ recordId }: { recordId: number }) {
                   {details.length > 0 && (
                     <ul className="mt-1 space-y-0.5">
                       {details.map((line, i) => (
-                        <li key={i} className="text-xs text-muted-foreground">
-                          {line}
+                        <li key={i} className="whitespace-pre-wrap text-xs text-muted-foreground">
+                          {line.length > 500 ? (
+                            <details>
+                              <summary className="cursor-pointer">Zobacz pełną zmianę</summary>
+                              <p className="mt-1">{line}</p>
+                            </details>
+                          ) : line}
                         </li>
                       ))}
                     </ul>

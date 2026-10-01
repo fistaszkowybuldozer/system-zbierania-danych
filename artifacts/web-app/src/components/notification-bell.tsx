@@ -1,8 +1,7 @@
-import { useState } from "react";
-import { Link } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
 import { format } from "date-fns";
-import { Bell } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import {
   useListNotifications,
   useMarkNotificationsRead,
@@ -23,26 +22,48 @@ import {
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const queryClient = useQueryClient();
-  const { data } = useListNotifications({
+  const [panelError, setPanelError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [location] = useLocation();
+  const previousLocation = useRef(location);
+  const { data, isLoading, isError, refetch } = useListNotifications({
     query: { queryKey: getListNotificationsQueryKey() },
   });
   const markRead = useMarkNotificationsRead();
 
+  useEffect(() => {
+    if (previousLocation.current !== location) {
+      previousLocation.current = location;
+      setOpen(false);
+      void refetch();
+    }
+  }, [location, refetch]);
+
   const entries = data?.entries ?? [];
   const unreadCount = data?.unreadCount ?? 0;
 
+  const refreshPanel = async () => {
+    setPanelError(null);
+    setRefreshing(true);
+    try {
+      const feed = await refetch();
+      if (feed.isError || !feed.data) {
+        setPanelError("Nie udało się pobrać powiadomień.");
+        return;
+      }
+      // Acknowledge only the snapshot actually loaded, not newer arrivals.
+      await markRead.mutateAsync({ data: { readThrough: feed.data.readThrough } });
+      await refetch();
+    } catch {
+      setPanelError("Nie udało się oznaczyć powiadomień jako przeczytane.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next && unreadCount > 0) {
-      markRead.mutate(undefined, {
-        onSuccess: () => {
-          queryClient.invalidateQueries({
-            queryKey: getListNotificationsQueryKey(),
-          });
-        },
-      });
-    }
+    if (next && !refreshing) void refreshPanel();
   };
 
   return (
@@ -52,7 +73,7 @@ export function NotificationBell() {
           variant="ghost"
           size="icon"
           className="relative"
-          aria-label="Powiadomienia"
+          aria-label={unreadCount > 0 ? `Powiadomienia: ${unreadCount} nieprzeczytanych` : "Powiadomienia"}
         >
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
@@ -62,15 +83,27 @@ export function NotificationBell() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-96 p-0" align="end">
+      <PopoverContent className="w-96 max-w-[calc(100vw-2rem)] p-0" align="end">
         <div className="border-b px-4 py-3">
           <h2 className="text-sm font-semibold">Powiadomienia</h2>
           <p className="text-xs text-muted-foreground">
             Ostatnia aktywność w systemie
           </p>
         </div>
-        <ScrollArea className="max-h-96">
-          {entries.length === 0 ? (
+        {(panelError || isError) && (
+          <div role="alert" className="border-b px-4 py-3 text-sm text-destructive">
+            <p>{panelError ?? "Nie udało się pobrać powiadomień."}</p>
+            <Button variant="outline" size="sm" onClick={() => void refreshPanel()} disabled={refreshing} className="mt-2">
+              Spróbuj ponownie
+            </Button>
+          </div>
+        )}
+        <ScrollArea className="h-96">
+          {isLoading || refreshing ? (
+            <div role="status" className="flex justify-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Pobieranie powiadomień…
+            </div>
+          ) : entries.length === 0 && !isError && !panelError ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
               Brak aktywności do wyświetlenia.
             </p>
@@ -79,7 +112,7 @@ export function NotificationBell() {
               {entries.map((entry) => {
                 const details = historyChangeDetails(entry);
                 const body = (
-                  <div className="space-y-1 px-4 py-3">
+                  <div className="space-y-1 break-words px-4 py-3">
                     <p className="truncate text-sm font-medium">
                       {entry.recordTitle}
                     </p>
@@ -88,7 +121,7 @@ export function NotificationBell() {
                       {historyActorName(entry)}
                     </p>
                     {details.map((line, i) => (
-                      <p key={i} className="text-xs text-muted-foreground">
+                      <p key={i} className="line-clamp-2 text-xs text-muted-foreground">
                         {line}
                       </p>
                     ))}
@@ -97,14 +130,6 @@ export function NotificationBell() {
                     </p>
                   </div>
                 );
-
-                if (entry.action === "deleted") {
-                  return (
-                    <div key={entry.id} className="opacity-80">
-                      {body}
-                    </div>
-                  );
-                }
 
                 return (
                   <Link

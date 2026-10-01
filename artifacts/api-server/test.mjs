@@ -17,11 +17,17 @@ if (!process.env.DATABASE_URL) {
 
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
-const testBundle = path.join(tempDir, "roles.test.cjs");
+const testBundles = ["roles.test", "record-history.test", "notifications.test"].map(
+  (name) => path.join(tempDir, `${name}.cjs`),
+);
 
 try {
   await build({
-    entryPoints: [path.join(apiDir, "src/test/roles.test.ts")],
+    entryPoints: [
+      path.join(apiDir, "src/test/roles.test.ts"),
+      path.join(apiDir, "src/test/record-history.test.ts"),
+      path.join(apiDir, "src/test/notifications.test.ts"),
+    ],
     bundle: true,
     platform: "node",
     format: "cjs",
@@ -31,20 +37,24 @@ try {
     plugins: [esbuildPluginPino({ transports: ["pino-pretty"] })],
   });
 
-  const exitCode = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--test", testBundle], {
-      env: process.env,
-      stdio: "inherit",
+  let exitCode = 0;
+  for (const testBundle of testBundles) {
+    const result = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["--test", testBundle], {
+        env: process.env,
+        stdio: "inherit",
+      });
+      child.once("error", reject);
+      child.once("exit", (code, signal) => {
+        if (signal) {
+          reject(new Error(`Database tests exited from signal ${signal}`));
+        } else {
+          resolve(code ?? 1);
+        }
+      });
     });
-    child.once("error", reject);
-    child.once("exit", (code, signal) => {
-      if (signal) {
-        reject(new Error(`Role tests exited from signal ${signal}`));
-      } else {
-        resolve(code ?? 1);
-      }
-    });
-  });
+    if (result !== 0) exitCode = result;
+  }
   process.exitCode = exitCode;
 } finally {
   await rm(tempDir, { recursive: true, force: true });
