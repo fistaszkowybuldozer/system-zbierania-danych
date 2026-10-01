@@ -40,7 +40,8 @@ const DEFAULT_REPORTS = [
  * Ensures required seed data exists in the database.
  * This runs on every server start and records history only for newly inserted
  * default tags and report definitions.
- * If the roles table is empty, the server exits with a 1 because auth would be broken.
+ * If any required role is missing, the server exits with a 1 because auth
+ * would be broken.
  */
 export async function bootstrap(): Promise<void> {
   logger.info("Running database bootstrap...");
@@ -56,11 +57,20 @@ export async function bootstrap(): Promise<void> {
           .onConflictDoNothing();
       },
       async listRoles() {
-        return db.select().from(rolesTable);
+        return db
+          .select({
+            id: rolesTable.id,
+            name: rolesTable.name,
+            description: rolesTable.description,
+          })
+          .from(rolesTable);
       },
     });
   } catch (err) {
-    logger.error({ err }, "FATAL: required roles are missing after seed");
+    logger.error(
+      { err },
+      "FATAL: required roles are missing — cannot start server safely",
+    );
     process.exit(1);
     return;
   }
@@ -116,11 +126,11 @@ export async function bootstrap(): Promise<void> {
           entityId: report.id,
           entityName: report.name,
           action: "created",
-          changes: diffEntityHistoryChanges(
-            {},
-            report,
-            ["name", "description", "queryConfig"],
-          ),
+          changes: diffEntityHistoryChanges({}, report, [
+            "name",
+            "description",
+            "queryConfig",
+          ]),
           userId: null,
           actorName: "System",
         });
