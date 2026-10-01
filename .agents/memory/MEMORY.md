@@ -3,3 +3,4 @@
 - [API database test bundling](api-database-test-bundling.md) — bundled API tests need the Pino transport plugin and CommonJS output; use the pg client for direct constraint probes.
 - [Notification cursor precision](notification-cursor-precision.md) — acknowledge the exact server snapshot string; JavaScript Date loses PostgreSQL microseconds.
 - [Offline auth and retries](offline-auth-and-retries.md) — native cold starts need cached auth resources; uncertain writes must retain their original retry identifiers.
+- [Expo preview verification](expo-preview-verification.md) — HTTP 200 can come from the sibling web app; verify Metro status, native manifest, and rendered mobile content.

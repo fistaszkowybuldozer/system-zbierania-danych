@@ -3,7 +3,7 @@ previewPath = "/mobile-app/"
 title = "Aplikacja mobilna"
 version = "1.0.0"
 id = "artifacts/mobile-app"
-router = "path"
+router = "expo-domain"
 
 [[integratedSkills]]
 name = "expo"

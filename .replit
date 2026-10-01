@@ -18,22 +18,19 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Expo Metro"
+args = "artifacts/api-server: API Server"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "artifacts/web-app: web"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "artifacts/mobile-app: expo"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
 args = "db-schema-safety"
-
-[[workflows.workflow]]
-name = "Expo Metro"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run dev & pnpm --filter @workspace/web-app run dev & pnpm --filter @workspace/mobile-app run expo; wait"
 
 [[workflows.workflow]]
 name = "db-schema-safety"
@@ -54,26 +51,6 @@ integrations = ["github:1.0.0"]
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
-
-[[ports]]
-localPort = 8080
-externalPort = 8080
-
-[[ports]]
-localPort = 8081
-externalPort = 80
-
-[[ports]]
-localPort = 9000
-externalPort = 9000
-
-[[ports]]
-localPort = 9001
-externalPort = 3001
-
-[[ports]]
-localPort = 22965
-externalPort = 3000
 
 [nix]
 channel = "stable-25_05"

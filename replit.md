@@ -62,12 +62,10 @@ pnpm workspace monorepo using TypeScript. Multi-source data collection system wi
 - Uses `@clerk/expo/legacy` for `useSignIn` — the main `@clerk/expo` export uses signals-based API incompatible with destructuring
 
 ### Mobile Workflow Setup (Important)
-Due to a Replit platform limitation, expo-domain artifacts do not register their localPort in `.replit [[ports]]`, causing the workflow health check to always fail:
-- **"Expo Metro"** workflow: runs the actual Metro bundler on port 9001 — **use this to get the QR code** — ALWAYS RUNNING
-- **"artifacts/mobile-app: expo"** workflow: runs a health check server on port 9000, always shows as FAILED (platform limitation, ignorable)
-
-**"Expo Metro" is the authoritative run workflow.** It starts the API server, web app, and Metro bundler together. The "Project" run button points to "Expo Metro".
-To restart Metro: restart the **"Expo Metro"** workflow. The artifact workflow status (FAILED) is a platform limitation and can be ignored.
+- **"artifacts/mobile-app: expo"** runs the actual Metro bundler on the artifact's injected `PORT` — use this workflow for the QR code.
+- The **"Project"** run button starts the existing managed API, web, and Expo workflows, plus the database schema safety check. Do not launch these services together in a separate shell workflow: it bypasses their injected ports and routing.
+- To restart Metro, restart **"artifacts/mobile-app: expo"**. A failed workflow or HTTP 502 is not an ignorable health-check condition.
+- Application routing is managed by artifact service definitions, without manual `.replit [[ports]]` overrides.
 
 ## Important Notes
 
