@@ -2,3 +2,4 @@
 - [web-app pre-existing typecheck errors](web-app-typecheck-preexisting-errors.md) — calendar.tsx/spinner.tsx fail typecheck from a duplicate @types/react install; confirmed pre-existing via git stash, not your changes.
 - [API database test bundling](api-database-test-bundling.md) — bundled API tests need the Pino transport plugin and CommonJS output; use the pg client for direct constraint probes.
 - [Notification cursor precision](notification-cursor-precision.md) — acknowledge the exact server snapshot string; JavaScript Date loses PostgreSQL microseconds.
+- [Offline auth and retries](offline-auth-and-retries.md) — native cold starts need cached auth resources; uncertain writes must retain their original retry identifiers.

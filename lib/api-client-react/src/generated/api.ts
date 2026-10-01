@@ -18,6 +18,7 @@ import type {
 
 import type {
   BadRequestResponse,
+  ConflictResponse,
   CreateRecordBody,
   CreateReportDefinitionBody,
   CreateTagBody,
@@ -1067,7 +1068,7 @@ export const createRecord = async (
 };
 
 export const getCreateRecordMutationOptions = <
-  TError = ErrorType<BadRequestResponse>,
+  TError = ErrorType<BadRequestResponse | ConflictResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1108,13 +1109,15 @@ export type CreateRecordMutationResult = NonNullable<
   Awaited<ReturnType<typeof createRecord>>
 >;
 export type CreateRecordMutationBody = BodyType<CreateRecordBody>;
-export type CreateRecordMutationError = ErrorType<BadRequestResponse>;
+export type CreateRecordMutationError = ErrorType<
+  BadRequestResponse | ConflictResponse
+>;
 
 /**
  * @summary Create a record
  */
 export const useCreateRecord = <
-  TError = ErrorType<BadRequestResponse>,
+  TError = ErrorType<BadRequestResponse | ConflictResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

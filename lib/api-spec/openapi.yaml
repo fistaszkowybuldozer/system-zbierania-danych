@@ -321,6 +321,18 @@ paths:
       tags: [records]
       summary: Create a record
       security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >
+            Optional UUID for safely retrying record creation. Keys are scoped
+            to the authenticated user. Reusing a key with the same request
+            body returns the original successful response; reusing it with a
+            different body returns 409 Conflict.
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -336,6 +348,8 @@ paths:
                 $ref: "#/components/schemas/RecordWithTags"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /records/summary:
     get:
@@ -728,6 +742,12 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
     BadRequest:
       description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Idempotency-Key was already used with a different request body
       content:
         application/json:
           schema:

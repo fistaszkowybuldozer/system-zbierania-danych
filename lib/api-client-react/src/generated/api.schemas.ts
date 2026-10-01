@@ -300,6 +300,11 @@ export type NotFoundResponse = ErrorResponse;
  */
 export type BadRequestResponse = ErrorResponse;
 
+/**
+ * Idempotency-Key was already used with a different request body
+ */
+export type ConflictResponse = ErrorResponse;
+
 export type GetTagHistoryParams = {
   /**
    * @minimum 1

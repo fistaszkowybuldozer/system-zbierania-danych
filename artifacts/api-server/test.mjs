@@ -17,15 +17,19 @@ if (!process.env.DATABASE_URL) {
 
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
-const testBundles = ["roles.test", "record-history.test", "notifications.test"].map(
-  (name) => path.join(tempDir, `${name}.cjs`),
-);
+const testBundles = [
+  "roles.test",
+  "record-history.test",
+  "record-idempotency.test",
+  "notifications.test",
+].map((name) => path.join(tempDir, `${name}.cjs`));
 
 try {
   await build({
     entryPoints: [
       path.join(apiDir, "src/test/roles.test.ts"),
       path.join(apiDir, "src/test/record-history.test.ts"),
+      path.join(apiDir, "src/test/record-idempotency.test.ts"),
       path.join(apiDir, "src/test/notifications.test.ts"),
     ],
     bundle: true,

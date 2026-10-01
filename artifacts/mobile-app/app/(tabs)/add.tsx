@@ -1,9 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TagPicker } from "@/components/TagPicker";
 import { useColors } from "@/hooks/useColors";
-import { useCreateRecord, useListTags } from "@workspace/api-client-react";
+import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 
 export default function AddScreen() {
   const colors = useColors();
@@ -25,39 +23,46 @@ export default function AddScreen() {
   const [content, setContent] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
-  const { data: tags = [], isLoading: tagsLoading } = useListTags();
-  const createRecord = useCreateRecord();
+  const { tags, ready, storageError, isOnline, enqueue } = useOfflineRecords();
 
   const toggleTag = (id: number) => {
+    if (savingRef.current) return;
     setSelectedTagIds((prev) =>
       prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]
     );
   };
 
   const handleSave = async () => {
+    if (savingRef.current || !ready || storageError) return;
     if (!title.trim()) {
       setError("Tytuł jest wymagany");
       return;
     }
+    savingRef.current = true;
+    setSaving(true);
     setError(null);
     try {
-      await createRecord.mutateAsync({
-        data: {
-          title: title.trim(),
-          content: content.trim(),
-          source: "mobile",
-          tagIds: selectedTagIds,
-        },
+      await enqueue({
+        title: title.trim(),
+        content: content.trim(),
+        source: "mobile",
+        tagIds: selectedTagIds,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTitle("");
       setContent("");
       setSelectedTagIds([]);
+      savingRef.current = false;
+      setSaving(false);
       router.replace("/");
     } catch {
-      setError("Nie udało się zapisać rekordu. Spróbuj ponownie.");
+      setError("Nie udało się zapisać rekordu na tym urządzeniu. Twoje zmiany zostały zachowane — spróbuj ponownie.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -71,8 +76,15 @@ export default function AddScreen() {
       keyboardShouldPersistTaps="handled"
       bottomOffset={16}
     >
+      {storageError && (
+        <View testID="offline-storage-error" style={[styles.errorBox, { backgroundColor: colors.destructive + "15" }]}>
+          <Text style={[styles.errorText, { color: colors.destructive }]}>
+            Nie można bezpiecznie zapisać danych offline: {storageError}
+          </Text>
+        </View>
+      )}
       {error && (
-        <View style={[styles.errorBox, { backgroundColor: colors.destructive + "15" }]}>
+        <View testID="add-error" style={[styles.errorBox, { backgroundColor: colors.destructive + "15" }]}>
           <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
         </View>
       )}
@@ -87,6 +99,7 @@ export default function AddScreen() {
           placeholder="Nazwa rekordu..."
           placeholderTextColor={colors.mutedForeground}
           value={title}
+          editable={!saving}
           onChangeText={setTitle}
           returnKeyType="next"
         />
@@ -103,6 +116,7 @@ export default function AddScreen() {
           placeholder="Wprowadź treść rekordu..."
           placeholderTextColor={colors.mutedForeground}
           value={content}
+          editable={!saving}
           onChangeText={setContent}
           multiline
           textAlignVertical="top"
@@ -112,31 +126,41 @@ export default function AddScreen() {
 
       <View style={styles.section}>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>
-        {tagsLoading ? (
-          <ActivityIndicator color={colors.primary} size="small" />
-        ) : (
+        {tags.length > 0 ? (
           <TagPicker
             tags={tags}
             selected={selectedTagIds}
             onToggle={toggleTag}
+            disabled={saving}
           />
+        ) : (
+          <Text testID="add-tags-unavailable" style={[styles.tagHint, { color: colors.mutedForeground }]}>
+            {isOnline === false
+              ? "Tagi są niedostępne offline. Możesz zapisać rekord bez tagów."
+              : "Brak dostępnych tagów. Możesz zapisać rekord bez tagów."}
+          </Text>
         )}
       </View>
 
       <TouchableOpacity
+        testID="add-save"
         style={[
           styles.saveButton,
           { backgroundColor: colors.primary },
-          createRecord.isPending && styles.disabled,
+          (saving || !ready || !!storageError) && styles.disabled,
         ]}
         onPress={handleSave}
-        disabled={createRecord.isPending}
+        disabled={saving || !ready || !!storageError}
         activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: saving || !ready || !!storageError, busy: saving }}
       >
-        {createRecord.isPending ? (
-          <ActivityIndicator color="#fff" size="small" />
+        {saving ? (
+          <Text style={styles.saveButtonText}>Zapisywanie…</Text>
         ) : (
-          <Text style={styles.saveButtonText}>Zapisz rekord</Text>
+          <Text style={styles.saveButtonText}>
+            {isOnline === false ? "Zapisz offline" : "Zapisz rekord"}
+          </Text>
         )}
       </TouchableOpacity>
     </KeyboardAwareScrollView>
@@ -155,6 +179,10 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 13,
+  },
+  tagHint: {
+    fontSize: 13,
+    lineHeight: 19,
   },
   section: {
     gap: 8,

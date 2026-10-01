@@ -6,18 +6,20 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { ClerkLoaded, ClerkProvider, useAuth } from "@clerk/expo";
+import { resourceCache } from "@clerk/expo/resource-cache";
 import * as SecureStore from "expo-secure-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { OfflineRecordsProvider } from "@/lib/OfflineRecordsProvider";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -113,6 +115,7 @@ export default function RootLayout() {
     <ClerkProvider
       publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
       tokenCache={tokenCache}
+      __experimental_resourceCache={Platform.OS === "web" ? undefined : resourceCache}
     >
       <ClerkLoaded>
         <SafeAreaProvider>
@@ -120,7 +123,9 @@ export default function RootLayout() {
             <QueryClientProvider client={queryClient}>
               <GestureHandlerRootView>
                 <KeyboardProvider>
-                  <RootLayoutNav />
+                  <OfflineRecordsProvider>
+                    <RootLayoutNav />
+                  </OfflineRecordsProvider>
                 </KeyboardProvider>
               </GestureHandlerRootView>
             </QueryClientProvider>

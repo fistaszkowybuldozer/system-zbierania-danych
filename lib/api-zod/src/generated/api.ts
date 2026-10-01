@@ -310,6 +310,16 @@ export const ListRecordsResponse = zod.object({
 /**
  * @summary Create a record
  */
+export const CreateRecordHeader = zod.object({
+  "Idempotency-Key": zod
+    .string()
+    .uuid()
+    .optional()
+    .describe(
+      "Optional UUID for safely retrying record creation. Keys are scoped to the authenticated user. Reusing a key with the same request body returns the original successful response; reusing it with a different body returns 409 Conflict.\n",
+    ),
+});
+
 export const CreateRecordBody = zod.object({
   title: zod.string(),
   content: zod.string().optional(),

@@ -14,7 +14,7 @@ function screenHarness(params = {}, options = {}) {
   const slots = [];
   let cursor = 0;
   let effects = [];
-  const calls = { saved: [], routes: [], invalidated: [] };
+  const calls = { saved: [], routes: [] };
   const React = {
     createElement(type, props, ...children) {
       return { type, props: { ...props, children } };
@@ -50,27 +50,18 @@ function screenHarness(params = {}, options = {}) {
       router: { dismissAll() {}, replace: (route) => calls.routes.push(route) },
     },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    "@tanstack/react-query": {
-      useQueryClient: () => ({
-        invalidateQueries: async (query) => { calls.invalidated.push(query); },
-      }),
-    },
     "@/components/KeyboardAwareScrollViewCompat": { KeyboardAwareScrollViewCompat: "ScrollView" },
     "@/components/TagPicker": { TagPicker: "TagPicker" },
     "@/hooks/useColors": { useColors: () => ({ primary: "#0072f5" }) },
-    "@workspace/api-client-react": {
-      getListRecordsQueryKey: () => ["/api/records"],
-      useListTags: () => ({
-        data: options.tags ?? [],
-        isLoading: false,
-        isError: false,
-        refetch() {},
-      }),
-      useCreateRecord: () => ({
-        isPending: false,
-        async mutateAsync(payload) {
-          calls.saved.push(payload);
-          return options.save ? options.save(payload) : { id: 1 };
+    "@/lib/OfflineRecordsProvider": {
+      useOfflineRecords: () => ({
+        tags: options.tags ?? [],
+        ready: options.ready ?? true,
+        storageError: options.storageError ?? null,
+        isOnline: options.isOnline ?? true,
+        async enqueue(data) {
+          calls.saved.push(data);
+          return options.save ? options.save(data) : undefined;
         },
       }),
     },
@@ -125,11 +116,10 @@ test("shows original photo and saves corrected fields with source mobile and sel
   h.find((n) => n.type === "TagPicker").props.onToggle(8);
   h.render();
   await h.byId("verify-save").props.onPress();
-  assert.equal(JSON.stringify(h.calls.saved), JSON.stringify([{
-    data: { title: "Poprawiony tytuł", content: "Poprawiona treść", source: "mobile", tagIds: [7, 8] },
-  }]));
+  assert.equal(JSON.stringify(h.calls.saved), JSON.stringify([
+    { title: "Poprawiony tytuł", content: "Poprawiona treść", source: "mobile", tagIds: [7, 8] },
+  ]));
   assert.deepEqual(h.calls.routes, ["/"]);
-  assert.equal(h.calls.invalidated.length, 1);
 });
 
 test("rejects whitespace-only title without sending a record", async () => {
@@ -156,9 +146,28 @@ test("failed save keeps corrections and allows retry", async () => {
   assert.equal(h.calls.saved.length, 2);
 });
 
+test("offline save is queued locally and exits the review screen", async () => {
+  const h = screenHarness({ ocrTitle: "Offline document" }, { isOnline: false });
+  h.byId("verify-content").props.onChangeText("Saved without a connection");
+  h.render();
+  await h.byId("verify-save").props.onPress();
+  assert.equal(h.calls.saved[0].title, "Offline document");
+  assert.equal(h.calls.saved[0].content, "Saved without a connection");
+  assert.deepEqual(h.calls.routes, ["/"]);
+});
+
+test("save is blocked and the persistence problem is shown until local storage is available", async () => {
+  const h = screenHarness({ ocrTitle: "Keep this" }, { storageError: "Storage unavailable" });
+  assert.equal(h.byId("verify-save").props.disabled, true);
+  assert.ok(h.byId("verify-storage-error"));
+  await h.byId("verify-save").props.onPress();
+  assert.equal(h.calls.saved.length, 0);
+});
+
 test("duplicate presses are blocked and inputs freeze during saving", async () => {
   let resolve;
   const h = screenHarness({ ocrTitle: "Title" }, {
+    tags: [{ id: 7, name: "Faktura", color: "#000" }],
     save: () => new Promise((done) => { resolve = done; }),
   });
   const press = h.byId("verify-save").props.onPress;

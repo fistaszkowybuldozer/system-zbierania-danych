@@ -1,5 +1,4 @@
 import { Feather } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,11 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { TagPicker } from "@/components/TagPicker";
 import { useColors } from "@/hooks/useColors";
-import {
-  getListRecordsQueryKey,
-  useCreateRecord,
-  useListTags,
-} from "@workspace/api-client-react";
+import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -48,7 +43,6 @@ export default function VerifyScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const queryClient = useQueryClient();
   const params = useLocalSearchParams<{
     ocrTitle?: string | string[];
     ocrContent?: string | string[];
@@ -71,13 +65,11 @@ export default function VerifyScreen() {
   const autoSelected = useRef(false);
   const saving = useRef(false);
 
-  const { data, isLoading: tagsLoading, isError: tagsError, refetch } = useListTags();
-  const tags = useMemo(() => (Array.isArray(data) ? data : []), [data]);
-  const createRecord = useCreateRecord();
-  const pending = savePending || createRecord.isPending;
+  const { tags, ready, storageError, isOnline, enqueue } = useOfflineRecords();
+  const pending = savePending;
 
   useEffect(() => {
-    if (autoSelected.current || tagsLoading || tagsError || !Array.isArray(data)) return;
+    if (autoSelected.current || tags.length === 0) return;
     autoSelected.current = true;
     if (suggestedTagNames.length === 0) return;
     const names = suggestedTagNames.map((s) => s.toLowerCase());
@@ -85,7 +77,7 @@ export default function VerifyScreen() {
     if (matched.length > 0) {
       setSelectedTagIds((prev) => Array.from(new Set([...prev, ...matched])));
     }
-  }, [data, tags, tagsLoading, tagsError, suggestedTagNames]);
+  }, [tags, suggestedTagNames]);
 
   const unmatched = useMemo(() => {
     if (!autoSelected.current && tags.length === 0) return suggestedTagNames;
@@ -101,7 +93,7 @@ export default function VerifyScreen() {
   }, []);
 
   const handleSave = async () => {
-    if (saving.current) return;
+    if (saving.current || !ready || storageError) return;
     if (!title.trim()) {
       setError("Tytuł jest wymagany");
       return;
@@ -110,23 +102,19 @@ export default function VerifyScreen() {
     setSavePending(true);
     setError(null);
     try {
-      await createRecord.mutateAsync({
-        data: {
-          title: title.trim(),
-          content: content.trim(),
-          source: "mobile",
-          tagIds: selectedTagIds,
-        },
+      await enqueue({
+        title: title.trim(),
+        content: content.trim(),
+        source: "mobile",
+        tagIds: selectedTagIds,
       });
     } catch {
       saving.current = false;
       setSavePending(false);
-      setError("Nie udało się zapisać rekordu. Twoje zmiany zostały zachowane — spróbuj ponownie.");
+      setError("Nie udało się zapisać rekordu na tym urządzeniu. Twoje zmiany zostały zachowane — spróbuj ponownie.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
-    // Refresh failures must not present an already-created record as unsaved.
-    void queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() }).catch(() => {});
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.dismissAll();
     router.replace("/");
@@ -182,7 +170,17 @@ export default function VerifyScreen() {
 
   const form = (
     <View style={[styles.form, wide && styles.formWide]}>
-      {suggestedTagNames.length > 0 && unmatched.length > 0 && !tagsLoading && !tagsError && (
+      {storageError && (
+        <Text
+          testID="verify-storage-error"
+          accessibilityRole="alert"
+          style={[styles.errorBox, { backgroundColor: colors.destructive + "15", color: colors.destructive }]}
+        >
+          Nie można bezpiecznie zapisać danych offline: {storageError}
+        </Text>
+      )}
+
+      {suggestedTagNames.length > 0 && unmatched.length > 0 && tags.length > 0 && (
         <Text
           testID="verify-unmatched"
           style={[styles.suggestBox, { backgroundColor: colors.muted, color: colors.mutedForeground }]}
@@ -230,41 +228,32 @@ export default function VerifyScreen() {
       />
 
       <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>
-      {tagsLoading ? (
-        <ActivityIndicator color={colors.primary} size="small" />
-      ) : tagsError ? (
-        <View style={styles.retryRow}>
-          <Text style={[styles.hint, { color: colors.destructive, flex: 1 }]}>
-            Nie udało się wczytać tagów.
-          </Text>
-          <TouchableOpacity
-            testID="verify-tags-retry"
-            style={[styles.retryBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
-            onPress={() => refetch()}
-            accessibilityRole="button"
-            accessibilityLabel="Ponów wczytywanie tagów"
-          >
-            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 14 }}>Ponów</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
+      {tags.length > 0 ? (
         <TagPicker tags={tags} selected={selectedTagIds} onToggle={toggleTag} disabled={pending} />
+      ) : (
+        <Text testID="verify-tags-unavailable" style={[styles.hint, { color: colors.mutedForeground }]}>
+          {isOnline === false
+            ? "Tagi są niedostępne offline. Rekord zostanie zapisany bez tagów."
+            : "Brak dostępnych tagów. Rekord zostanie zapisany bez tagów."}
+        </Text>
       )}
 
       <TouchableOpacity
         testID="verify-save"
-        style={[styles.saveButton, { backgroundColor: colors.primary }, pending && styles.disabled]}
+        style={[styles.saveButton, { backgroundColor: colors.primary }, (pending || !ready || !!storageError) && styles.disabled]}
         onPress={handleSave}
-        disabled={pending}
+        disabled={pending || !ready || !!storageError}
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel="Zapisz rekord"
-        accessibilityState={{ disabled: pending, busy: pending }}
+        accessibilityState={{ disabled: pending || !ready || !!storageError, busy: pending }}
       >
         {pending ? (
           <ActivityIndicator color="#fff" size="small" />
         ) : (
-          <Text style={styles.saveButtonText}>Zapisz rekord</Text>
+          <Text style={styles.saveButtonText}>
+            {isOnline === false ? "Zapisz offline" : "Zapisz rekord"}
+          </Text>
         )}
       </TouchableOpacity>
     </View>

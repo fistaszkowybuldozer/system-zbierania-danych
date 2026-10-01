@@ -1,10 +1,12 @@
 import { Router, type IRouter } from "express";
+import { createHash } from "node:crypto";
 import { db } from "@workspace/db";
 import {
   recordsTable,
   tagsTable,
   recordTagsTable,
   recordHistoryTable,
+  recordCreationIdempotencyTable,
   usersTable,
   type RecordChangeSet,
 } from "@workspace/db/schema";
@@ -37,7 +39,38 @@ type RecordMutationResult =
   | { status: "ok"; record: typeof recordsTable.$inferSelect; tags: TagRef[] };
 type CreateRecordResult =
   | { status: "invalid-tags" }
-  | Extract<RecordMutationResult, { status: "ok" }>;
+  | { status: "idempotency-conflict" }
+  | { status: "replay"; response: RecordResponsePayload }
+  | (Extract<RecordMutationResult, { status: "ok" }> & {
+      response: RecordResponsePayload;
+    });
+
+type RecordResponsePayload = Omit<
+  typeof recordsTable.$inferSelect,
+  "createdAt" | "updatedAt"
+> & {
+  createdAt: string;
+  updatedAt: string;
+  tags: TagRef[];
+};
+
+class InvalidRecordTagsError extends Error {}
+
+function makeRecordResponse(
+  record: typeof recordsTable.$inferSelect,
+  tags: TagRef[],
+): RecordResponsePayload {
+  return {
+    ...record,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+    tags,
+  };
+}
+
+function hashCreateRecordPayload(input: CreateRecordInput): string {
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
 
 function uniqueTagIds(tagIds: number[]): number[] {
   return [...new Set(tagIds)];
@@ -46,49 +79,131 @@ function uniqueTagIds(tagIds: number[]): number[] {
 export async function createRecordWithHistory(
   input: CreateRecordInput,
   userId?: string,
+  idempotencyKey?: string,
 ): Promise<CreateRecordResult> {
-  return db.transaction(async (tx) => {
-    await tx.execute(recordActivityWriteLock);
-    const tagIds = uniqueTagIds(input.tagIds);
-    const tagRows =
-      tagIds.length > 0
-        ? await tx
-            .select({
-              id: tagsTable.id,
-              name: tagsTable.name,
-              color: tagsTable.color,
-            })
-            .from(tagsTable)
-            .where(inArray(tagsTable.id, tagIds))
-            .for("key share")
-        : [];
-    if (tagRows.length !== tagIds.length) return { status: "invalid-tags" };
+  if (idempotencyKey && !userId) {
+    throw new Error(
+      "An authenticated owner is required for idempotent creation",
+    );
+  }
 
-    const [record] = await tx
-      .insert(recordsTable)
-      .values({
-        title: input.title,
-        content: input.content,
-        source: input.source,
-        createdBy: userId,
-      })
-      .returning();
+  try {
+    return await db.transaction(async (tx): Promise<CreateRecordResult> => {
+      let receiptId: number | undefined;
+      const payloadHash = idempotencyKey
+        ? hashCreateRecordPayload(input)
+        : undefined;
 
-    if (tagIds.length > 0) {
-      await tx
-        .insert(recordTagsTable)
-        .values(tagIds.map((tagId) => ({ recordId: record.id, tagId })));
-    }
-    await tx.insert(recordHistoryTable).values({
-      recordId: record.id,
-      recordTitle: record.title,
-      action: "created",
-      userId: userId ?? null,
-      createdAt: sql`clock_timestamp()`,
+      if (idempotencyKey && userId) {
+        const [claimedReceipt] = await tx
+          .insert(recordCreationIdempotencyTable)
+          .values({
+            ownerId: userId,
+            idempotencyKey,
+            payloadHash: payloadHash!,
+          })
+          .onConflictDoNothing({
+            target: [
+              recordCreationIdempotencyTable.ownerId,
+              recordCreationIdempotencyTable.idempotencyKey,
+            ],
+          })
+          .returning({ id: recordCreationIdempotencyTable.id });
+
+        if (!claimedReceipt) {
+          const [existingReceipt] = await tx
+            .select()
+            .from(recordCreationIdempotencyTable)
+            .where(
+              and(
+                eq(recordCreationIdempotencyTable.ownerId, userId),
+                eq(
+                  recordCreationIdempotencyTable.idempotencyKey,
+                  idempotencyKey,
+                ),
+              ),
+            )
+            .limit(1);
+
+          if (!existingReceipt) {
+            throw new Error(
+              "Idempotency receipt was not available after conflict",
+            );
+          }
+          if (existingReceipt.payloadHash !== payloadHash) {
+            return { status: "idempotency-conflict" };
+          }
+          if (!existingReceipt.response) {
+            throw new Error(
+              "A committed idempotency receipt is missing its response",
+            );
+          }
+          return {
+            status: "replay",
+            response: existingReceipt.response as RecordResponsePayload,
+          };
+        }
+        receiptId = claimedReceipt.id;
+      }
+
+      await tx.execute(recordActivityWriteLock);
+      const tagIds = uniqueTagIds(input.tagIds);
+      const tagRows =
+        tagIds.length > 0
+          ? await tx
+              .select({
+                id: tagsTable.id,
+                name: tagsTable.name,
+                color: tagsTable.color,
+              })
+              .from(tagsTable)
+              .where(inArray(tagsTable.id, tagIds))
+              .for("key share")
+          : [];
+      if (tagRows.length !== tagIds.length) {
+        if (receiptId !== undefined) throw new InvalidRecordTagsError();
+        return { status: "invalid-tags" };
+      }
+
+      const [record] = await tx
+        .insert(recordsTable)
+        .values({
+          title: input.title,
+          content: input.content,
+          source: input.source,
+          createdBy: userId,
+        })
+        .returning();
+
+      if (tagIds.length > 0) {
+        await tx
+          .insert(recordTagsTable)
+          .values(tagIds.map((tagId) => ({ recordId: record.id, tagId })));
+      }
+      await tx.insert(recordHistoryTable).values({
+        recordId: record.id,
+        recordTitle: record.title,
+        action: "created",
+        userId: userId ?? null,
+        createdAt: sql`clock_timestamp()`,
+      });
+
+      const response = makeRecordResponse(record, tagRows);
+      if (receiptId !== undefined) {
+        await tx
+          .update(recordCreationIdempotencyTable)
+          .set({ response })
+          .where(eq(recordCreationIdempotencyTable.id, receiptId));
+      }
+
+      return { status: "ok", record, tags: tagRows, response };
     });
-
-    return { status: "ok", record, tags: tagRows };
-  });
+  } catch (error) {
+    if (error instanceof InvalidRecordTagsError) {
+      return { status: "invalid-tags" };
+    }
+    throw error;
+  }
 }
 
 export async function updateRecordWithHistory(
@@ -404,12 +519,37 @@ router.post(
       return;
     }
 
-    const result = await createRecordWithHistory(parsed.data, req.userId);
+    const rawIdempotencyKey = req.get("Idempotency-Key");
+    let idempotencyKey: string | undefined;
+    if (rawIdempotencyKey !== undefined) {
+      const parsedKey = z.string().uuid().safeParse(rawIdempotencyKey);
+      if (!parsedKey.success) {
+        res.status(400).json({ error: "Idempotency-Key must be a UUID" });
+        return;
+      }
+      idempotencyKey = parsedKey.data;
+    }
+
+    const result = await createRecordWithHistory(
+      parsed.data,
+      req.userId,
+      idempotencyKey,
+    );
     if (result.status === "invalid-tags") {
       res.status(400).json({ error: "One or more tag IDs are invalid" });
       return;
     }
-    res.status(201).json({ ...result.record, tags: result.tags });
+    if (result.status === "idempotency-conflict") {
+      res.status(409).json({
+        error: "Idempotency-Key was already used with a different payload",
+      });
+      return;
+    }
+    if (result.status === "replay") {
+      res.status(201).json(result.response);
+      return;
+    }
+    res.status(201).json(result.response);
   },
 );
 
