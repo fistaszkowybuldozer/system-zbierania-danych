@@ -1,0 +1,495 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { Express, Request, RequestHandler } from "express";
+import express from "express";
+import { and, eq, inArray } from "drizzle-orm";
+import { test } from "node:test";
+import { db } from "@workspace/db";
+import {
+  recordCreationIdempotencyTable,
+  recordHistoryTable,
+  recordsTable,
+  rolesTable,
+  usersTable,
+} from "@workspace/db/schema";
+import ocrRouter from "../routes/ocr";
+import recordsRouter from "../routes/records";
+import { createRequireAuth } from "../middlewares/auth";
+
+/**
+ * Development-database integration coverage only. The runner supplies
+ * test-only OCR provider env values and rejects production environments.
+ * This test uses the configured development DATABASE_URL with UUID-scoped
+ * temporary rows and cleanup. Clerk credential verification is an ephemeral
+ * in-memory stub, not a persisted credential or production Clerk session.
+ */
+type RouteLayer = {
+  route?: {
+    path?: string;
+    methods?: Record<string, boolean>;
+    stack?: { handle: RequestHandler }[];
+  };
+};
+
+type ApiMethod = "get" | "post";
+type TestIdentity = { userId: string; email: string };
+
+function mountRouteWithTestAuth(
+  source: unknown,
+  target: Express,
+  method: ApiMethod,
+  path: string,
+  auth: RequestHandler,
+): void {
+  const route = (source as { stack: RouteLayer[] }).stack.find(
+    (layer) =>
+      layer.route?.path === path && layer.route.methods?.[method] === true,
+  )?.route;
+  assert.ok(route, `${method.toUpperCase()} ${path} should be registered`);
+
+  const handlers = route.stack?.map((entry, index) =>
+    index === 0 ? auth : entry.handle,
+  );
+  assert.ok(handlers?.length, `${method.toUpperCase()} ${path} needs handlers`);
+
+  const endpoint = target.route(path);
+  if (method === "get") endpoint.get(...handlers);
+  else endpoint.post(...handlers);
+}
+
+function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
+  const app = express();
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  // This replaces only Clerk's credential verifier. The actual auth middleware
+  // still syncs the identity against PostgreSQL, and the route's real role and
+  // upload middleware remain in place.
+  const testAuth = createRequireAuth({
+    database: db,
+    readAuth: ((req: Request) => {
+      const identity = authByToken.get(req.get("x-api-test-auth") ?? "");
+      return identity
+        ? {
+            userId: identity.userId,
+            sessionClaims: { email: identity.email },
+          }
+        : null;
+    }) as never,
+  });
+
+  const apiRoutes = express();
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records", testAuth);
+  mountRouteWithTestAuth(ocrRouter, apiRoutes, "post", "/ocr", testAuth);
+  app.use("/api", apiRoutes);
+  return app;
+}
+
+async function startTestServer(app: Express): Promise<{
+  baseUrl: string;
+  close: () => Promise<void>;
+}> {
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}/api`,
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    },
+  };
+}
+
+function mockChatCompletion(content: string): Response {
+  return Response.json({
+    id: "chatcmpl-api-integration",
+    object: "chat.completion",
+    created: 1,
+    model: "gpt-4o",
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content },
+        finish_reason: "stop",
+      },
+    ],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  });
+}
+
+test("HTTP OCR multipart and authenticated record save/list/retry use real route middleware", async () => {
+  const suffix = randomUUID();
+  const userId = `api-integration-${suffix}`;
+  const viewerUserId = `api-integration-viewer-${suffix}`;
+  const email = `${userId}@example.test`;
+  const viewerEmail = `${viewerUserId}@example.test`;
+  const token = randomUUID();
+  const viewerToken = randomUUID();
+  const authByToken = new Map<string, TestIdentity>([
+    [token, { userId, email }],
+    [viewerToken, { userId: viewerUserId, email: viewerEmail }],
+  ]);
+  const recordTitle = `api-integration-record-${suffix}`;
+  const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
+  const idempotencyKey = randomUUID();
+  const secondIdempotencyKey = randomUUID();
+  const savedRecordIds: number[] = [];
+  const originalFetch = globalThis.fetch;
+  let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
+  let providerCallCount = 0;
+  let sentImageDataUrl: string | undefined;
+
+  try {
+    const [operatorRole] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "operator"))
+      .limit(1);
+    const [viewerRole] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
+    assert.ok(operatorRole, "operator role must be seeded for API tests");
+    assert.ok(viewerRole, "viewer role must be seeded for API tests");
+    await db.insert(usersTable).values([
+      { id: userId, email, roleId: operatorRole.id },
+      { id: viewerUserId, email: viewerEmail, roleId: viewerRole.id },
+    ]);
+
+    const testApp = createTestHttpApp(authByToken);
+    const runningHttpServer = await startTestServer(testApp);
+    http = runningHttpServer;
+
+    // Route code creates the real OpenAI client. Intercept only requests to the
+    // test provider origin; API HTTP requests still travel through Node fetch
+    // into the local Express server.
+    const providerBaseUrl = "https://ocr-provider.invalid/v1";
+    globalThis.fetch = async (input, init) => {
+      const requestUrl =
+        input instanceof Request ? input.url : String(input);
+      if (!requestUrl.startsWith(providerBaseUrl)) {
+        return originalFetch(input, init);
+      }
+
+      providerCallCount += 1;
+      const requestBody =
+        typeof init?.body === "string"
+          ? JSON.parse(init.body)
+          : undefined;
+      const content = requestBody?.messages?.[0]?.content as
+        | { type: string; image_url?: { url?: string } }[]
+        | undefined;
+      sentImageDataUrl = content?.find((item) => item.type === "image_url")
+        ?.image_url?.url;
+      if (providerCallCount === 3) {
+        return Response.json(
+          { error: { message: "test provider rejected the request" } },
+          { status: 401 },
+        );
+      }
+      // The first response exercises malformed OCR output; the third provider
+      // response is an HTTP error. Each is followed by a fresh HTTP retry below.
+      return mockChatCompletion(
+        providerCallCount === 1
+          ? "not-json"
+          : JSON.stringify({
+              title: recordTitle,
+              content: "Invoice total: 42.00",
+              suggestedTags: ["Invoice"],
+            }),
+      );
+    };
+
+    const noAuthOcr = await originalFetch(`${runningHttpServer.baseUrl}/ocr`, {
+      method: "POST",
+      body: new FormData(),
+    });
+    assert.equal(noAuthOcr.status, 401, "OCR must reject missing auth");
+    assert.equal(providerCallCount, 0, "unauthenticated OCR must not call AI");
+
+    const noAuthList = await originalFetch(`${runningHttpServer.baseUrl}/records`);
+    assert.equal(noAuthList.status, 401, "record listing must require auth");
+
+    const noAuthSave = await originalFetch(`${runningHttpServer.baseUrl}/records`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "unauthenticated-save",
+        content: "",
+        source: "mobile",
+        tagIds: [],
+      }),
+    });
+    assert.equal(noAuthSave.status, 401, "record creation must reject missing auth");
+
+    const missingImage = await originalFetch(`${runningHttpServer.baseUrl}/ocr`, {
+      method: "POST",
+      headers: { "x-api-test-auth": token },
+      body: new FormData(),
+    });
+    assert.equal(missingImage.status, 400, "OCR requires the image field");
+
+    const wrongTypeForm = new FormData();
+    wrongTypeForm.append(
+      "image",
+      new Blob(["not an image"], { type: "text/plain" }),
+      "notes.txt",
+    );
+    const unsupportedType = await originalFetch(`${runningHttpServer.baseUrl}/ocr`, {
+      method: "POST",
+      headers: { "x-api-test-auth": token },
+      body: wrongTypeForm,
+    });
+    assert.equal(unsupportedType.status, 415, "OCR rejects unsupported MIME");
+
+    const oversizedForm = new FormData();
+    oversizedForm.append(
+      "image",
+      new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], {
+        type: "image/png",
+      }),
+      "oversized-scan.png",
+    );
+    const oversizedUpload = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr`,
+      {
+        method: "POST",
+        headers: { "x-api-test-auth": token },
+        body: oversizedForm,
+      },
+    );
+    assert.equal(
+      oversizedUpload.status,
+      413,
+      "OCR must reject files one byte over its 10 MB limit",
+    );
+    assert.equal(providerCallCount, 0, "rejected uploads must not call AI");
+
+    const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x42]);
+    const uploadImage = async (authToken = token) => {
+      const form = new FormData();
+      form.append(
+        "image",
+        new Blob([imageBytes], { type: "image/png" }),
+        "original-scan.png",
+      );
+      return originalFetch(`${runningHttpServer.baseUrl}/ocr`, {
+        method: "POST",
+        headers: { "x-api-test-auth": authToken },
+        body: form,
+      });
+    };
+
+    const viewerOcr = await uploadImage(viewerToken);
+    assert.equal(
+      viewerOcr.status,
+      403,
+      "an authenticated viewer must not be allowed to use OCR",
+    );
+    assert.equal(providerCallCount, 0, "denied OCR must not call AI");
+
+    const firstOcrAttempt = await uploadImage();
+    assert.equal(
+      firstOcrAttempt.status,
+      502,
+      "malformed provider JSON should surface as an OCR retry error",
+    );
+    assert.equal(providerCallCount, 1);
+
+    const retryOcrAttempt = await uploadImage();
+    assert.equal(retryOcrAttempt.status, 200, "a fresh multipart retry succeeds");
+    const ocrResult = (await retryOcrAttempt.json()) as {
+      title: string;
+      content: string;
+      suggestedTags: string[];
+    };
+    assert.deepEqual(ocrResult, {
+      title: recordTitle,
+      content: "Invoice total: 42.00",
+      suggestedTags: ["Invoice"],
+    });
+    assert.equal(providerCallCount, 2);
+    assert.equal(
+      sentImageDataUrl,
+      `data:image/png;base64,${imageBytes.toString("base64")}`,
+      "the uploaded multipart photo must reach the OCR provider unchanged",
+    );
+
+    const providerErrorAttempt = await uploadImage();
+    assert.equal(
+      providerErrorAttempt.status,
+      502,
+      "a provider HTTP error should surface as a retryable API failure",
+    );
+    assert.equal(providerCallCount, 3);
+
+    const providerErrorRetry = await uploadImage();
+    assert.equal(
+      providerErrorRetry.status,
+      200,
+      "a new OCR request succeeds after the provider HTTP error",
+    );
+    assert.equal(providerCallCount, 4);
+
+    const saveBody = {
+      title: ocrResult.title,
+      content: ocrResult.content,
+      source: "mobile",
+      tagIds: [],
+    };
+    const viewerSave = await originalFetch(
+      `${runningHttpServer.baseUrl}/records`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": viewerToken,
+        },
+        body: JSON.stringify({
+          ...saveBody,
+          title: viewerDeniedTitle,
+        }),
+      },
+    );
+    assert.equal(
+      viewerSave.status,
+      403,
+      "an authenticated viewer must not be allowed to save records",
+    );
+
+    const saveRecord = (key: string, body: typeof saveBody) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": token,
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify(body),
+      });
+
+    const firstSave = await saveRecord(idempotencyKey, saveBody);
+    assert.equal(firstSave.status, 201, "authenticated operator can save");
+    const firstSavedRecord = (await firstSave.json()) as {
+      id: number;
+      title: string;
+      content: string;
+      source: string;
+      tags: unknown[];
+    };
+    savedRecordIds.push(firstSavedRecord.id);
+    assert.equal(firstSavedRecord.title, recordTitle);
+    assert.equal(firstSavedRecord.source, "mobile");
+
+    const retrySave = await saveRecord(idempotencyKey, saveBody);
+    assert.equal(retrySave.status, 201, "retry replays the original save");
+    assert.deepEqual(
+      await retrySave.json(),
+      firstSavedRecord,
+      "an idempotent retry returns the same record instead of a duplicate",
+    );
+
+    const secondSave = await saveRecord(secondIdempotencyKey, {
+      ...saveBody,
+      title: `${recordTitle}-changed`,
+    });
+    assert.equal(secondSave.status, 201);
+    const changedSavedRecord = (await secondSave.json()) as {
+      id: number;
+    };
+    savedRecordIds.push(changedSavedRecord.id);
+
+    const reusedKeyWithDifferentPayload = await saveRecord(idempotencyKey, {
+      ...saveBody,
+      content: "different retry payload",
+    });
+    assert.equal(
+      reusedKeyWithDifferentPayload.status,
+      409,
+      "the same idempotency key cannot silently save a different payload",
+    );
+
+    const listResponse = await originalFetch(
+      `${runningHttpServer.baseUrl}/records?source=mobile`,
+      { headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(listResponse.status, 200);
+    const listed = (await listResponse.json()) as {
+      records: { id: number; title: string; source: string }[];
+      total: number;
+    };
+    const matchingSavedRecords = listed.records.filter((record) =>
+      savedRecordIds.includes(record.id),
+    );
+    assert.equal(matchingSavedRecords.length, 2);
+    assert.equal(listed.total >= 2, true);
+    assert.deepEqual(
+      matchingSavedRecords.map((record) => record.id).sort((a, b) => a - b),
+      [...savedRecordIds].sort((a, b) => a - b),
+      "the list route exposes saved records while the retry remains one row",
+    );
+
+    const firstRecordRows = await db
+      .select({ id: recordsTable.id })
+      .from(recordsTable)
+      .where(
+        and(
+          eq(recordsTable.createdBy, userId),
+          eq(recordsTable.title, recordTitle),
+        ),
+      );
+    assert.equal(
+      firstRecordRows.length,
+      1,
+      "retrying the same save must not create a duplicate row",
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(recordHistoryTable)
+          .where(eq(recordHistoryTable.recordId, firstSavedRecord.id))
+      ).length,
+      1,
+      "a retried save must write only one created-history entry",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    await http?.close();
+
+    const titleRows = await db
+      .select({ id: recordsTable.id })
+      .from(recordsTable)
+      .where(
+        and(
+          eq(recordsTable.createdBy, userId),
+          inArray(recordsTable.title, [
+            recordTitle,
+            `${recordTitle}-changed`,
+          ]),
+        ),
+      );
+    const recordIds = [
+      ...new Set([...savedRecordIds, ...titleRows.map((row) => row.id)]),
+    ];
+    if (recordIds.length > 0) {
+      await db
+        .delete(recordHistoryTable)
+        .where(inArray(recordHistoryTable.recordId, recordIds));
+      await db.delete(recordsTable).where(inArray(recordsTable.id, recordIds));
+    }
+    await db
+      .delete(recordCreationIdempotencyTable)
+      .where(eq(recordCreationIdempotencyTable.ownerId, userId));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [userId, viewerUserId]));
+  }
+});

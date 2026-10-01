@@ -19,6 +19,9 @@ type QueueContext = {
   retry(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   tags: Tag[];
+  tagsError: boolean;
+  tagsLoading: boolean;
+  retryTags(): Promise<void>;
 };
 const Context = createContext<QueueContext | null>(null);
 
@@ -124,6 +127,8 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
   const value: QueueContext = {
     items: queue.items, ready: !!userId && queue.ready, storageError, syncError, isOnline, isSyncing,
     tags: tagsQuery.data ?? cachedTags,
+    tagsError: tagsQuery.isError,
+    tagsLoading: tagsQuery.isFetching,
     enqueue: async (data) => {
       if (!userId || !active.current) throw new Error("Zaloguj się, aby zapisać rekord.");
       try {
@@ -138,6 +143,7 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
     sync,
     retry: async (id) => { await queue.retry(id); setStorageError(null); await sync(); },
     remove: async (id) => { await queue.remove(id); },
+    retryTags: async () => { await tagsQuery.refetch(); },
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

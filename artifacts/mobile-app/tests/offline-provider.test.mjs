@@ -41,9 +41,21 @@ function providerHarness(options = {}) {
     },
   };
 
-  const calls = { creates: [], health: 0, invalidations: [], tagsQueries: [] };
+  const calls = {
+    creates: [],
+    health: 0,
+    invalidations: [],
+    tagsQueries: [],
+    tagsRefetches: 0,
+  };
   let healthHandler = options.healthCheck ?? (async () => {});
   let createHandler = options.createRecord ?? (async () => {});
+  let refetchTags = options.refetchTags ?? (async () => {});
+  let tagsQueryState = {
+    data: options.tags,
+    isError: options.tagsError ?? false,
+    isFetching: options.tagsLoading ?? false,
+  };
   const intervals = new Map();
   const appStateListeners = new Set();
   let nextTimer = 1;
@@ -135,7 +147,13 @@ function providerHarness(options = {}) {
       getListNotificationsQueryKey: () => ["/api/notifications"],
       useListTags: (query) => {
         calls.tagsQueries.push(query);
-        return { data: options.tags };
+        return {
+          ...tagsQueryState,
+          async refetch() {
+            calls.tagsRefetches++;
+            return refetchTags();
+          },
+        };
       },
     },
   };
@@ -260,6 +278,8 @@ function providerHarness(options = {}) {
     },
     setCreateHandler(handler) { createHandler = handler; },
     setHealthHandler(handler) { healthHandler = handler; },
+    setTagsQueryState(next) { tagsQueryState = { ...tagsQueryState, ...next }; },
+    setTagsRefetchHandler(handler) { refetchTags = handler; },
     async foreground(state = "active") {
       for (const listener of [...appStateListeners]) listener(state);
       await flush();
@@ -340,6 +360,47 @@ test("account changes use that account's queue and token", async () => {
   }));
   assert.equal(h.storage.get("offline-records:v1:user-a"), "[]");
   assert.equal(h.storage.get("offline-records:v1:user-b"), "[]");
+});
+
+test("tag query errors expose cached tags and retry refetches without affecting record readiness", async () => {
+  const cachedTags = [{ id: 4, name: "Cached", color: "#123456" }];
+  const freshTags = [...cachedTags, { id: 5, name: "Recovered", color: "#654321" }];
+  let h;
+  let finishRefetch;
+  h = providerHarness({
+    initialStorage: {
+      "offline-tags:v1:user-a": JSON.stringify(cachedTags),
+    },
+    tagsError: true,
+    refetchTags: () => new Promise((resolve) => {
+      finishRefetch = () => {
+        h.setTagsQueryState({ data: freshTags, isError: false, isFetching: false });
+        resolve();
+      };
+    }),
+  });
+
+  await h.mount();
+  assert.equal(h.value.tagsError, true);
+  assert.equal(h.value.tagsLoading, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.value.tags)), cachedTags);
+  assert.equal(h.value.ready, true);
+
+  const retry = h.value.retryTags();
+  h.setTagsQueryState({ isFetching: true });
+  h.render();
+  assert.equal(h.value.tagsLoading, true);
+  assert.equal(h.value.tagsError, true);
+  assert.equal(h.calls.tagsRefetches, 1);
+  finishRefetch();
+  await retry;
+  h.render();
+  assert.equal(h.value.tagsError, false);
+  assert.equal(h.value.tagsLoading, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.value.tags)), freshTags);
+  assert.ok(h.storageCalls.sets.some(([key, value]) =>
+    key === "offline-tags:v1:user-a" && JSON.parse(value).length === 2
+  ));
 });
 
 test("unmounting an account stops the remaining queue work", async () => {

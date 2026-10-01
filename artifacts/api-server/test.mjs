@@ -14,6 +14,14 @@ if (!process.env.DATABASE_URL) {
     "DATABASE_URL is required to run API database regression tests",
   );
 }
+if (
+  process.env.NODE_ENV === "production" ||
+  process.env.REPLIT_ENVIRONMENT === "production"
+) {
+  throw new Error(
+    "API integration tests are development-database-only and cannot run in production",
+  );
+}
 
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
@@ -21,6 +29,7 @@ const testBundles = [
   "roles.test",
   "record-history.test",
   "record-idempotency.test",
+  "api-integration.test",
   "notifications.test",
 ].map((name) => path.join(tempDir, `${name}.cjs`));
 
@@ -30,6 +39,7 @@ try {
       path.join(apiDir, "src/test/roles.test.ts"),
       path.join(apiDir, "src/test/record-history.test.ts"),
       path.join(apiDir, "src/test/record-idempotency.test.ts"),
+      path.join(apiDir, "src/test/api-integration.test.ts"),
       path.join(apiDir, "src/test/notifications.test.ts"),
     ],
     bundle: true,
@@ -44,8 +54,21 @@ try {
   let exitCode = 0;
   for (const testBundle of testBundles) {
     const result = await new Promise((resolve, reject) => {
+      const isApiIntegrationTest = testBundle.endsWith(
+        "/api-integration.test.cjs",
+      );
+      // Give only this child a fake OCR provider configuration. Any existing
+      // production AI values are replaced before the test process is spawned.
       const child = spawn(process.execPath, ["--test", testBundle], {
-        env: process.env,
+        env: isApiIntegrationTest
+          ? {
+              ...process.env,
+              NODE_ENV: "development",
+              AI_INTEGRATIONS_OPENAI_BASE_URL:
+                "https://ocr-provider.invalid/v1",
+              AI_INTEGRATIONS_OPENAI_API_KEY: "ephemeral-api-test-key",
+            }
+          : process.env,
         stdio: "inherit",
       });
       child.once("error", reject);

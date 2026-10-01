@@ -65,7 +65,16 @@ export default function VerifyScreen() {
   const autoSelected = useRef(false);
   const saving = useRef(false);
 
-  const { tags, ready, storageError, isOnline, enqueue } = useOfflineRecords();
+  const {
+    tags,
+    tagsError,
+    tagsLoading,
+    retryTags,
+    ready,
+    storageError,
+    isOnline,
+    enqueue,
+  } = useOfflineRecords();
   const pending = savePending;
 
   useEffect(() => {
@@ -228,6 +237,35 @@ export default function VerifyScreen() {
       />
 
       <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>
+      {tagsError && (
+        <View style={styles.tagErrorContainer}>
+          <Text
+            testID="verify-tags-error"
+            accessibilityRole="alert"
+            style={[styles.hint, { color: colors.destructive }]}
+          >
+            Nie udało się pobrać tagów. Możesz spróbować ponownie; dostępne tagi i pozostałe zmiany są zachowane.
+          </Text>
+          <TouchableOpacity
+            testID="verify-tags-retry"
+            style={[
+              styles.retryBtn,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              tagsLoading && styles.disabled,
+            ]}
+            onPress={() => void retryTags()}
+            disabled={tagsLoading}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Ponów pobieranie tagów"
+            accessibilityState={{ disabled: tagsLoading, busy: tagsLoading }}
+          >
+            <Text style={{ color: colors.text }}>
+              {tagsLoading ? "Ponawianie..." : "Ponów"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
       {tags.length > 0 ? (
         <TagPicker tags={tags} selected={selectedTagIds} onToggle={toggleTag} disabled={pending} />
       ) : (
@@ -377,6 +415,7 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 160, paddingTop: 12 },
   retryRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  tagErrorContainer: { gap: 8 },
   retryBtn: {
     minHeight: 44,
     paddingHorizontal: 16,
