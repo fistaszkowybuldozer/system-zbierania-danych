@@ -1,11 +1,10 @@
-import { useAuth } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -17,11 +16,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { useExtractTextFromImage } from "@workspace/api-client-react";
 
 export default function ScanScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { getToken } = useAuth();
+  const extractText = useExtractTextFromImage();
+  const ocrInFlight = useRef(false);
 
   const [selectedImage, setSelectedImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [loading, setLoading] = useState(false);
@@ -66,44 +67,33 @@ export default function ScanScreen() {
   };
 
   const handleOcr = async () => {
-    if (!selectedImage) return;
+    if (!selectedImage || ocrInFlight.current) return;
+    ocrInFlight.current = true;
     setLoading(true);
     setError(null);
 
     try {
-      const token = await getToken();
-      const formData = new FormData();
+      // Native FormData accepts a local URI; browsers require an actual Blob.
       const filePayload = {
         uri: selectedImage.uri,
         type: selectedImage.mimeType ?? "image/jpeg",
         name: "scan.jpg",
       };
-      formData.append("image", filePayload as unknown as Blob);
-
-      const baseUrl = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
-      const response = await fetch(`${baseUrl}/api/ocr`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error((data as { error?: string }).error ?? `Błąd serwera: ${response.status}`);
+      let image: Blob;
+      if (Platform.OS === "web") {
+        const localImage = await fetch(selectedImage.uri);
+        if (!localImage.ok) throw new Error("Nie udało się odczytać zdjęcia.");
+        image = await localImage.blob();
+      } else {
+        image = filePayload as unknown as Blob;
       }
-
-      const ocr = await response.json() as {
-        title: string;
-        content: string;
-        suggestedTags: string[];
-      };
+      const ocr = await extractText.mutateAsync({ data: { image } });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.push({
         pathname: "/verify",
         params: {
+          imageUri: selectedImage.uri,
           ocrTitle: ocr.title,
           ocrContent: ocr.content,
           ocrSuggestedTags: JSON.stringify(ocr.suggestedTags),
@@ -113,6 +103,7 @@ export default function ScanScreen() {
       setError((err as Error).message ?? "Błąd OCR. Spróbuj ponownie.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
+      ocrInFlight.current = false;
       setLoading(false);
     }
   };
@@ -169,6 +160,9 @@ export default function ScanScreen() {
             <TouchableOpacity
               style={[styles.actionBtn, { backgroundColor: colors.muted, borderColor: colors.border }]}
               onPress={() => setSelectedImage(null)}
+              disabled={loading}
+              accessibilityLabel="Zmień zdjęcie"
+              testID="scan-change-image"
               activeOpacity={0.8}
             >
               <Feather name="x" size={18} color={colors.mutedForeground} />
@@ -178,6 +172,8 @@ export default function ScanScreen() {
               style={[styles.actionBtn, styles.ocrBtn, { backgroundColor: colors.primary }, loading && styles.disabled]}
               onPress={handleOcr}
               disabled={loading}
+              accessibilityLabel="Analizuj zdjęcie"
+              testID="scan-analyze"
               activeOpacity={0.85}
             >
               {loading ? (

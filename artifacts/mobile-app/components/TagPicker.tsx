@@ -13,9 +13,10 @@ interface TagPickerProps {
   tags: Tag[];
   selected: number[];
   onToggle: (id: number) => void;
+  disabled?: boolean;
 }
 
-export function TagPicker({ tags, selected, onToggle }: TagPickerProps) {
+export function TagPicker({ tags, selected, onToggle, disabled = false }: TagPickerProps) {
   const colors = useColors();
 
   if (tags.length === 0) {
@@ -27,29 +28,35 @@ export function TagPicker({ tags, selected, onToggle }: TagPickerProps) {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessibilityRole="list">
       {tags.map((tag) => {
         const isSelected = selected.includes(tag.id);
         return (
           <TouchableOpacity
             key={tag.id}
+            testID={`tag-chip-${tag.id}`}
             style={[
               styles.chip,
               {
                 backgroundColor: isSelected ? tag.color + "22" : colors.muted,
                 borderColor: isSelected ? tag.color : colors.border,
+                borderWidth: isSelected ? 2 : 1,
               },
+              disabled && styles.disabled,
             ]}
             onPress={() => onToggle(tag.id)}
+            disabled={disabled}
             activeOpacity={0.7}
+            accessibilityRole="checkbox"
+            accessibilityLabel={`Tag ${tag.name}`}
+            accessibilityState={{ checked: isSelected, disabled }}
           >
-            {isSelected && (
-              <Feather name="check" size={12} color={tag.color} />
-            )}
+            {isSelected && <Feather name="check" size={14} color={tag.color} />}
             <Text
               style={[
                 styles.chipText,
                 { color: isSelected ? tag.color : colors.mutedForeground },
+                isSelected && styles.chipTextSelected,
               ]}
             >
               {tag.name}
@@ -70,15 +77,23 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 22,
+  },
+  disabled: {
+    opacity: 0.55,
   },
   chipText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500",
+  },
+  chipTextSelected: {
+    fontWeight: "700",
   },
   empty: {
     fontSize: 13,
