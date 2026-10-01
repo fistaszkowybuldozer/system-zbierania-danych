@@ -8,7 +8,7 @@
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/roles-schema.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "push": "drizzle-kit push --config ./drizzle.config.ts",
     "push-force": "drizzle-kit push --force --config ./drizzle.config.ts"
   },
