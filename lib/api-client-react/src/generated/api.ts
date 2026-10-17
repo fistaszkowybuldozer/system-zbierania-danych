@@ -43,6 +43,9 @@ import type {
   RecordImportPreviewResponse,
   RecordImportResponse,
   RecordListResponse,
+  RecordView,
+  RecordViewInput,
+  RecordViewRename,
   RecordWithTags,
   RecordsSummary,
   ReportDefinition,
@@ -2830,3 +2833,345 @@ export function useRunReportDefinition<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List saved record views for the authenticated user
+ */
+export const getListRecordViewsUrl = () => {
+  return `/api/record-views`;
+};
+
+export const listRecordViews = async (
+  options?: RequestInit,
+): Promise<RecordView[]> => {
+  return customFetch<RecordView[]>(getListRecordViewsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListRecordViewsQueryKey = () => {
+  return [`/api/record-views`] as const;
+};
+
+export const getListRecordViewsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRecordViews>>,
+  TError = ErrorType<UnauthorizedResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRecordViews>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListRecordViewsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listRecordViews>>> = ({
+    signal,
+  }) => listRecordViews({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRecordViews>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRecordViewsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRecordViews>>
+>;
+export type ListRecordViewsQueryError = ErrorType<UnauthorizedResponse>;
+
+/**
+ * @summary List saved record views for the authenticated user
+ */
+
+export function useListRecordViews<
+  TData = Awaited<ReturnType<typeof listRecordViews>>,
+  TError = ErrorType<UnauthorizedResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRecordViews>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRecordViewsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Save a record list view for the authenticated user
+ */
+export const getCreateRecordViewUrl = () => {
+  return `/api/record-views`;
+};
+
+export const createRecordView = async (
+  recordViewInput: RecordViewInput,
+  options?: RequestInit,
+): Promise<RecordView> => {
+  return customFetch<RecordView>(getCreateRecordViewUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recordViewInput),
+  });
+};
+
+export const getCreateRecordViewMutationOptions = <
+  TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecordView>>,
+    TError,
+    { data: BodyType<RecordViewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRecordView>>,
+  TError,
+  { data: BodyType<RecordViewInput> },
+  TContext
+> => {
+  const mutationKey = ["createRecordView"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRecordView>>,
+    { data: BodyType<RecordViewInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createRecordView(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRecordViewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createRecordView>>
+>;
+export type CreateRecordViewMutationBody = BodyType<RecordViewInput>;
+export type CreateRecordViewMutationError = ErrorType<
+  BadRequestResponse | UnauthorizedResponse
+>;
+
+/**
+ * @summary Save a record list view for the authenticated user
+ */
+export const useCreateRecordView = <
+  TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecordView>>,
+    TError,
+    { data: BodyType<RecordViewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createRecordView>>,
+  TError,
+  { data: BodyType<RecordViewInput> },
+  TContext
+> => {
+  return useMutation(getCreateRecordViewMutationOptions(options));
+};
+
+/**
+ * @summary Rename a saved record view owned by the authenticated user
+ */
+export const getRenameRecordViewUrl = (id: number) => {
+  return `/api/record-views/${id}`;
+};
+
+export const renameRecordView = async (
+  id: number,
+  recordViewRename: RecordViewRename,
+  options?: RequestInit,
+): Promise<RecordView> => {
+  return customFetch<RecordView>(getRenameRecordViewUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recordViewRename),
+  });
+};
+
+export const getRenameRecordViewMutationOptions = <
+  TError = ErrorType<
+    BadRequestResponse | UnauthorizedResponse | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renameRecordView>>,
+    TError,
+    { id: number; data: BodyType<RecordViewRename> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof renameRecordView>>,
+  TError,
+  { id: number; data: BodyType<RecordViewRename> },
+  TContext
+> => {
+  const mutationKey = ["renameRecordView"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof renameRecordView>>,
+    { id: number; data: BodyType<RecordViewRename> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return renameRecordView(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RenameRecordViewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof renameRecordView>>
+>;
+export type RenameRecordViewMutationBody = BodyType<RecordViewRename>;
+export type RenameRecordViewMutationError = ErrorType<
+  BadRequestResponse | UnauthorizedResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Rename a saved record view owned by the authenticated user
+ */
+export const useRenameRecordView = <
+  TError = ErrorType<
+    BadRequestResponse | UnauthorizedResponse | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renameRecordView>>,
+    TError,
+    { id: number; data: BodyType<RecordViewRename> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof renameRecordView>>,
+  TError,
+  { id: number; data: BodyType<RecordViewRename> },
+  TContext
+> => {
+  return useMutation(getRenameRecordViewMutationOptions(options));
+};
+
+/**
+ * @summary Delete a saved record view owned by the authenticated user
+ */
+export const getDeleteRecordViewUrl = (id: number) => {
+  return `/api/record-views/${id}`;
+};
+
+export const deleteRecordView = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getDeleteRecordViewUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteRecordViewMutationOptions = <
+  TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRecordView>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteRecordView>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteRecordView"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteRecordView>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteRecordView(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteRecordViewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteRecordView>>
+>;
+
+export type DeleteRecordViewMutationError = ErrorType<
+  UnauthorizedResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Delete a saved record view owned by the authenticated user
+ */
+export const useDeleteRecordView = <
+  TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRecordView>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteRecordView>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteRecordViewMutationOptions(options));
+};

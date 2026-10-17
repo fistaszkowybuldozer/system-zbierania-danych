@@ -781,6 +781,7 @@ paths:
                 $ref: "#/components/schemas/ReportDefinition"
         "404":
           $ref: "#/components/responses/NotFound"
+
     delete:
       operationId: deleteReportDefinition
       tags: [reports]
@@ -821,6 +822,101 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReportRunResult"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── Saved record views ──────────────────────────────────────────────────────
+  /record-views:
+    get:
+      operationId: listRecordViews
+      tags: [records]
+      summary: List saved record views for the authenticated user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The authenticated user's saved views
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecordView"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createRecordView
+      tags: [records]
+      summary: Save a record list view for the authenticated user
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordViewInput"
+      responses:
+        "201":
+          description: The saved view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /record-views/{id}:
+    put:
+      operationId: renameRecordView
+      tags: [records]
+      summary: Rename a saved record view owned by the authenticated user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordViewRename"
+      responses:
+        "200":
+          description: The renamed view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteRecordView
+      tags: [records]
+      summary: Delete a saved record view owned by the authenticated user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -985,6 +1081,63 @@ components:
     RecordSource:
       type: string
       enum: [web_form, mobile, api]
+
+    RecordViewFilters:
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/RecordSource"
+        tagId:
+          type: integer
+          minimum: 1
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+      additionalProperties: false
+
+    RecordView:
+      type: object
+      properties:
+        id:
+          type: integer
+        ownerId:
+          type: string
+        name:
+          type: string
+        filters:
+          $ref: "#/components/schemas/RecordViewFilters"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, ownerId, name, filters, createdAt, updatedAt]
+
+    RecordViewInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        filters:
+          $ref: "#/components/schemas/RecordViewFilters"
+      required: [name, filters]
+      additionalProperties: false
+
+    RecordViewRename:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required: [name]
+      additionalProperties: false
 
     TagRef:
       type: object

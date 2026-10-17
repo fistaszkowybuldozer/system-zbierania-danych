@@ -8,3 +8,4 @@ export * from "./recordHistory";
 export * from "./recordCreationIdempotency";
 export * from "./entityHistory";
 export * from "./reportDefinitions";
+export * from "./recordViews";

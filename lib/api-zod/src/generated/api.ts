@@ -975,3 +975,75 @@ export const RunReportDefinitionResponse = zod.object({
   }),
   data: zod.array(zod.record(zod.string(), zod.unknown())),
 });
+
+/**
+ * @summary List saved record views for the authenticated user
+ */
+
+export const ListRecordViewsResponseItem = zod.object({
+  id: zod.number(),
+  ownerId: zod.string(),
+  name: zod.string(),
+  filters: zod.object({
+    source: zod.enum(["web_form", "mobile", "api"]).optional(),
+    tagId: zod.number().min(1).optional(),
+    from: zod.coerce.date().optional(),
+    to: zod.coerce.date().optional(),
+  }),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListRecordViewsResponse = zod.array(ListRecordViewsResponseItem);
+
+/**
+ * @summary Save a record list view for the authenticated user
+ */
+export const createRecordViewBodyNameMax = 100;
+
+export const CreateRecordViewBody = zod.object({
+  name: zod.string().min(1).max(createRecordViewBodyNameMax),
+  filters: zod.object({
+    source: zod.enum(["web_form", "mobile", "api"]).optional(),
+    tagId: zod.number().min(1).optional(),
+    from: zod.coerce.date().optional(),
+    to: zod.coerce.date().optional(),
+  }),
+});
+
+/**
+ * @summary Rename a saved record view owned by the authenticated user
+ */
+export const RenameRecordViewParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const renameRecordViewBodyNameMax = 100;
+
+export const RenameRecordViewBody = zod.object({
+  name: zod.string().min(1).max(renameRecordViewBodyNameMax),
+});
+
+export const RenameRecordViewResponse = zod.object({
+  id: zod.number(),
+  ownerId: zod.string(),
+  name: zod.string(),
+  filters: zod.object({
+    source: zod.enum(["web_form", "mobile", "api"]).optional(),
+    tagId: zod.number().min(1).optional(),
+    from: zod.coerce.date().optional(),
+    to: zod.coerce.date().optional(),
+  }),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a saved record view owned by the authenticated user
+ */
+export const DeleteRecordViewParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteRecordViewResponse = zod.object({
+  success: zod.boolean(),
+});

@@ -721,7 +721,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(listed.total >= 2, true);
     assert.deepEqual(
       matchingSavedRecords.map((record) => record.id).sort((a, b) => a - b),
-      [...savedRecordIds].sort((a, b) => a - b),
+      [firstSavedRecord.id, changedSavedRecord.id].sort((a, b) => a - b),
       "the list route exposes saved records while the retry remains one row",
     );
 

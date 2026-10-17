@@ -82,6 +82,40 @@ export const RecordSource = {
   api: "api",
 } as const;
 
+export interface RecordViewFilters {
+  source?: RecordSource;
+  /** @minimum 1 */
+  tagId?: number;
+  from?: string;
+  to?: string;
+}
+
+export interface RecordView {
+  id: number;
+  ownerId: string;
+  name: string;
+  filters: RecordViewFilters;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecordViewInput {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  filters: RecordViewFilters;
+}
+
+export interface RecordViewRename {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+}
+
 export interface TagRef {
   id: number;
   name: string;

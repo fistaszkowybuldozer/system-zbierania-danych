@@ -32,6 +32,7 @@ const testBundles = [
   "api-integration.test",
   "notifications.test",
   "reports.test",
+  "record-views.test",
 ].map((name) => path.join(tempDir, `${name}.cjs`));
 
 try {
@@ -43,6 +44,7 @@ try {
       path.join(apiDir, "src/test/api-integration.test.ts"),
       path.join(apiDir, "src/test/notifications.test.ts"),
       path.join(apiDir, "src/test/reports.test.ts"),
+      path.join(apiDir, "src/test/record-views.test.ts"),
     ],
     bundle: true,
     platform: "node",
