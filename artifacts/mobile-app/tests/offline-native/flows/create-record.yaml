@@ -1,0 +1,14 @@
+appId: ${APP_ID}
+---
+- tapOn: "Dodaj"
+- tapOn: "Nazwa rekordu..."
+- inputText: ${TITLE}
+- tapOn: "Wprowadź treść rekordu..."
+- inputText: ${TITLE}
+- hideKeyboard
+- tapOn:
+    id: "add-save"
+- extendedWaitUntil:
+    visible: "Moje rekordy"
+    timeout: 30000
+- assertVisible: ${TITLE}

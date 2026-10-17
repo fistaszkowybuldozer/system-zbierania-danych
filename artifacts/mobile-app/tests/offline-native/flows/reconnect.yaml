@@ -1,0 +1,22 @@
+appId: ${APP_ID}
+name: Persisted queue drains after native reconnect and restart
+---
+# PRECONDITION: cold-start.yaml passed; radios have been restored.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Wszystkie rekordy zsynchronizowane"
+    timeout: 90000
+- tapOn:
+    id: "sync-now"
+- extendedWaitUntil:
+    visible: "Wszystkie rekordy zsynchronizowane"
+    timeout: 90000
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Wszystkie rekordy zsynchronizowane"
+    timeout: 90000
+# UI success alone does NOT prove exactly-once delivery. Run server-count.sql.

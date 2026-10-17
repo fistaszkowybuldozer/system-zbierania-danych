@@ -1,0 +1,41 @@
+appId: ${APP_ID}
+name: Cached native auth survives offline cold starts
+---
+# PRECONDITION: signed in online, then airplane mode ON, Wi-Fi OFF.
+# Never clear state: this test must use the real persisted Clerk resources.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Moje rekordy"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Offline · 0 do synchronizacji"
+    timeout: 30000
+- runFlow:
+    file: create-record.yaml
+    env:
+      TITLE: "${RUN_ID}-one"
+- runFlow:
+    file: create-record.yaml
+    env:
+      TITLE: "${RUN_ID}-two"
+- runFlow:
+    file: create-record.yaml
+    env:
+      TITLE: "${RUN_ID}-three"
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Offline · 3 do synchronizacji"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "${RUN_ID}-one"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "${RUN_ID}-two"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "${RUN_ID}-three"
+    direction: DOWN
