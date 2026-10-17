@@ -10,8 +10,10 @@ import {
   recordCreationIdempotencyTable,
   recordHistoryTable,
   recordSourceAttachmentsTable,
+  recordTagsTable,
   recordsTable,
   rolesTable,
+  tagsTable,
   usersTable,
 } from "@workspace/db/schema";
 import ocrRouter from "../routes/ocr";
@@ -63,7 +65,7 @@ function mountRouteWithTestAuth(
 
 function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true }));
 
   // This replaces only Clerk's credential verifier. The actual auth middleware
@@ -86,6 +88,8 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records/:id/source", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import/preview", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "delete", "/records/:id", testAuth);
   mountRouteWithTestAuth(ocrRouter, apiRoutes, "post", "/ocr", testAuth);
   app.use("/api", apiRoutes);
@@ -149,11 +153,15 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     [otherOperatorToken, { userId: otherOperatorUserId, email: otherOperatorEmail }],
   ]);
   const recordTitle = `api-integration-record-${suffix}`;
+  const csvExistingTitle = `csv-existing-${suffix}`;
+  const csvImportedTitle = `csv-imported-${suffix}`;
+  const csvTagName = `csv-tag-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
   const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
   const idempotencyKey = randomUUID();
   const secondIdempotencyKey = randomUUID();
   const savedRecordIds: number[] = [];
+  let csvTagId: number | undefined;
   const originalFetch = globalThis.fetch;
   let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
   let providerCallCount = 0;
@@ -184,10 +192,188 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       { id: administratorUserId, email: administratorEmail, roleId: administratorRole.id },
       { id: otherOperatorUserId, email: otherOperatorEmail, roleId: operatorRole.id },
     ]);
+    const [csvTag] = await db
+      .insert(tagsTable)
+      .values({ name: csvTagName })
+      .returning({ id: tagsTable.id });
+    csvTagId = csvTag.id;
 
     const testApp = createTestHttpApp(authByToken);
     const runningHttpServer = await startTestServer(testApp);
     http = runningHttpServer;
+
+    const previewCsvImport = (authToken: string, rows: unknown[]) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records/import/preview`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": authToken,
+        },
+        body: JSON.stringify({ rows }),
+      });
+    const commitCsvImport = (authToken: string, rows: unknown[]) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records/import`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": authToken,
+        },
+        body: JSON.stringify({ rows }),
+      });
+
+    const existingCsvRecord = await originalFetch(
+      `${runningHttpServer.baseUrl}/records`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": token,
+        },
+        body: JSON.stringify({
+          title: csvExistingTitle,
+          content: "already saved",
+          source: "web_form",
+          tagIds: [],
+        }),
+      },
+    );
+    assert.equal(existingCsvRecord.status, 201);
+    const existingCsvRecordJson = (await existingCsvRecord.json()) as { id: number };
+    savedRecordIds.push(existingCsvRecordJson.id);
+
+    assert.equal(
+      (await previewCsvImport("", [])).status,
+      401,
+      "CSV preview requires authentication",
+    );
+    assert.equal(
+      (await previewCsvImport(viewerToken, [{
+        rowNumber: 2,
+        title: "viewer-import-denied",
+        content: "",
+        tags: [],
+      }])).status,
+      403,
+      "viewers cannot preview imports",
+    );
+    const csvPreviewResponse = await previewCsvImport(token, [
+      {
+        rowNumber: 2,
+        title: csvImportedTitle,
+        content: "new import content",
+        tags: [csvTagName],
+      },
+      {
+        rowNumber: 3,
+        title: csvExistingTitle,
+        content: "already saved",
+        tags: [],
+      },
+      {
+        rowNumber: 4,
+        title: csvImportedTitle,
+        content: "new import content",
+        tags: [csvTagName],
+      },
+      {
+        rowNumber: 5,
+        title: `unknown-tag-${suffix}`,
+        content: "",
+        tags: [`missing-tag-${suffix}`],
+      },
+      { rowNumber: 6, title: "  ", content: "", tags: [] },
+    ]);
+    assert.equal(csvPreviewResponse.status, 200);
+    const csvPreview = (await csvPreviewResponse.json()) as {
+      rows: {
+        rowNumber: number;
+        status: string;
+        errors: string[];
+        tagIds: number[];
+        duplicateOfRow: number | null;
+      }[];
+    };
+    assert.deepEqual(
+      csvPreview.rows.map(({ rowNumber, status }) => [rowNumber, status]),
+      [[2, "ready"], [3, "duplicate"], [4, "duplicate"], [5, "error"], [6, "error"]],
+    );
+    assert.equal(csvPreview.rows[0].tagIds[0], csvTagId);
+    assert.equal(csvPreview.rows[2].duplicateOfRow, 2);
+    assert.match(csvPreview.rows[3].errors.join(" "), /Nie znaleziono tagu/);
+
+    const csvImportResponse = await commitCsvImport(token, [
+      {
+        rowNumber: 2,
+        title: csvImportedTitle,
+        content: "new import content",
+        tagIds: [csvTagId],
+      },
+      {
+        rowNumber: 3,
+        title: csvExistingTitle,
+        content: "already saved",
+        tagIds: [],
+      },
+      {
+        rowNumber: 4,
+        title: csvImportedTitle,
+        content: "new import content",
+        tagIds: [csvTagId],
+      },
+      {
+        rowNumber: 5,
+        title: `invalid-tag-${suffix}`,
+        content: "",
+        tagIds: [2_147_483_647],
+      },
+    ]);
+    assert.equal(csvImportResponse.status, 200);
+    const csvImport = (await csvImportResponse.json()) as {
+      created: number;
+      skipped: number;
+      errors: number;
+      rows: { rowNumber: number; status: string; recordId: number | null }[];
+    };
+    assert.deepEqual(
+      { created: csvImport.created, skipped: csvImport.skipped, errors: csvImport.errors },
+      { created: 1, skipped: 2, errors: 1 },
+      "the import reports successful, skipped duplicate, and invalid rows independently",
+    );
+    assert.deepEqual(
+      csvImport.rows.map(({ rowNumber, status }) => [rowNumber, status]),
+      [[2, "created"], [3, "skipped_duplicate"], [4, "skipped_duplicate"], [5, "error"]],
+    );
+    const importedRecordId = csvImport.rows[0].recordId;
+    assert.ok(importedRecordId);
+    savedRecordIds.push(importedRecordId);
+    const [importedRecord] = await db
+      .select()
+      .from(recordsTable)
+      .where(eq(recordsTable.id, importedRecordId));
+    assert.equal(importedRecord.createdBy, userId);
+    assert.equal(importedRecord.title, csvImportedTitle);
+    assert.equal(
+      (await db
+        .select({ tagId: tagsTable.id })
+        .from(recordTagsTable)
+        .innerJoin(
+          tagsTable,
+          eq(recordTagsTable.tagId, tagsTable.id),
+        )
+        .where(eq(recordTagsTable.recordId, importedRecordId))).length,
+      1,
+      "the import preserves selected tags",
+    );
+    const importedHistory = await db
+      .select()
+      .from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, importedRecordId));
+    assert.equal(importedHistory.length, 1);
+    assert.equal(importedHistory[0].action, "created");
+    assert.equal(importedHistory[0].userId, userId);
+
+    const malformedCsvImport = await commitCsvImport(token, []);
+    assert.equal(malformedCsvImport.status, 400, "an empty import is rejected");
 
     // Route code creates the real OpenAI client. Intercept only requests to the
     // test provider origin; API HTTP requests still travel through Node fetch
@@ -626,6 +812,9 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         .delete(recordHistoryTable)
         .where(inArray(recordHistoryTable.recordId, recordIds));
       await db.delete(recordsTable).where(inArray(recordsTable.id, recordIds));
+    }
+    if (csvTagId !== undefined) {
+      await db.delete(tagsTable).where(eq(tagsTable.id, csvTagId));
     }
     await db
       .delete(recordCreationIdempotencyTable)

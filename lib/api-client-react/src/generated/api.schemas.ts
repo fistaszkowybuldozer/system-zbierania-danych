@@ -114,6 +114,96 @@ export interface CreateRecordBody {
   attachmentId?: string;
 }
 
+export interface RecordImportPreviewRow {
+  /** @minimum 1 */
+  rowNumber: number;
+  /** @maxLength 500 */
+  title: string;
+  /** @maxLength 10000 */
+  content: string;
+  /** @maxItems 50 */
+  tags: string[];
+}
+
+export interface RecordImportPreviewInput {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  rows: RecordImportPreviewRow[];
+}
+
+export type RecordImportPreviewResultStatus =
+  (typeof RecordImportPreviewResultStatus)[keyof typeof RecordImportPreviewResultStatus];
+
+export const RecordImportPreviewResultStatus = {
+  ready: "ready",
+  error: "error",
+  duplicate: "duplicate",
+} as const;
+
+export interface RecordImportPreviewResult {
+  rowNumber: number;
+  title: string;
+  content: string;
+  status: RecordImportPreviewResultStatus;
+  errors: string[];
+  tagIds: number[];
+  /** @nullable */
+  duplicateOfRow: number | null;
+}
+
+export interface RecordImportPreviewResponse {
+  rows: RecordImportPreviewResult[];
+}
+
+export interface RecordImportItem {
+  /** @minimum 1 */
+  rowNumber: number;
+  /**
+   * @minLength 1
+   * @maxLength 500
+   */
+  title: string;
+  /** @maxLength 10000 */
+  content: string;
+  /** @maxItems 50 */
+  tagIds: number[];
+}
+
+export interface RecordImportInput {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  rows: RecordImportItem[];
+}
+
+export type RecordImportItemResultStatus =
+  (typeof RecordImportItemResultStatus)[keyof typeof RecordImportItemResultStatus];
+
+export const RecordImportItemResultStatus = {
+  created: "created",
+  skipped_duplicate: "skipped_duplicate",
+  error: "error",
+} as const;
+
+export interface RecordImportItemResult {
+  rowNumber: number;
+  status: RecordImportItemResultStatus;
+  /** @nullable */
+  message: string | null;
+  /** @nullable */
+  recordId: number | null;
+}
+
+export interface RecordImportResponse {
+  created: number;
+  skipped: number;
+  errors: number;
+  rows: RecordImportItemResult[];
+}
+
 export interface UpdateRecordBody {
   title?: string;
   content?: string;

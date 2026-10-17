@@ -38,6 +38,10 @@ import type {
   OcrResult,
   PreviewReportDefinitionBody,
   RecordHistoryResponse,
+  RecordImportInput,
+  RecordImportPreviewInput,
+  RecordImportPreviewResponse,
+  RecordImportResponse,
   RecordListResponse,
   RecordWithTags,
   RecordsSummary,
@@ -1136,6 +1140,183 @@ export const useCreateRecord = <
   TContext
 > => {
   return useMutation(getCreateRecordMutationOptions(options));
+};
+
+/**
+ * @summary Validate CSV-imported records without saving them
+ */
+export const getPreviewRecordImportUrl = () => {
+  return `/api/records/import/preview`;
+};
+
+export const previewRecordImport = async (
+  recordImportPreviewInput: RecordImportPreviewInput,
+  options?: RequestInit,
+): Promise<RecordImportPreviewResponse> => {
+  return customFetch<RecordImportPreviewResponse>(getPreviewRecordImportUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recordImportPreviewInput),
+  });
+};
+
+export const getPreviewRecordImportMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewRecordImport>>,
+    TError,
+    { data: BodyType<RecordImportPreviewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewRecordImport>>,
+  TError,
+  { data: BodyType<RecordImportPreviewInput> },
+  TContext
+> => {
+  const mutationKey = ["previewRecordImport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewRecordImport>>,
+    { data: BodyType<RecordImportPreviewInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewRecordImport(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewRecordImportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewRecordImport>>
+>;
+export type PreviewRecordImportMutationBody =
+  BodyType<RecordImportPreviewInput>;
+export type PreviewRecordImportMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse
+>;
+
+/**
+ * @summary Validate CSV-imported records without saving them
+ */
+export const usePreviewRecordImport = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewRecordImport>>,
+    TError,
+    { data: BodyType<RecordImportPreviewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewRecordImport>>,
+  TError,
+  { data: BodyType<RecordImportPreviewInput> },
+  TContext
+> => {
+  return useMutation(getPreviewRecordImportMutationOptions(options));
+};
+
+/**
+ * @summary Import selected validated records without overwriting duplicates
+ */
+export const getImportRecordsUrl = () => {
+  return `/api/records/import`;
+};
+
+export const importRecords = async (
+  recordImportInput: RecordImportInput,
+  options?: RequestInit,
+): Promise<RecordImportResponse> => {
+  return customFetch<RecordImportResponse>(getImportRecordsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recordImportInput),
+  });
+};
+
+export const getImportRecordsMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importRecords>>,
+    TError,
+    { data: BodyType<RecordImportInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof importRecords>>,
+  TError,
+  { data: BodyType<RecordImportInput> },
+  TContext
+> => {
+  const mutationKey = ["importRecords"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof importRecords>>,
+    { data: BodyType<RecordImportInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return importRecords(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ImportRecordsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof importRecords>>
+>;
+export type ImportRecordsMutationBody = BodyType<RecordImportInput>;
+export type ImportRecordsMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse
+>;
+
+/**
+ * @summary Import selected validated records without overwriting duplicates
+ */
+export const useImportRecords = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importRecords>>,
+    TError,
+    { data: BodyType<RecordImportInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof importRecords>>,
+  TError,
+  { data: BodyType<RecordImportInput> },
+  TContext
+> => {
+  return useMutation(getImportRecordsMutationOptions(options));
 };
 
 /**

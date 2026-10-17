@@ -53,12 +53,17 @@ export default function RecordsList() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold tracking-tight">Rekordy</h1>
         {canEdit && (
-          <Link href="/records/new">
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              Dodaj rekord
-            </Button>
-          </Link>
+          <div className="flex gap-2">
+            <Link href="/records/import">
+              <Button variant="outline">Importuj CSV</Button>
+            </Link>
+            <Link href="/records/new">
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                Dodaj rekord
+              </Button>
+            </Link>
+          </div>
         )}
       </div>
 

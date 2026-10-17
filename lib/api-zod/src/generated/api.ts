@@ -334,6 +334,92 @@ export const CreateRecordBody = zod.object({
 });
 
 /**
+ * @summary Validate CSV-imported records without saving them
+ */
+
+export const previewRecordImportBodyRowsItemTitleMax = 500;
+
+export const previewRecordImportBodyRowsItemContentMax = 10000;
+
+export const previewRecordImportBodyRowsItemTagsItemMax = 100;
+
+export const previewRecordImportBodyRowsItemTagsMax = 50;
+
+export const previewRecordImportBodyRowsMax = 500;
+
+export const PreviewRecordImportBody = zod.object({
+  rows: zod
+    .array(
+      zod.object({
+        rowNumber: zod.number().min(1),
+        title: zod.string().max(previewRecordImportBodyRowsItemTitleMax),
+        content: zod.string().max(previewRecordImportBodyRowsItemContentMax),
+        tags: zod
+          .array(zod.string().max(previewRecordImportBodyRowsItemTagsItemMax))
+          .max(previewRecordImportBodyRowsItemTagsMax),
+      }),
+    )
+    .min(1)
+    .max(previewRecordImportBodyRowsMax),
+});
+
+export const PreviewRecordImportResponse = zod.object({
+  rows: zod.array(
+    zod.object({
+      rowNumber: zod.number(),
+      title: zod.string(),
+      content: zod.string(),
+      status: zod.enum(["ready", "error", "duplicate"]),
+      errors: zod.array(zod.string()),
+      tagIds: zod.array(zod.number()),
+      duplicateOfRow: zod.number().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary Import selected validated records without overwriting duplicates
+ */
+
+export const importRecordsBodyRowsItemTitleMax = 500;
+
+export const importRecordsBodyRowsItemContentMax = 10000;
+
+export const importRecordsBodyRowsItemTagIdsMax = 50;
+
+export const importRecordsBodyRowsMax = 500;
+
+export const ImportRecordsBody = zod.object({
+  rows: zod
+    .array(
+      zod.object({
+        rowNumber: zod.number().min(1),
+        title: zod.string().min(1).max(importRecordsBodyRowsItemTitleMax),
+        content: zod.string().max(importRecordsBodyRowsItemContentMax),
+        tagIds: zod
+          .array(zod.number().min(1))
+          .max(importRecordsBodyRowsItemTagIdsMax),
+      }),
+    )
+    .min(1)
+    .max(importRecordsBodyRowsMax),
+});
+
+export const ImportRecordsResponse = zod.object({
+  created: zod.number(),
+  skipped: zod.number(),
+  errors: zod.number(),
+  rows: zod.array(
+    zod.object({
+      rowNumber: zod.number(),
+      status: zod.enum(["created", "skipped_duplicate", "error"]),
+      message: zod.string().nullable(),
+      recordId: zod.number().nullable(),
+    }),
+  ),
+});
+
+/**
  * @summary Get aggregate summary of records
  */
 export const GetRecordsSummaryResponse = zod.object({

@@ -351,6 +351,54 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /records/import/preview:
+    post:
+      operationId: previewRecordImport
+      tags: [records]
+      summary: Validate CSV-imported records without saving them
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordImportPreviewInput"
+      responses:
+        "200":
+          description: Row-by-row validation and duplicate preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordImportPreviewResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /records/import:
+    post:
+      operationId: importRecords
+      tags: [records]
+      summary: Import selected validated records without overwriting duplicates
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordImportInput"
+      responses:
+        "200":
+          description: Per-row import results and totals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /records/summary:
     get:
       operationId: getRecordsSummary
@@ -1006,6 +1054,131 @@ components:
           format: uuid
           description: ID returned by OCR for the source image to attach
       required: [title]
+
+    RecordImportPreviewRow:
+      type: object
+      properties:
+        rowNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          maxLength: 500
+        content:
+          type: string
+          maxLength: 10000
+        tags:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 100
+      required: [rowNumber, title, content, tags]
+
+    RecordImportPreviewInput:
+      type: object
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/RecordImportPreviewRow"
+      required: [rows]
+
+    RecordImportPreviewResult:
+      type: object
+      properties:
+        rowNumber:
+          type: integer
+        title:
+          type: string
+        content:
+          type: string
+        status:
+          type: string
+          enum: [ready, error, duplicate]
+        errors:
+          type: array
+          items:
+            type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+        duplicateOfRow:
+          type: ["integer", "null"]
+      required: [rowNumber, title, content, status, errors, tagIds, duplicateOfRow]
+
+    RecordImportPreviewResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordImportPreviewResult"
+      required: [rows]
+
+    RecordImportItem:
+      type: object
+      properties:
+        rowNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        content:
+          type: string
+          maxLength: 10000
+        tagIds:
+          type: array
+          maxItems: 50
+          items:
+            type: integer
+            minimum: 1
+      required: [rowNumber, title, content, tagIds]
+
+    RecordImportInput:
+      type: object
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/RecordImportItem"
+      required: [rows]
+
+    RecordImportItemResult:
+      type: object
+      properties:
+        rowNumber:
+          type: integer
+        status:
+          type: string
+          enum: [created, skipped_duplicate, error]
+        message:
+          type: ["string", "null"]
+        recordId:
+          type: ["integer", "null"]
+      required: [rowNumber, status, message, recordId]
+
+    RecordImportResponse:
+      type: object
+      properties:
+        created:
+          type: integer
+        skipped:
+          type: integer
+        errors:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordImportItemResult"
+      required: [created, skipped, errors, rows]
 
     UpdateRecordBody:
       type: object

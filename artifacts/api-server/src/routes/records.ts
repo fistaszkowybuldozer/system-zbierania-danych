@@ -88,6 +88,33 @@ function uniqueTagIds(tagIds: number[]): number[] {
   return [...new Set(tagIds)];
 }
 
+const IMPORT_MAX_ROWS = 500;
+const recordImportPreviewSchema = z.object({
+  rows: z.array(z.object({
+    rowNumber: z.number().int().positive(),
+    title: z.string().max(500),
+    content: z.string().max(10_000),
+    tags: z.array(z.string().max(100)).max(50),
+  })).min(1).max(IMPORT_MAX_ROWS),
+});
+const recordImportSchema = z.object({
+  rows: z.array(z.object({
+    rowNumber: z.number().int().positive(),
+    title: z.string().min(1).max(500),
+    content: z.string().max(10_000),
+    tagIds: z.array(tagIdSchema).max(50),
+  })).min(1).max(IMPORT_MAX_ROWS),
+});
+const RECORD_IMPORT_LOCK_KEY = 1_417_201_008;
+
+function normalizeImportText(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function importDuplicateKey(title: string, content: string): string {
+  return `${normalizeImportText(title)}\u0000${normalizeImportText(content)}`;
+}
+
 export async function createRecordWithHistory(
   input: CreateRecordInput,
   userId?: string,
@@ -398,6 +425,206 @@ export async function deleteRecordWithHistory(
     return true;
   });
 }
+
+// POST /records/import/preview — validate rows and find duplicates without saving
+router.post(
+  "/records/import/preview",
+  requireAuth,
+  requireRole(["administrator", "operator"]),
+  async (req, res): Promise<void> => {
+    const parsed = recordImportPreviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    const submittedRows = parsed.data.rows;
+    const normalizedTitles = [...new Set(
+      submittedRows.map((row) => normalizeImportText(row.title)).filter(Boolean),
+    )];
+    const existingRows = normalizedTitles.length > 0
+      ? await db
+          .select({ title: recordsTable.title, content: recordsTable.content })
+          .from(recordsTable)
+          .where(inArray(
+            sql<string>`lower(regexp_replace(btrim(${recordsTable.title}), '[[:space:]]+', ' ', 'g'))`,
+            normalizedTitles,
+          ))
+      : [];
+    const existingKeys = new Set(existingRows.map((row) =>
+      importDuplicateKey(row.title, row.content),
+    ));
+    const earlierRows = new Map<string, number>();
+    const allTags = await db
+      .select({ id: tagsTable.id, name: tagsTable.name })
+      .from(tagsTable);
+    const tagsByName = new Map(
+      allTags.map((tag) => [normalizeImportText(tag.name), tag]),
+    );
+
+    const rows = submittedRows.map((row) => {
+      const errors: string[] = [];
+      const trimmedTitle = row.title.trim();
+      if (!trimmedTitle) errors.push("Tytuł jest wymagany.");
+      if (row.tags.some((tagName) => !tagName.trim())) {
+        errors.push("Tag nie może być pusty.");
+      }
+
+      const requestedTagNames = [...new Set(
+        row.tags.map((tagName) => normalizeImportText(tagName)).filter(Boolean),
+      )];
+      const tagIds: number[] = [];
+      for (const tagName of requestedTagNames) {
+        const tag = tagsByName.get(tagName);
+        if (!tag) errors.push(`Nie znaleziono tagu „${tagName}”.`);
+        else tagIds.push(tag.id);
+      }
+
+      const duplicateKey = importDuplicateKey(trimmedTitle, row.content);
+      const duplicateOfRow = earlierRows.get(duplicateKey) ?? null;
+      if (errors.length === 0) earlierRows.set(duplicateKey, row.rowNumber);
+      const isDuplicate =
+        errors.length === 0 &&
+        (duplicateOfRow !== null || existingKeys.has(duplicateKey));
+
+      return {
+        rowNumber: row.rowNumber,
+        title: row.title,
+        content: row.content,
+        status: errors.length > 0 ? "error" as const : isDuplicate ? "duplicate" as const : "ready" as const,
+        errors: isDuplicate
+          ? ["Taki rekord już istnieje lub został wcześniej zgłoszony w pliku."]
+          : errors,
+        tagIds,
+        duplicateOfRow,
+      };
+    });
+
+    res.json({ rows });
+  },
+);
+
+// POST /records/import — create only submitted rows; duplicates are skipped, never updated
+router.post(
+  "/records/import",
+  requireAuth,
+  requireRole(["administrator", "operator"]),
+  async (req, res): Promise<void> => {
+    const parsed = recordImportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    const results = await db.transaction(async (tx) => {
+      // Serialize batch imports so concurrent requests cannot both create the
+      // same normalized title/content pair after their duplicate checks.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${RECORD_IMPORT_LOCK_KEY})`);
+      await tx.execute(recordActivityWriteLock);
+
+      const rows = parsed.data.rows;
+      const normalizedTitles = [...new Set(
+        rows.map((row) => normalizeImportText(row.title)),
+      )];
+      const existingRows = await tx
+        .select({ title: recordsTable.title, content: recordsTable.content })
+        .from(recordsTable)
+        .where(inArray(
+          sql<string>`lower(regexp_replace(btrim(${recordsTable.title}), '[[:space:]]+', ' ', 'g'))`,
+          normalizedTitles,
+        ));
+      const seenKeys = new Set(existingRows.map((row) =>
+        importDuplicateKey(row.title, row.content),
+      ));
+      const requestedTagIds = [...new Set(rows.flatMap((row) => row.tagIds))];
+      const knownTagIds = requestedTagIds.length > 0
+        ? new Set((await tx
+            .select({ id: tagsTable.id })
+            .from(tagsTable)
+            .where(inArray(tagsTable.id, requestedTagIds))
+            .for("key share")).map((tag) => tag.id))
+        : new Set<number>();
+
+      const itemResults: {
+        rowNumber: number;
+        status: "created" | "skipped_duplicate" | "error";
+        message: string | null;
+        recordId: number | null;
+      }[] = [];
+
+      for (const row of rows) {
+        if (!row.title.trim()) {
+          itemResults.push({
+            rowNumber: row.rowNumber,
+            status: "error",
+            message: "Tytuł jest wymagany.",
+            recordId: null,
+          });
+          continue;
+        }
+        const tagIds = uniqueTagIds(row.tagIds);
+        if (tagIds.some((tagId) => !knownTagIds.has(tagId))) {
+          itemResults.push({
+            rowNumber: row.rowNumber,
+            status: "error",
+            message: "Jeden lub więcej tagów został usunięty lub jest nieprawidłowy.",
+            recordId: null,
+          });
+          continue;
+        }
+
+        const duplicateKey = importDuplicateKey(row.title, row.content);
+        if (seenKeys.has(duplicateKey)) {
+          itemResults.push({
+            rowNumber: row.rowNumber,
+            status: "skipped_duplicate",
+            message: "Rekord o takim tytule i treści już istnieje; nie został nadpisany.",
+            recordId: null,
+          });
+          continue;
+        }
+
+        const [record] = await tx
+          .insert(recordsTable)
+          .values({
+            title: row.title.trim(),
+            content: row.content,
+            source: "web_form",
+            createdBy: req.userId,
+          })
+          .returning();
+        if (tagIds.length > 0) {
+          await tx.insert(recordTagsTable).values(
+            tagIds.map((tagId) => ({ recordId: record.id, tagId })),
+          );
+        }
+        await tx.insert(recordHistoryTable).values({
+          recordId: record.id,
+          recordTitle: record.title,
+          action: "created",
+          userId: req.userId ?? null,
+          createdAt: sql`clock_timestamp()`,
+        });
+        seenKeys.add(duplicateKey);
+        itemResults.push({
+          rowNumber: row.rowNumber,
+          status: "created",
+          message: null,
+          recordId: record.id,
+        });
+      }
+
+      return itemResults;
+    });
+
+    res.json({
+      created: results.filter((row) => row.status === "created").length,
+      skipped: results.filter((row) => row.status === "skipped_duplicate").length,
+      errors: results.filter((row) => row.status === "error").length,
+      rows: results,
+    });
+  },
+);
 
 // GET /records/summary — must be defined before /records/:id
 router.get("/records/summary", requireAuth, async (_req, res) => {

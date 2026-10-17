@@ -15,6 +15,7 @@ import Home from "@/pages/home";
 import Dashboard from "@/pages/dashboard";
 import RecordsList from "@/pages/records/index";
 import RecordNew from "@/pages/records/new";
+import RecordImport from "@/pages/records/import";
 import RecordEdit from "@/pages/records/edit";
 import ReportsList from "@/pages/reports";
 import TagsManage from "@/pages/tags";
@@ -218,6 +219,9 @@ function Router() {
       </Route>
       <Route path="/records/new">
         <RoleProtectedRoute component={RecordNew} allowedRoles={["administrator", "operator"]} />
+      </Route>
+      <Route path="/records/import">
+        <RoleProtectedRoute component={RecordImport} allowedRoles={["administrator", "operator"]} />
       </Route>
       <Route path="/records/:id">
         <ProtectedRoute component={RecordEdit} />
