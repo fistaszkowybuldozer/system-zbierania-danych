@@ -36,6 +36,10 @@ args = "db-schema-safety"
 task = "workflow.run"
 args = "mobile-scan-regressions"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "workspace-dependencies"
+
 [[workflows.workflow]]
 name = "db-schema-safety"
 author = "agent"
@@ -54,6 +58,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/mobile-app test && pnpm --filter @workspace/mobile-app test:scan-browser && pnpm --filter @workspace/mobile-app typecheck && pnpm --filter @workspace/api-server typecheck"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "workspace-dependencies"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm run check:dependencies"
 
 [workflows.workflow.metadata]
 isValidation = true

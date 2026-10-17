@@ -42,6 +42,12 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 packageExtensions:
+  input-otp@*:
+    peerDependencies:
+      '@types/react': '*'
+  recharts@*:
+    peerDependencies:
+      '@types/react': '*'
   expo-blur@*:
     peerDependencies:
       '@types/react': '*'

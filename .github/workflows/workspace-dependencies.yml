@@ -1,0 +1,29 @@
+name: Workspace dependencies
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workspace-dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace-dependency-gate:
+    name: Workspace dependency gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Frozen dependencies, React type alignment, and all workspace types
+        run: pnpm run check:dependencies

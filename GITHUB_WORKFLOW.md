@@ -7,6 +7,38 @@ wydawanie wersji i powrót do poprzednich stanów kodu.
 
 ---
 
+## Bramka zależności całego workspace
+
+Workflow **Workspace dependencies** działa przy każdym pull requeście (również
+zmieniającym wyłącznie zależności), pushu na `main` i na żądanie. Nie wymaga
+sekretów aplikacji, sesji użytkownika ani bazy danych.
+
+Ten sam zestaw kontroli można uruchomić lokalnie i w walidacji Replit:
+
+```bash
+pnpm run check:dependencies
+```
+
+1. `pnpm install --frozen-lockfile` odrzuca niespójny manifest/lockfile zamiast go naprawiać.
+2. Testy samej bramki sprawdzają m.in. rozdzielenie typów i nieaktualny lockfile.
+3. Kontrola typów Reacta sprawdza cały graf lockfile, także zależności pośrednie
+   i konteksty peerów. Wymaga jednej przypiętej wersji każdego pakietu typów,
+   zgodnej z katalogiem pnpm.
+4. `pnpm run typecheck` sprawdza wspólne biblioteki, API, aplikację webową,
+   Expo, Canvas oraz skrypty. Nie zmienia konfiguracji ani poziomu kontroli TypeScript.
+
+Node 24 i wersja pnpm zapisana w `packageManager` są wspólne dla lokalnego
+uruchomienia i GitHub Actions. Po zmianie zależności aktualizuj lockfile zwykłą
+instalacją, zatwierdź go razem z manifestami, a następnie uruchom bramkę.
+
+Aby GitHub **blokował przycisk merge**, administrator repozytorium musi ustawić
+**Workspace dependency gate** jako wymagany status check w ochronie `main`
+lub regule pull requestów. Sam plik workflow uruchamia kontrolę, ale nie zmienia
+ustawień ochrony repozytorium. Instalacja i walidacja po scaleniu nie zastępują
+tej kontroli przed scaleniem.
+
+---
+
 ## Wymagania
 
 Sekret `GITHUB_TOKEN` musi być skonfigurowany w Replit Secrets (już dodany).
