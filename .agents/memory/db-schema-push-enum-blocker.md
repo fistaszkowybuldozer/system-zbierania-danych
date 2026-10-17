@@ -16,3 +16,11 @@ For Replit-managed production, use the normal Publish schema-diff flow; do not r
 **Why:** a generated diff can confuse equivalent constraints when their names differ; accepting an option that truncates `roles` could break accounts and role assignments.
 
 **How to apply:** before schema changes, verify the target environment and existing data. If a push proposes truncating `roles`, stop and reconcile the existing `roles_name_key` with the Drizzle schema. In this project, confirm the current production database exists before relying on Publish to apply its schema diff.
+
+## Shell database target verification
+
+The agent shell can inherit `REPLIT_ENVIRONMENT=production` even when its `DATABASE_URL` targets development. Before running Drizzle pushes or database tests, compare `current_database()` and the PostgreSQL server version from the shell connection with the development database tool's identity. Never print the connection URL; only use command-local development flags after both identities match.
+
+**Why:** environment flags and the actual database connection can disagree, while database test scripts intentionally reject production flags.
+
+**How to apply:** verify the live connection target before any local schema or fixture command. If the identity does not match development, stop rather than overriding the guard.

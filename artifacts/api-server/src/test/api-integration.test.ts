@@ -9,6 +9,7 @@ import { db } from "@workspace/db";
 import {
   recordCreationIdempotencyTable,
   recordHistoryTable,
+  recordSourceAttachmentsTable,
   recordsTable,
   rolesTable,
   usersTable,
@@ -16,6 +17,7 @@ import {
 import ocrRouter from "../routes/ocr";
 import recordsRouter from "../routes/records";
 import { createRequireAuth } from "../middlewares/auth";
+import { deletePrivateSourceImage } from "../lib/sourceAttachmentStorage";
 
 /**
  * Development-database integration coverage only. The runner supplies
@@ -32,7 +34,7 @@ type RouteLayer = {
   };
 };
 
-type ApiMethod = "get" | "post";
+type ApiMethod = "get" | "post" | "delete";
 type TestIdentity = { userId: string; email: string };
 
 function mountRouteWithTestAuth(
@@ -55,7 +57,8 @@ function mountRouteWithTestAuth(
 
   const endpoint = target.route(path);
   if (method === "get") endpoint.get(...handlers);
-  else endpoint.post(...handlers);
+  else if (method === "post") endpoint.post(...handlers);
+  else endpoint.delete(...handlers);
 }
 
 function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
@@ -81,7 +84,9 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
 
   const apiRoutes = express();
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records/:id/source", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "delete", "/records/:id", testAuth);
   mountRouteWithTestAuth(ocrRouter, apiRoutes, "post", "/ocr", testAuth);
   app.use("/api", apiRoutes);
   return app;
@@ -127,16 +132,25 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   const suffix = randomUUID();
   const userId = `api-integration-${suffix}`;
   const viewerUserId = `api-integration-viewer-${suffix}`;
+  const administratorUserId = `api-integration-admin-${suffix}`;
+  const otherOperatorUserId = `api-integration-other-operator-${suffix}`;
   const email = `${userId}@example.test`;
   const viewerEmail = `${viewerUserId}@example.test`;
+  const administratorEmail = `${administratorUserId}@example.test`;
+  const otherOperatorEmail = `${otherOperatorUserId}@example.test`;
   const token = randomUUID();
   const viewerToken = randomUUID();
+  const administratorToken = randomUUID();
+  const otherOperatorToken = randomUUID();
   const authByToken = new Map<string, TestIdentity>([
     [token, { userId, email }],
     [viewerToken, { userId: viewerUserId, email: viewerEmail }],
+    [administratorToken, { userId: administratorUserId, email: administratorEmail }],
+    [otherOperatorToken, { userId: otherOperatorUserId, email: otherOperatorEmail }],
   ]);
   const recordTitle = `api-integration-record-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
+  const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
   const idempotencyKey = randomUUID();
   const secondIdempotencyKey = randomUUID();
   const savedRecordIds: number[] = [];
@@ -156,11 +170,19 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .from(rolesTable)
       .where(eq(rolesTable.name, "viewer"))
       .limit(1);
+    const [administratorRole] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "administrator"))
+      .limit(1);
     assert.ok(operatorRole, "operator role must be seeded for API tests");
     assert.ok(viewerRole, "viewer role must be seeded for API tests");
+    assert.ok(administratorRole, "administrator role must be seeded for API tests");
     await db.insert(usersTable).values([
       { id: userId, email, roleId: operatorRole.id },
       { id: viewerUserId, email: viewerEmail, roleId: viewerRole.id },
+      { id: administratorUserId, email: administratorEmail, roleId: administratorRole.id },
+      { id: otherOperatorUserId, email: otherOperatorEmail, roleId: operatorRole.id },
     ]);
 
     const testApp = createTestHttpApp(authByToken);
@@ -216,6 +238,10 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
 
     const noAuthList = await originalFetch(`${runningHttpServer.baseUrl}/records`);
     assert.equal(noAuthList.status, 401, "record listing must require auth");
+    const noAuthSource = await originalFetch(
+      `${runningHttpServer.baseUrl}/records/1/source`,
+    );
+    assert.equal(noAuthSource.status, 401, "source documents must require auth");
 
     const noAuthSave = await originalFetch(`${runningHttpServer.baseUrl}/records`, {
       method: "POST",
@@ -272,7 +298,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     );
     assert.equal(providerCallCount, 0, "rejected uploads must not call AI");
 
-    const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x42]);
+    const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const uploadImage = async (authToken = token) => {
       const form = new FormData();
       form.append(
@@ -302,6 +328,14 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "malformed provider JSON should surface as an OCR retry error",
     );
     assert.equal(providerCallCount, 1);
+    assert.equal(
+      (await db
+        .select({ id: recordSourceAttachmentsTable.id })
+        .from(recordSourceAttachmentsTable)
+        .where(eq(recordSourceAttachmentsTable.ownerId, userId))).length,
+      0,
+      "failed OCR must not create an orphaned staged image",
+    );
 
     const retryOcrAttempt = await uploadImage();
     assert.equal(retryOcrAttempt.status, 200, "a fresh multipart retry succeeds");
@@ -309,12 +343,12 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       title: string;
       content: string;
       suggestedTags: string[];
+      attachmentId: string;
     };
-    assert.deepEqual(ocrResult, {
-      title: recordTitle,
-      content: "Invoice total: 42.00",
-      suggestedTags: ["Invoice"],
-    });
+    assert.equal(ocrResult.title, recordTitle);
+    assert.equal(ocrResult.content, "Invoice total: 42.00");
+    assert.deepEqual(ocrResult.suggestedTags, ["Invoice"]);
+    assert.match(ocrResult.attachmentId, /^[0-9a-f-]{36}$/i);
     assert.equal(providerCallCount, 2);
     assert.equal(
       sentImageDataUrl,
@@ -329,6 +363,14 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "a provider HTTP error should surface as a retryable API failure",
     );
     assert.equal(providerCallCount, 3);
+    assert.equal(
+      (await db
+        .select({ id: recordSourceAttachmentsTable.id })
+        .from(recordSourceAttachmentsTable)
+        .where(eq(recordSourceAttachmentsTable.ownerId, userId))).length,
+      1,
+      "a provider error must not create another staged image",
+    );
 
     const providerErrorRetry = await uploadImage();
     assert.equal(
@@ -337,12 +379,18 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "a new OCR request succeeds after the provider HTTP error",
     );
     assert.equal(providerCallCount, 4);
-
-    const saveBody = {
+    const saveBody: {
+      title: string;
+      content: string;
+      source: string;
+      tagIds: number[];
+      attachmentId?: string;
+    } = {
       title: ocrResult.title,
       content: ocrResult.content,
       source: "mobile",
       tagIds: [],
+      attachmentId: ocrResult.attachmentId,
     };
     const viewerSave = await originalFetch(
       `${runningHttpServer.baseUrl}/records`,
@@ -375,6 +423,42 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         body: JSON.stringify(body),
       });
 
+    const rejectedAttachmentSave = await saveRecord(idempotencyKey, {
+      ...saveBody,
+      attachmentId: randomUUID(),
+    });
+    assert.equal(rejectedAttachmentSave.status, 400);
+    assert.equal(
+      (await db
+        .select({ id: recordsTable.id })
+        .from(recordsTable)
+        .where(eq(recordsTable.title, recordTitle))).length,
+      0,
+      "an invalid attachment must not create a record",
+    );
+
+    const foreignOwnerSave = await originalFetch(
+      `${runningHttpServer.baseUrl}/records`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": otherOperatorToken,
+          "Idempotency-Key": randomUUID(),
+        },
+        body: JSON.stringify({ ...saveBody, title: foreignOwnerTitle }),
+      },
+    );
+    assert.equal(foreignOwnerSave.status, 400);
+    assert.equal(
+      (await db
+        .select({ id: recordsTable.id })
+        .from(recordsTable)
+        .where(eq(recordsTable.title, foreignOwnerTitle))).length,
+      0,
+      "another operator cannot attach an image uploaded by someone else",
+    );
+
     const firstSave = await saveRecord(idempotencyKey, saveBody);
     assert.equal(firstSave.status, 201, "authenticated operator can save");
     const firstSavedRecord = (await firstSave.json()) as {
@@ -383,10 +467,28 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       content: string;
       source: string;
       tags: unknown[];
+      hasSourceDocument: boolean;
     };
     savedRecordIds.push(firstSavedRecord.id);
     assert.equal(firstSavedRecord.title, recordTitle);
     assert.equal(firstSavedRecord.source, "mobile");
+    assert.equal(firstSavedRecord.hasSourceDocument, true);
+
+    const sourceForViewer = await originalFetch(
+      `${runningHttpServer.baseUrl}/records/${firstSavedRecord.id}/source`,
+      { headers: { "x-api-test-auth": viewerToken } },
+    );
+    assert.equal(sourceForViewer.status, 200, "authenticated record readers can open the original");
+    assert.equal(
+      sourceForViewer.headers.get("cache-control"),
+      "private, no-store, max-age=0",
+    );
+    assert.equal(sourceForViewer.headers.get("content-type"), "image/png");
+    assert.deepEqual(
+      Buffer.from(await sourceForViewer.arrayBuffer()),
+      imageBytes,
+      "source retrieval returns the original image bytes",
+    );
 
     const retrySave = await saveRecord(idempotencyKey, saveBody);
     assert.equal(retrySave.status, 201, "retry replays the original save");
@@ -396,8 +498,9 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "an idempotent retry returns the same record instead of a duplicate",
     );
 
+    const { attachmentId: _attachmentId, ...recordWithoutAttachment } = saveBody;
     const secondSave = await saveRecord(secondIdempotencyKey, {
-      ...saveBody,
+      ...recordWithoutAttachment,
       title: `${recordTitle}-changed`,
     });
     assert.equal(secondSave.status, 201);
@@ -460,19 +563,58 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       1,
       "a retried save must write only one created-history entry",
     );
+
+    const deletedSourceRecord = await originalFetch(
+      `${runningHttpServer.baseUrl}/records/${firstSavedRecord.id}`,
+      {
+        method: "DELETE",
+        headers: { "x-api-test-auth": administratorToken },
+      },
+    );
+    assert.equal(deletedSourceRecord.status, 200);
+    const sourceAfterDelete = await originalFetch(
+      `${runningHttpServer.baseUrl}/records/${firstSavedRecord.id}/source`,
+      { headers: { "x-api-test-auth": viewerToken } },
+    );
+    assert.equal(sourceAfterDelete.status, 404, "deleting the record removes access to its source");
   } finally {
     globalThis.fetch = originalFetch;
     await http?.close();
+
+    const remainingAttachments = await db
+      .select({
+        id: recordSourceAttachmentsTable.id,
+        objectPath: recordSourceAttachmentsTable.objectPath,
+      })
+      .from(recordSourceAttachmentsTable)
+      .where(
+        inArray(recordSourceAttachmentsTable.ownerId, [
+          userId,
+          otherOperatorUserId,
+        ]),
+      );
+    for (const attachment of remainingAttachments) {
+      await deletePrivateSourceImage(attachment.objectPath).catch(() => {});
+    }
+    await db
+      .delete(recordSourceAttachmentsTable)
+      .where(
+        inArray(recordSourceAttachmentsTable.ownerId, [
+          userId,
+          otherOperatorUserId,
+        ]),
+      );
 
     const titleRows = await db
       .select({ id: recordsTable.id })
       .from(recordsTable)
       .where(
         and(
-          eq(recordsTable.createdBy, userId),
+          inArray(recordsTable.createdBy, [userId, otherOperatorUserId]),
           inArray(recordsTable.title, [
             recordTitle,
             `${recordTitle}-changed`,
+            foreignOwnerTitle,
           ]),
         ),
       );
@@ -487,9 +629,21 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     }
     await db
       .delete(recordCreationIdempotencyTable)
-      .where(eq(recordCreationIdempotencyTable.ownerId, userId));
+      .where(
+        inArray(recordCreationIdempotencyTable.ownerId, [
+          userId,
+          otherOperatorUserId,
+        ]),
+      );
     await db
       .delete(usersTable)
-      .where(inArray(usersTable.id, [userId, viewerUserId]));
+      .where(
+        inArray(usersTable.id, [
+          userId,
+          viewerUserId,
+          administratorUserId,
+          otherOperatorUserId,
+        ]),
+      );
   }
 });

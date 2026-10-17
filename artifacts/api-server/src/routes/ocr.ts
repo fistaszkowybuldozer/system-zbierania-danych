@@ -4,6 +4,12 @@ import OpenAI from "openai";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { z } from "zod";
 import { logger } from "../lib/logger";
+import { db } from "@workspace/db";
+import { recordSourceAttachmentsTable } from "@workspace/db/schema";
+import {
+  deletePrivateSourceImage,
+  persistSourceImage,
+} from "../lib/sourceAttachmentStorage";
 
 const router: IRouter = Router();
 
@@ -24,10 +30,14 @@ const upload = multer({
   },
 });
 
-const ocrResponseSchema = z.object({
+const ocrModelResponseSchema = z.object({
   title: z.string(),
   content: z.string(),
   suggestedTags: z.array(z.string()),
+});
+
+const ocrResponseSchema = ocrModelResponseSchema.extend({
+  attachmentId: z.string().uuid(),
 });
 
 export type OcrResult = z.infer<typeof ocrResponseSchema>;
@@ -154,7 +164,7 @@ router.post(
       return;
     }
 
-    const validated = ocrResponseSchema.safeParse(parsed);
+    const validated = ocrModelResponseSchema.safeParse(parsed);
     if (!validated.success) {
       res.status(502).json({
         error: "Odpowiedź modelu ma nieprawidłową strukturę.",
@@ -163,7 +173,31 @@ router.post(
       return;
     }
 
-    res.json(validated.data);
+    try {
+      const attachment = await persistSourceImage({
+        buffer: req.file.buffer,
+        contentType: mimeType,
+        fileName: req.file.originalname,
+        ownerId: req.userId!,
+      });
+      try {
+        await db.insert(recordSourceAttachmentsTable).values(attachment);
+      } catch (err) {
+        await deletePrivateSourceImage(attachment.objectPath).catch((cleanupError) => {
+          logger.error(
+            { err: cleanupError, attachmentId: attachment.id },
+            "OCR: failed to clean unregistered source image",
+          );
+        });
+        throw err;
+      }
+      res.json({ ...validated.data, attachmentId: attachment.id });
+    } catch (err) {
+      logger.error({ err }, "OCR: could not preserve source image");
+      res.status(503).json({
+        error: "Nie udało się bezpiecznie zachować oryginalnego zdjęcia. Spróbuj ponownie.",
+      });
+    }
   },
 );
 

@@ -123,6 +123,7 @@ async function apiRequest(request, response, url) {
       title: "OCR invoice draft",
       content: "Recognized invoice total: 42.00",
       suggestedTags: ["Faktura", "Unknown suggestion"],
+      attachmentId: "11111111-1111-4111-8111-111111111111",
     });
     return;
   }
@@ -710,6 +711,7 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
     content: "Corrected amount: 42.00",
     source: "mobile",
     tagIds: [7, 8],
+    attachmentId: "11111111-1111-4111-8111-111111111111",
   });
   assert.match(state.saveRequests[0].idempotencyKey, /^task29-browser-save-/);
   assert.equal(state.records.length, 1, "fixture contains one saved row");

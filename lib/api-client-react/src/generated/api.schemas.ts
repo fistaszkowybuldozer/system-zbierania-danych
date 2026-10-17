@@ -12,6 +12,8 @@ export interface OcrResult {
   content: string;
   /** Suggested tag names based on content */
   suggestedTags: string[];
+  /** Temporary attachment ID to include when creating the record */
+  attachmentId: string;
 }
 
 export interface HealthStatus {
@@ -95,6 +97,7 @@ export interface RecordWithTags {
   createdAt: string;
   updatedAt: string;
   tags: TagRef[];
+  hasSourceDocument: boolean;
 }
 
 export interface RecordListResponse {
@@ -107,6 +110,8 @@ export interface CreateRecordBody {
   content?: string;
   source?: RecordSource;
   tagIds?: number[];
+  /** ID returned by OCR for the source image to attach */
+  attachmentId?: string;
 }
 
 export interface UpdateRecordBody {

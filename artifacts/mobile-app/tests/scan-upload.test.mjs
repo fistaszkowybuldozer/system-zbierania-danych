@@ -44,7 +44,12 @@ async function createFixture() {
   const callWaiters = [];
   let respond = async () => ({
     status: 200,
-    body: { title: "Fixture title", content: "Fixture OCR content", suggestedTags: ["Receipt"] },
+    body: {
+      title: "Fixture title",
+      content: "Fixture OCR content",
+      suggestedTags: ["Receipt"],
+      attachmentId: "11111111-1111-4111-8111-111111111111",
+    },
   });
   const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/original-photo.jpg") {
@@ -390,6 +395,7 @@ test("native URI descriptor becomes an image multipart upload and the original U
         ocrTitle: "Fixture title",
         ocrContent: "Fixture OCR content",
         ocrSuggestedTags: '["Receipt"]',
+        attachmentId: "11111111-1111-4111-8111-111111111111",
       },
     }));
   } finally {
@@ -427,7 +433,12 @@ test("OCR failure keeps the selected image available and a retry reaches the gen
   const file = makeNativeAsset();
   fixture.setResponder(async (_call, index) => index === 0
     ? { status: 502, body: { error: "OCR fixture unavailable" } }
-    : { status: 200, body: { title: "Retry title", content: "Retry text", suggestedTags: [] } });
+    : { status: 200, body: {
+        title: "Retry title",
+        content: "Retry text",
+        suggestedTags: [],
+        attachmentId: "11111111-1111-4111-8111-111111111111",
+      } });
   try {
     const h = makeHarness({
       fixture,
@@ -477,7 +488,12 @@ test("duplicate analyze presses during an in-flight OCR request send only one mu
 
     finishResponse({
       status: 200,
-      body: { title: "Only once", content: "Single OCR", suggestedTags: [] },
+      body: {
+        title: "Only once",
+        content: "Single OCR",
+        suggestedTags: [],
+        attachmentId: "11111111-1111-4111-8111-111111111111",
+      },
     });
     await inFlight;
     assert.equal(h.calls.routes.length, 1);

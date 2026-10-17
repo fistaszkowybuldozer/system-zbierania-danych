@@ -28,6 +28,21 @@ test("offline enqueue survives restart and isolates accounts", async () => {
   assert.equal((await queue(s)).items[0].id, "a");
   assert.equal((await queue(s, "account-b")).items.length, 0);
 });
+test("offline scan attachment id survives reload and reaches record sync", async () => {
+  const s = storage();
+  const q = await queue(s);
+  const attachmentId = "11111111-1111-4111-8111-111111111111";
+  await q.enqueue({
+    ...record("scanned"),
+    data: { ...record("scanned").data, attachmentId },
+  });
+
+  const restored = await queue(s);
+  let sent;
+  await restored.sync(async (item) => { sent = item.data; }, () => true);
+  assert.equal(sent.attachmentId, attachmentId);
+  assert.equal(restored.items.length, 0);
+});
 test("concurrent local writes cannot lose records", async () => {
   const s = storage(); const q = await queue(s);
   await Promise.all(["a", "b", "c"].map((id) => q.enqueue(record(id))));

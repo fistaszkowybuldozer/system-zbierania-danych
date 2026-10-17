@@ -302,6 +302,7 @@ export const ListRecordsResponse = zod.object({
           color: zod.string(),
         }),
       ),
+      hasSourceDocument: zod.boolean(),
     }),
   ),
   total: zod.number(),
@@ -325,6 +326,11 @@ export const CreateRecordBody = zod.object({
   content: zod.string().optional(),
   source: zod.enum(["web_form", "mobile", "api"]).optional(),
   tagIds: zod.array(zod.number()).optional(),
+  attachmentId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("ID returned by OCR for the source image to attach"),
 });
 
 /**
@@ -376,6 +382,7 @@ export const GetRecordResponse = zod.object({
       color: zod.string(),
     }),
   ),
+  hasSourceDocument: zod.boolean(),
 });
 
 /**
@@ -406,6 +413,7 @@ export const UpdateRecordResponse = zod.object({
       color: zod.string(),
     }),
   ),
+  hasSourceDocument: zod.boolean(),
 });
 
 /**
@@ -417,6 +425,13 @@ export const DeleteRecordParams = zod.object({
 
 export const DeleteRecordResponse = zod.object({
   success: zod.boolean(),
+});
+
+/**
+ * @summary Stream a record's private source image
+ */
+export const GetRecordSourceDocumentParams = zod.object({
+  id: zod.coerce.number(),
 });
 
 /**
@@ -545,6 +560,10 @@ export const ExtractTextFromImageResponse = zod.object({
   suggestedTags: zod
     .array(zod.string())
     .describe("Suggested tag names based on content"),
+  attachmentId: zod
+    .string()
+    .uuid()
+    .describe("Temporary attachment ID to include when creating the record"),
 });
 
 /**

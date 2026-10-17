@@ -97,6 +97,7 @@ export default function ScanScreen() {
           ocrTitle: ocr.title,
           ocrContent: ocr.content,
           ocrSuggestedTags: JSON.stringify(ocr.suggestedTags),
+          attachmentId: ocr.attachmentId,
         },
       });
     } catch (err) {

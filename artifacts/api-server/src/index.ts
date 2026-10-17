@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { bootstrap } from "./bootstrap";
+import { startSourceAttachmentCleanup } from "./lib/sourceAttachmentStorage";
 
 const rawPort = process.env["PORT"];
 
@@ -18,6 +19,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 bootstrap()
   .then(() => {
+    startSourceAttachmentCleanup();
     app.listen(port, (err) => {
       if (err) {
         logger.error({ err }, "Error listening on port");

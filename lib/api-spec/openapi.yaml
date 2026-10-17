@@ -386,6 +386,7 @@ paths:
                 $ref: "#/components/schemas/RecordWithTags"
         "404":
           $ref: "#/components/responses/NotFound"
+
     put:
       operationId: updateRecord
       tags: [records]
@@ -430,6 +431,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /records/{id}/source:
+    get:
+      operationId: getRecordSourceDocument
+      tags: [records]
+      summary: Stream a record's private source image
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Original source image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -768,7 +802,11 @@ components:
           items:
             type: string
           description: Suggested tag names based on content
-      required: [title, content, suggestedTags]
+        attachmentId:
+          type: string
+          format: uuid
+          description: Temporary attachment ID to include when creating the record
+      required: [title, content, suggestedTags, attachmentId]
 
     HealthStatus:
       type: object
@@ -908,7 +946,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TagRef"
-      required: [id, title, content, source, createdAt, updatedAt, tags]
+        hasSourceDocument:
+          type: boolean
+      required: [id, title, content, source, createdAt, updatedAt, tags, hasSourceDocument]
 
     RecordListResponse:
       type: object
@@ -934,6 +974,10 @@ components:
           type: array
           items:
             type: integer
+        attachmentId:
+          type: string
+          format: uuid
+          description: ID returned by OCR for the source image to attach
       required: [title]
 
     UpdateRecordBody:

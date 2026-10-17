@@ -7,13 +7,19 @@ import {
   recordTagsTable,
   recordHistoryTable,
   recordCreationIdempotencyTable,
+  recordSourceAttachmentsTable,
   usersTable,
   type RecordChangeSet,
 } from "@workspace/db/schema";
-import { eq, and, inArray, sql, desc, gte, lte } from "drizzle-orm";
+import { eq, and, inArray, sql, desc, gte, lte, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { recordActivityWriteLock } from "../lib/record-activity-lock";
 import { z } from "zod";
+import {
+  deletePrivateSourceImage,
+  streamPrivateSourceImage,
+} from "../lib/sourceAttachmentStorage";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
@@ -25,6 +31,7 @@ type CreateRecordInput = {
   content: string;
   source: "web_form" | "mobile" | "api";
   tagIds: number[];
+  attachmentId?: string;
 };
 
 type UpdateRecordInput = {
@@ -39,6 +46,7 @@ type RecordMutationResult =
   | { status: "ok"; record: typeof recordsTable.$inferSelect; tags: TagRef[] };
 type CreateRecordResult =
   | { status: "invalid-tags" }
+  | { status: "invalid-attachment" }
   | { status: "idempotency-conflict" }
   | { status: "replay"; response: RecordResponsePayload }
   | (Extract<RecordMutationResult, { status: "ok" }> & {
@@ -52,19 +60,23 @@ type RecordResponsePayload = Omit<
   createdAt: string;
   updatedAt: string;
   tags: TagRef[];
+  hasSourceDocument: boolean;
 };
 
 class InvalidRecordTagsError extends Error {}
+class InvalidRecordAttachmentError extends Error {}
 
 function makeRecordResponse(
   record: typeof recordsTable.$inferSelect,
   tags: TagRef[],
+  hasSourceDocument = false,
 ): RecordResponsePayload {
   return {
     ...record,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
     tags,
+    hasSourceDocument,
   };
 }
 
@@ -81,6 +93,9 @@ export async function createRecordWithHistory(
   userId?: string,
   idempotencyKey?: string,
 ): Promise<CreateRecordResult> {
+  if (input.attachmentId && !userId) {
+    return { status: "invalid-attachment" };
+  }
   if (idempotencyKey && !userId) {
     throw new Error(
       "An authenticated owner is required for idempotent creation",
@@ -165,6 +180,29 @@ export async function createRecordWithHistory(
         return { status: "invalid-tags" };
       }
 
+      let sourceAttachment:
+        | typeof recordSourceAttachmentsTable.$inferSelect
+        | undefined;
+      if (input.attachmentId) {
+        [sourceAttachment] = await tx
+          .select()
+          .from(recordSourceAttachmentsTable)
+          .where(
+            and(
+              eq(recordSourceAttachmentsTable.id, input.attachmentId),
+              eq(recordSourceAttachmentsTable.ownerId, userId!),
+              isNull(recordSourceAttachmentsTable.recordId),
+              gte(recordSourceAttachmentsTable.expiresAt, new Date()),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!sourceAttachment) {
+          if (receiptId !== undefined) throw new InvalidRecordAttachmentError();
+          return { status: "invalid-attachment" };
+        }
+      }
+
       const [record] = await tx
         .insert(recordsTable)
         .values({
@@ -174,6 +212,13 @@ export async function createRecordWithHistory(
           createdBy: userId,
         })
         .returning();
+
+      if (sourceAttachment) {
+        await tx
+          .update(recordSourceAttachmentsTable)
+          .set({ recordId: record.id })
+          .where(eq(recordSourceAttachmentsTable.id, sourceAttachment.id));
+      }
 
       if (tagIds.length > 0) {
         await tx
@@ -188,7 +233,7 @@ export async function createRecordWithHistory(
         createdAt: sql`clock_timestamp()`,
       });
 
-      const response = makeRecordResponse(record, tagRows);
+      const response = makeRecordResponse(record, tagRows, !!sourceAttachment);
       if (receiptId !== undefined) {
         await tx
           .update(recordCreationIdempotencyTable)
@@ -201,6 +246,9 @@ export async function createRecordWithHistory(
   } catch (error) {
     if (error instanceof InvalidRecordTagsError) {
       return { status: "invalid-tags" };
+    }
+    if (error instanceof InvalidRecordAttachmentError) {
+      return { status: "invalid-attachment" };
     }
     throw error;
   }
@@ -464,6 +512,13 @@ router.get("/records", requireAuth, async (req, res) => {
           .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
           .where(inArray(recordTagsTable.recordId, ids))
       : [];
+  const sourceLinks =
+    ids.length > 0
+      ? await db
+          .select({ recordId: recordSourceAttachmentsTable.recordId })
+          .from(recordSourceAttachmentsTable)
+          .where(inArray(recordSourceAttachmentsTable.recordId, ids))
+      : [];
 
   const tagsByRecord: Record<number, { id: number; name: string; color: string }[]> = {};
   for (const link of tagLinks) {
@@ -471,8 +526,42 @@ router.get("/records", requireAuth, async (req, res) => {
     tagsByRecord[link.recordId].push({ id: link.tagId, name: link.tagName, color: link.tagColor });
   }
 
-  const result = records.map((r) => ({ ...r, tags: tagsByRecord[r.id] ?? [] }));
+  const recordsWithSource = new Set(
+    sourceLinks
+      .map((attachment) => attachment.recordId)
+      .filter((recordId): recordId is number => recordId !== null),
+  );
+  const result = records.map((r) => ({
+    ...r,
+    tags: tagsByRecord[r.id] ?? [],
+    hasSourceDocument: recordsWithSource.has(r.id),
+  }));
   res.json({ records: result, total: countRow?.count ?? 0 });
+});
+
+// GET /records/:id/source — stream an authenticated record source image
+router.get("/records/:id/source", requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid record id — must be a positive integer" });
+    return;
+  }
+
+  const [attachment] = await db
+    .select({
+      objectPath: recordSourceAttachmentsTable.objectPath,
+      fileName: recordSourceAttachmentsTable.fileName,
+    })
+    .from(recordSourceAttachmentsTable)
+    .where(eq(recordSourceAttachmentsTable.recordId, id))
+    .limit(1);
+  if (!attachment) {
+    res.status(404).json({ error: "Source document not found" });
+    return;
+  }
+  if (!(await streamPrivateSourceImage(attachment.objectPath, attachment.fileName, res))) {
+    res.status(404).json({ error: "Source document not found" });
+  }
 });
 
 // GET /records/:id — single record with tags
@@ -498,7 +587,13 @@ router.get("/records/:id", requireAuth, async (req, res) => {
     .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
     .where(eq(recordTagsTable.recordId, id));
 
-  res.json({ ...record, tags });
+  const [source] = await db
+    .select({ id: recordSourceAttachmentsTable.id })
+    .from(recordSourceAttachmentsTable)
+    .where(eq(recordSourceAttachmentsTable.recordId, id))
+    .limit(1);
+
+  res.json({ ...record, tags, hasSourceDocument: !!source });
 });
 
 // POST /records — create record (admin or operator)
@@ -512,6 +607,7 @@ router.post(
       content: z.string().default(""),
       source: z.enum(["web_form", "mobile", "api"]).default("web_form"),
       tagIds: z.array(tagIdSchema).default([]),
+      attachmentId: z.string().uuid().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -537,6 +633,12 @@ router.post(
     );
     if (result.status === "invalid-tags") {
       res.status(400).json({ error: "One or more tag IDs are invalid" });
+      return;
+    }
+    if (result.status === "invalid-attachment") {
+      res.status(400).json({
+        error: "Załącznik jest nieprawidłowy, wygasł albo należy do innego użytkownika.",
+      });
       return;
     }
     if (result.status === "idempotency-conflict") {
@@ -584,7 +686,12 @@ router.put(
       res.status(400).json({ error: "One or more tag IDs are invalid" });
       return;
     }
-    res.json({ ...result.record, tags: result.tags });
+    const [source] = await db
+      .select({ id: recordSourceAttachmentsTable.id })
+      .from(recordSourceAttachmentsTable)
+      .where(eq(recordSourceAttachmentsTable.recordId, id))
+      .limit(1);
+    res.json({ ...result.record, tags: result.tags, hasSourceDocument: !!source });
   },
 );
 
@@ -599,10 +706,27 @@ router.delete(
       res.status(400).json({ error: "Invalid record id — must be a positive integer" });
       return;
     }
+    const [attachment] = await db
+      .select({ objectPath: recordSourceAttachmentsTable.objectPath })
+      .from(recordSourceAttachmentsTable)
+      .where(eq(recordSourceAttachmentsTable.recordId, id))
+      .limit(1);
     const deleted = await deleteRecordWithHistory(id, req.userId);
     if (!deleted) {
       res.status(404).json({ error: "Record not found" });
       return;
+    }
+
+    // The record deletion cascades attachment metadata, so fetch and remove the
+    // private object after the database cascade. If file deletion fails, the
+    // object is no longer addressable through the API and the failure is logged.
+    if (attachment) {
+      await deletePrivateSourceImage(attachment.objectPath).catch((err) => {
+        logger.error(
+          { err, recordId: id },
+          "Record was deleted but its private source file could not be removed",
+        );
+      });
     }
 
     res.json({ success: true });

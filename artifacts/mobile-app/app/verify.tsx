@@ -48,9 +48,11 @@ export default function VerifyScreen() {
     ocrContent?: string | string[];
     ocrSuggestedTags?: string | string[];
     imageUri?: string | string[];
+    attachmentId?: string | string[];
   }>();
 
   const imageUri = first(params.imageUri);
+  const attachmentId = first(params.attachmentId);
   const rawSuggested = first(params.ocrSuggestedTags);
   const suggestedTagNames = useMemo(() => parseSuggested(rawSuggested), [rawSuggested]);
   const wide = width >= 700;
@@ -116,6 +118,7 @@ export default function VerifyScreen() {
         content: content.trim(),
         source: "mobile",
         tagIds: selectedTagIds,
+        ...(attachmentId ? { attachmentId } : {}),
       });
     } catch {
       saving.current = false;

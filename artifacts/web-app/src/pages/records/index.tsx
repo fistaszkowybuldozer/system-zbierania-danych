@@ -160,7 +160,14 @@ export default function RecordsList() {
                   ) : (
                     data?.records.map((record) => (
                       <TableRow key={record.id}>
-                        <TableCell className="font-medium">{record.title}</TableCell>
+                        <TableCell className="font-medium">
+                          <div>{record.title}</div>
+                          {record.hasSourceDocument && (
+                            <span className="text-xs font-normal text-muted-foreground">
+                              Oryginał dostępny
+                            </span>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <Badge variant="outline">{record.source}</Badge>
                         </TableCell>

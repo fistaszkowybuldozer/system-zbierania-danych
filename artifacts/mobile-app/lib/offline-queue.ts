@@ -29,7 +29,9 @@ function validateData(data: CreateRecordBody): CreateRecordBody {
       typeof data.title !== "string" || data.title.trim().length < 1 || data.title.length > 500 ||
       typeof data.content !== "string" || data.source !== "mobile" ||
       !Array.isArray(data.tagIds) ||
-      data.tagIds.some((id) => !Number.isInteger(id) || id <= 0 || id > 2_147_483_647)) {
+      data.tagIds.some((id) => !Number.isInteger(id) || id <= 0 || id > 2_147_483_647) ||
+      (data.attachmentId !== undefined &&
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.attachmentId))) {
     throw new Error("Sprawdź tytuł (1–500 znaków), treść i poprawne identyfikatory tagów.");
   }
   return { ...data, tagIds: [...data.tagIds] };
@@ -37,6 +39,7 @@ function validateData(data: CreateRecordBody): CreateRecordBody {
 
 function sameData(a: CreateRecordBody, b: CreateRecordBody) {
   if (a.title !== b.title || a.content !== b.content || a.source !== b.source) return false;
+  if (a.attachmentId !== b.attachmentId) return false;
   const aTagIds = a.tagIds;
   const bTagIds = b.tagIds;
   if (aTagIds === undefined || bTagIds === undefined) return aTagIds === bTagIds;
@@ -50,6 +53,9 @@ function parseRecords(raw: string | null): OfflineRecord[] {
     !["pending", "error"].includes(item.status) || typeof item.data?.title !== "string" ||
     typeof item.data?.content !== "string" || item.data?.source !== "mobile" ||
     !Array.isArray(item.data?.tagIds) || item.data.tagIds.some((id: unknown) => !Number.isInteger(id)) ||
+    (item.data?.attachmentId !== undefined &&
+      (typeof item.data.attachmentId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.data.attachmentId))) ||
     (item.attemptCount !== undefined &&
       (!Number.isInteger(item.attemptCount) || item.attemptCount < 0)) ||
     (item.requestInFlight !== undefined && typeof item.requestInFlight !== "boolean") ||

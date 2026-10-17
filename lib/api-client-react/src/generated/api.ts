@@ -1468,6 +1468,97 @@ export const useDeleteRecord = <
 };
 
 /**
+ * @summary Stream a record's private source image
+ */
+export const getGetRecordSourceDocumentUrl = (id: number) => {
+  return `/api/records/${id}/source`;
+};
+
+export const getRecordSourceDocument = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getGetRecordSourceDocumentUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRecordSourceDocumentQueryKey = (id: number) => {
+  return [`/api/records/${id}/source`] as const;
+};
+
+export const getGetRecordSourceDocumentQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRecordSourceDocument>>,
+  TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRecordSourceDocument>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetRecordSourceDocumentQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRecordSourceDocument>>
+  > = ({ signal }) =>
+    getRecordSourceDocument(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRecordSourceDocument>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRecordSourceDocumentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRecordSourceDocument>>
+>;
+export type GetRecordSourceDocumentQueryError = ErrorType<
+  UnauthorizedResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Stream a record's private source image
+ */
+
+export function useGetRecordSourceDocument<
+  TData = Awaited<ReturnType<typeof getRecordSourceDocument>>,
+  TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRecordSourceDocument>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRecordSourceDocumentQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get chronological change history for a record
  */
 export const getGetRecordHistoryUrl = (id: number) => {

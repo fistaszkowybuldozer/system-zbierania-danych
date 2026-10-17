@@ -1,4 +1,6 @@
 import { Feather } from "@expo/vector-icons";
+import { useAuth } from "@clerk/expo";
+import { Image } from "expo-image";
 import {
   getGetRecordHistoryQueryKey,
   getGetRecordQueryKey,
@@ -6,7 +8,7 @@ import {
   useGetRecordHistory,
 } from "@workspace/api-client-react";
 import { useLocalSearchParams } from "expo-router";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -29,9 +31,12 @@ const sourceLabels: Record<string, string> = {
 
 export default function RecordDetailsScreen() {
   const colors = useColors();
+  const { getToken } = useAuth();
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const recordId = Number(rawId);
   const validId = Number.isSafeInteger(recordId) && recordId > 0;
+  const [sourceToken, setSourceToken] = useState<string | null>(null);
+  const [sourceFailed, setSourceFailed] = useState(false);
 
   const recordQuery = useGetRecord(recordId, {
     query: {
@@ -45,6 +50,21 @@ export default function RecordDetailsScreen() {
       queryKey: getGetRecordHistoryQueryKey(recordId),
     },
   });
+  useEffect(() => {
+    let active = true;
+    if (!validId || !recordQuery.data?.hasSourceDocument) {
+      setSourceToken(null);
+      setSourceFailed(false);
+      return () => { active = false; };
+    }
+    void getToken().then((token) => {
+      if (active && token) setSourceToken(token);
+      else if (active) setSourceFailed(true);
+    }).catch(() => {
+      if (active) setSourceFailed(true);
+    });
+    return () => { active = false; };
+  }, [getToken, recordQuery.data?.hasSourceDocument, validId]);
   const refreshing = recordQuery.isRefetching || historyQuery.isRefetching;
 
   const refresh = () => {
@@ -101,6 +121,32 @@ export default function RecordDetailsScreen() {
           <Text style={[styles.body, { color: colors.text }]}>
             {record.content || "Brak treści"}
           </Text>
+
+          {record.hasSourceDocument && (
+            <View style={styles.sourceSection} testID="record-source-document">
+              <Text style={[styles.label, { color: colors.mutedForeground }]}>
+                ORYGINALNY DOKUMENT
+              </Text>
+              {sourceToken ? (
+                <Image
+                  source={{
+                    uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/records/${recordId}/source`,
+                    headers: { Authorization: `Bearer ${sourceToken}` },
+                  }}
+                  style={[styles.sourceImage, { backgroundColor: colors.muted }]}
+                  contentFit="contain"
+                  accessibilityLabel="Oryginalne zdjęcie dokumentu"
+                  onError={() => setSourceFailed(true)}
+                />
+              ) : sourceFailed ? (
+                <Text style={[styles.meta, { color: colors.destructive }]}>
+                  Nie udało się wczytać oryginalnego dokumentu.
+                </Text>
+              ) : (
+                <ActivityIndicator color={colors.primary} />
+              )}
+            </View>
+          )}
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
@@ -230,6 +276,8 @@ const styles = StyleSheet.create({
     height: 1,
     marginVertical: 16,
   },
+  sourceSection: { gap: 8, marginTop: 16 },
+  sourceImage: { width: "100%", height: 280, borderRadius: 8 },
   label: {
     fontSize: 11,
     fontWeight: "700",

@@ -39,6 +39,7 @@ import {
 import { useUser } from "@clerk/react";
 import { format } from "date-fns";
 import { RecordHistorySection } from "@/components/record-history-section";
+import { RecordSourcePreview } from "@/components/record-source-preview";
 
 export default function RecordEdit() {
   const { id: idStr } = useParams();
@@ -158,6 +159,10 @@ export default function RecordEdit() {
 
         <Card>
           <CardContent className="pt-6 space-y-6">
+            <RecordSourcePreview
+              recordId={id}
+              hasSourceDocument={record.hasSourceDocument}
+            />
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tytuł</p>
               <p className="text-base font-medium">{record.title}</p>
@@ -244,6 +249,10 @@ export default function RecordEdit() {
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-6">
+            <RecordSourcePreview
+              recordId={id}
+              hasSourceDocument={record.hasSourceDocument}
+            />
             <div className="space-y-2">
               <Label htmlFor="title">Tytuł</Label>
               <Input
