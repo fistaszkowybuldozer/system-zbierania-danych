@@ -614,6 +614,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReportDefinition"
 
+  /report-definitions/preview:
+    post:
+      operationId: previewReportDefinition
+      tags: [reports]
+      summary: Preview a report configuration without saving it (admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                queryConfig:
+                  $ref: "#/components/schemas/ReportQueryConfig"
+              required: [queryConfig]
+              additionalProperties: false
+      responses:
+        "200":
+          description: Preview rows for the report configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportPreviewResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   /report-definitions/history:
     get:
       operationId: getReportDefinitionHistory
@@ -1245,8 +1272,7 @@ components:
         description:
           type: string
         queryConfig:
-          type: object
-          additionalProperties: true
+          $ref: "#/components/schemas/ReportQueryConfig"
         createdAt:
           type: string
           format: date-time
@@ -1254,6 +1280,50 @@ components:
           type: string
           format: date-time
       required: [id, name, description, queryConfig, createdAt, updatedAt]
+
+    ReportQueryConfig:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              const: count_by_tag
+          required: [type]
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: count_by_source
+          required: [type]
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: count_by_month
+          required: [type]
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: records_by_tag
+            tagId:
+              type: integer
+              minimum: 1
+          required: [type, tagId]
+          additionalProperties: false
+
+    ReportPreviewResult:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      required: [data]
 
     UpdateReportDefinitionBody:
       type: object
@@ -1263,8 +1333,7 @@ components:
         description:
           type: string
         queryConfig:
-          type: object
-          additionalProperties: true
+          $ref: "#/components/schemas/ReportQueryConfig"
 
     CreateReportDefinitionBody:
       type: object
@@ -1274,8 +1343,7 @@ components:
         description:
           type: string
         queryConfig:
-          type: object
-          additionalProperties: true
+          $ref: "#/components/schemas/ReportQueryConfig"
       required: [name]
 
     ReportRunResult:

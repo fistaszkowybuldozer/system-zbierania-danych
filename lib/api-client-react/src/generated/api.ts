@@ -36,11 +36,13 @@ import type {
   NotificationReadCursor,
   NotificationsResponse,
   OcrResult,
+  PreviewReportDefinitionBody,
   RecordHistoryResponse,
   RecordListResponse,
   RecordWithTags,
   RecordsSummary,
   ReportDefinition,
+  ReportPreviewResult,
   ReportRunResult,
   Role,
   SuccessResponse,
@@ -2068,6 +2070,94 @@ export const useCreateReportDefinition = <
   TContext
 > => {
   return useMutation(getCreateReportDefinitionMutationOptions(options));
+};
+
+/**
+ * @summary Preview a report configuration without saving it (admin only)
+ */
+export const getPreviewReportDefinitionUrl = () => {
+  return `/api/report-definitions/preview`;
+};
+
+export const previewReportDefinition = async (
+  previewReportDefinitionBody: PreviewReportDefinitionBody,
+  options?: RequestInit,
+): Promise<ReportPreviewResult> => {
+  return customFetch<ReportPreviewResult>(getPreviewReportDefinitionUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(previewReportDefinitionBody),
+  });
+};
+
+export const getPreviewReportDefinitionMutationOptions = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewReportDefinition>>,
+    TError,
+    { data: BodyType<PreviewReportDefinitionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewReportDefinition>>,
+  TError,
+  { data: BodyType<PreviewReportDefinitionBody> },
+  TContext
+> => {
+  const mutationKey = ["previewReportDefinition"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewReportDefinition>>,
+    { data: BodyType<PreviewReportDefinitionBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewReportDefinition(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewReportDefinitionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewReportDefinition>>
+>;
+export type PreviewReportDefinitionMutationBody =
+  BodyType<PreviewReportDefinitionBody>;
+export type PreviewReportDefinitionMutationError =
+  ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Preview a report configuration without saving it (admin only)
+ */
+export const usePreviewReportDefinition = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewReportDefinition>>,
+    TError,
+    { data: BodyType<PreviewReportDefinitionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewReportDefinition>>,
+  TError,
+  { data: BodyType<PreviewReportDefinitionBody> },
+  TContext
+> => {
+  return useMutation(getPreviewReportDefinitionMutationOptions(options));
 };
 
 /**

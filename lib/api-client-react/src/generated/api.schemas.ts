@@ -251,31 +251,47 @@ export interface RecordsSummary {
   byTag: SummaryByTag[];
 }
 
-export type ReportDefinitionQueryConfig = { [key: string]: unknown };
+export type ReportQueryConfig =
+  | {
+      type: "count_by_tag";
+    }
+  | {
+      type: "count_by_source";
+    }
+  | {
+      type: "count_by_month";
+    }
+  | {
+      type: "records_by_tag";
+      /** @minimum 1 */
+      tagId: number;
+    };
 
 export interface ReportDefinition {
   id: number;
   name: string;
   description: string;
-  queryConfig: ReportDefinitionQueryConfig;
+  queryConfig: ReportQueryConfig;
   createdAt: string;
   updatedAt: string;
 }
 
-export type UpdateReportDefinitionBodyQueryConfig = { [key: string]: unknown };
+export type ReportPreviewResultDataItem = { [key: string]: unknown };
+
+export interface ReportPreviewResult {
+  data: ReportPreviewResultDataItem[];
+}
 
 export interface UpdateReportDefinitionBody {
   name?: string;
   description?: string;
-  queryConfig?: UpdateReportDefinitionBodyQueryConfig;
+  queryConfig?: ReportQueryConfig;
 }
-
-export type CreateReportDefinitionBodyQueryConfig = { [key: string]: unknown };
 
 export interface CreateReportDefinitionBody {
   name: string;
   description?: string;
-  queryConfig?: CreateReportDefinitionBodyQueryConfig;
+  queryConfig?: ReportQueryConfig;
 }
 
 export type ReportRunResultDataItem = { [key: string]: unknown };
@@ -348,6 +364,10 @@ export type ListRecordsParams = {
 export type ExtractTextFromImageBody = {
   /** Image file (JPEG, PNG, or WebP, max 10 MB) */
   image: Blob;
+};
+
+export type PreviewReportDefinitionBody = {
+  queryConfig: ReportQueryConfig;
 };
 
 export type GetReportDefinitionHistoryParams = {

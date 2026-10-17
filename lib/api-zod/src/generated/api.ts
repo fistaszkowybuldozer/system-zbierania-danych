@@ -569,11 +569,26 @@ export const ExtractTextFromImageResponse = zod.object({
 /**
  * @summary List all report definitions
  */
+
 export const ListReportDefinitionsResponseItem = zod.object({
   id: zod.number(),
   name: zod.string(),
   description: zod.string(),
-  queryConfig: zod.record(zod.string(), zod.unknown()),
+  queryConfig: zod.union([
+    zod.object({
+      type: zod.literal("count_by_tag"),
+    }),
+    zod.object({
+      type: zod.literal("count_by_source"),
+    }),
+    zod.object({
+      type: zod.literal("count_by_month"),
+    }),
+    zod.object({
+      type: zod.literal("records_by_tag"),
+      tagId: zod.number().min(1),
+    }),
+  ]),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -584,10 +599,53 @@ export const ListReportDefinitionsResponse = zod.array(
 /**
  * @summary Create a report definition (admin only)
  */
+
 export const CreateReportDefinitionBody = zod.object({
   name: zod.string(),
   description: zod.string().optional(),
-  queryConfig: zod.record(zod.string(), zod.unknown()).optional(),
+  queryConfig: zod
+    .union([
+      zod.object({
+        type: zod.literal("count_by_tag"),
+      }),
+      zod.object({
+        type: zod.literal("count_by_source"),
+      }),
+      zod.object({
+        type: zod.literal("count_by_month"),
+      }),
+      zod.object({
+        type: zod.literal("records_by_tag"),
+        tagId: zod.number().min(1),
+      }),
+    ])
+    .optional(),
+});
+
+/**
+ * @summary Preview a report configuration without saving it (admin only)
+ */
+
+export const PreviewReportDefinitionBody = zod.object({
+  queryConfig: zod.union([
+    zod.object({
+      type: zod.literal("count_by_tag"),
+    }),
+    zod.object({
+      type: zod.literal("count_by_source"),
+    }),
+    zod.object({
+      type: zod.literal("count_by_month"),
+    }),
+    zod.object({
+      type: zod.literal("records_by_tag"),
+      tagId: zod.number().min(1),
+    }),
+  ]),
+});
+
+export const PreviewReportDefinitionResponse = zod.object({
+  data: zod.array(zod.record(zod.string(), zod.unknown())),
 });
 
 /**
@@ -746,14 +804,44 @@ export const UpdateReportDefinitionParams = zod.object({
 export const UpdateReportDefinitionBody = zod.object({
   name: zod.string().optional(),
   description: zod.string().optional(),
-  queryConfig: zod.record(zod.string(), zod.unknown()).optional(),
+  queryConfig: zod
+    .union([
+      zod.object({
+        type: zod.literal("count_by_tag"),
+      }),
+      zod.object({
+        type: zod.literal("count_by_source"),
+      }),
+      zod.object({
+        type: zod.literal("count_by_month"),
+      }),
+      zod.object({
+        type: zod.literal("records_by_tag"),
+        tagId: zod.number().min(1),
+      }),
+    ])
+    .optional(),
 });
 
 export const UpdateReportDefinitionResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
   description: zod.string(),
-  queryConfig: zod.record(zod.string(), zod.unknown()),
+  queryConfig: zod.union([
+    zod.object({
+      type: zod.literal("count_by_tag"),
+    }),
+    zod.object({
+      type: zod.literal("count_by_source"),
+    }),
+    zod.object({
+      type: zod.literal("count_by_month"),
+    }),
+    zod.object({
+      type: zod.literal("records_by_tag"),
+      tagId: zod.number().min(1),
+    }),
+  ]),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -781,7 +869,21 @@ export const RunReportDefinitionResponse = zod.object({
     id: zod.number(),
     name: zod.string(),
     description: zod.string(),
-    queryConfig: zod.record(zod.string(), zod.unknown()),
+    queryConfig: zod.union([
+      zod.object({
+        type: zod.literal("count_by_tag"),
+      }),
+      zod.object({
+        type: zod.literal("count_by_source"),
+      }),
+      zod.object({
+        type: zod.literal("count_by_month"),
+      }),
+      zod.object({
+        type: zod.literal("records_by_tag"),
+        tagId: zod.number().min(1),
+      }),
+    ]),
     createdAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   }),

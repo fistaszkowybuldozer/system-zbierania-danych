@@ -15,6 +15,10 @@ import {
   getAuditActorName,
   listEntityHistory,
 } from "../lib/entity-history";
+import {
+  reportQueryConfigSchema,
+  type ReportQueryConfig,
+} from "../lib/report-query-config";
 
 const router: IRouter = Router();
 const historyQuerySchema = z.object({
@@ -81,7 +85,7 @@ router.post(
     const schema = z.object({
       name: z.string().min(1).max(200),
       description: z.string().default(""),
-      queryConfig: z.record(z.string(), z.unknown()).default({}),
+      queryConfig: reportQueryConfigSchema.default({ type: "count_by_tag" }),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: parsed.error.flatten() });
@@ -123,7 +127,7 @@ router.put(
     const schema = z.object({
       name: z.string().min(1).max(200).optional(),
       description: z.string().optional(),
-      queryConfig: z.record(z.string(), z.unknown()).optional(),
+      queryConfig: reportQueryConfigSchema.optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: parsed.error.flatten() });
@@ -202,6 +206,81 @@ router.delete(
   },
 );
 
+async function runReportQuery(config: ReportQueryConfig) {
+  if (config.type === "count_by_tag") {
+    return db
+      .select({
+        tagId: tagsTable.id,
+        tagName: tagsTable.name,
+        tagColor: tagsTable.color,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(recordTagsTable)
+      .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+      .groupBy(tagsTable.id, tagsTable.name, tagsTable.color)
+      .orderBy(desc(sql<number>`count(*)`));
+  }
+
+  if (config.type === "count_by_source") {
+    return db
+      .select({
+        source: recordsTable.source,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(recordsTable)
+      .groupBy(recordsTable.source);
+  }
+
+  if (config.type === "count_by_month") {
+    return db
+      .select({
+        month: sql<string>`to_char(created_at, 'YYYY-MM')`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(recordsTable)
+      .groupBy(sql`to_char(created_at, 'YYYY-MM')`)
+      .orderBy(sql`to_char(created_at, 'YYYY-MM')`);
+  }
+
+  const [tag] = await db
+    .select({ id: tagsTable.id })
+    .from(tagsTable)
+    .where(eq(tagsTable.id, config.tagId))
+    .limit(1);
+  if (!tag) return null;
+
+  const linked = await db
+    .select({ recordId: recordTagsTable.recordId })
+    .from(recordTagsTable)
+    .where(eq(recordTagsTable.tagId, config.tagId));
+  const ids = linked.map((record) => record.recordId);
+  return ids.length > 0
+    ? db
+        .select()
+        .from(recordsTable)
+        .where(inArray(recordsTable.id, ids))
+        .orderBy(desc(recordsTable.createdAt))
+    : [];
+}
+
+// POST /report-definitions/preview (admin only)
+router.post(
+  "/report-definitions/preview",
+  requireAuth,
+  requireRole(["administrator"]),
+  async (req, res) => {
+    const parsed = reportQueryConfigSchema.safeParse(req.body?.queryConfig);
+    if (!parsed.success) {
+      return void res.status(400).json({ error: parsed.error.flatten() });
+    }
+    const data = await runReportQuery(parsed.data);
+    if (data === null) {
+      return void res.status(400).json({ error: "Tag not found" });
+    }
+    res.json({ data });
+  },
+);
+
 // GET /report-definitions/:id/run — execute report
 router.get(
   "/report-definitions/:id/run",
@@ -215,56 +294,13 @@ router.get(
       .limit(1);
     if (!report) return void res.status(404).json({ error: "Report not found" });
 
-    const config = report.queryConfig as Record<string, unknown>;
-    const type = config.type as string;
-
-    let data: unknown;
-
-    if (type === "count_by_tag") {
-      data = await db
-        .select({
-          tagId: tagsTable.id,
-          tagName: tagsTable.name,
-          tagColor: tagsTable.color,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(recordTagsTable)
-        .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
-        .groupBy(tagsTable.id, tagsTable.name, tagsTable.color)
-        .orderBy(desc(sql<number>`count(*)`));
-    } else if (type === "count_by_source") {
-      data = await db
-        .select({
-          source: recordsTable.source,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(recordsTable)
-        .groupBy(recordsTable.source);
-    } else if (type === "count_by_month") {
-      data = await db
-        .select({
-          month: sql<string>`to_char(created_at, 'YYYY-MM')`,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(recordsTable)
-        .groupBy(sql`to_char(created_at, 'YYYY-MM')`)
-        .orderBy(sql`to_char(created_at, 'YYYY-MM')`);
-    } else if (type === "records_by_tag") {
-      const tagId = config.tagId as number;
-      const linked = await db
-        .select({ recordId: recordTagsTable.recordId })
-        .from(recordTagsTable)
-        .where(eq(recordTagsTable.tagId, tagId));
-      const ids = linked.map((r) => r.recordId);
-      data = ids.length > 0
-        ? await db
-            .select()
-            .from(recordsTable)
-            .where(inArray(recordsTable.id, ids))
-            .orderBy(desc(recordsTable.createdAt))
-        : [];
-    } else {
-      return void res.status(400).json({ error: `Unknown report type: ${type}` });
+    const config = reportQueryConfigSchema.safeParse(report.queryConfig);
+    if (!config.success) {
+      return void res.status(400).json({ error: "Invalid report configuration" });
+    }
+    const data = await runReportQuery(config.data);
+    if (data === null) {
+      return void res.status(400).json({ error: "Report tag no longer exists" });
     }
 
     res.json({ report, data });
