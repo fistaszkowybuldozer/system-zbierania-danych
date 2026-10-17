@@ -43,6 +43,7 @@ type CreateRecordInput = {
 };
 
 type UpdateRecordInput = {
+  expectedVersion: number;
   title?: string;
   content?: string;
   tagIds?: number[];
@@ -51,6 +52,11 @@ type UpdateRecordInput = {
 type RecordMutationResult =
   | { status: "invalid-tags" }
   | { status: "not-found" }
+  | {
+      status: "conflict";
+      record: typeof recordsTable.$inferSelect;
+      tags: TagRef[];
+    }
   | { status: "ok"; record: typeof recordsTable.$inferSelect; tags: TagRef[] };
 type CreateRecordResult =
   | { status: "invalid-tags" }
@@ -303,6 +309,18 @@ export async function updateRecordWithHistory(
       .for("update")
       .limit(1);
     if (!existing) return { status: "not-found" };
+    if (existing.version !== input.expectedVersion) {
+      const tags = await tx
+        .select({
+          id: tagsTable.id,
+          name: tagsTable.name,
+          color: tagsTable.color,
+        })
+        .from(recordTagsTable)
+        .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+        .where(eq(recordTagsTable.recordId, id));
+      return { status: "conflict", record: existing, tags };
+    }
 
     const tagIds =
       input.tagIds === undefined ? undefined : uniqueTagIds(input.tagIds);
@@ -365,6 +383,7 @@ export async function updateRecordWithHistory(
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.content !== undefined ? { content: input.content } : {}),
           updatedAt: new Date(),
+          version: sql`${recordsTable.version} + 1`,
         })
         .where(eq(recordsTable.id, id))
         .returning();
@@ -700,7 +719,10 @@ router.post(
 
         await tx
           .update(recordsTable)
-          .set({ updatedAt: new Date() })
+          .set({
+            updatedAt: new Date(),
+            version: sql`${recordsTable.version} + 1`,
+          })
           .where(inArray(recordsTable.id, changedIds));
 
         await tx.insert(recordHistoryTable).values(
@@ -1012,10 +1034,11 @@ router.put(
       return;
     }
     const schema = z.object({
+      expectedVersion: z.number().int().positive(),
       title: z.string().min(1).max(500).optional(),
       content: z.string().optional(),
       tagIds: z.array(tagIdSchema).optional(),
-    });
+    }).strict();
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.flatten() });
@@ -1025,6 +1048,23 @@ router.put(
     const result = await updateRecordWithHistory(id, parsed.data, req.userId);
     if (result.status === "not-found") {
       res.status(404).json({ error: "Record not found" });
+      return;
+    }
+    if (result.status === "conflict") {
+      const [source] = await db
+        .select({ id: recordSourceAttachmentsTable.id })
+        .from(recordSourceAttachmentsTable)
+        .where(eq(recordSourceAttachmentsTable.recordId, id))
+        .limit(1);
+      res.status(409).json({
+        code: "record_version_conflict",
+        message: "The record was changed by someone else. Review the current version before saving again.",
+        current: {
+          ...result.record,
+          tags: result.tags,
+          hasSourceDocument: !!source,
+        },
+      });
       return;
     }
     if (result.status === "invalid-tags") {

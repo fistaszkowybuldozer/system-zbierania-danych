@@ -67,7 +67,11 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
 
     const noOp = await updateRecordWithHistory(
       recordId,
-      { title: created.record.title, tagIds: [firstTagId, firstTagId] },
+      {
+        expectedVersion: created.record.version,
+        title: created.record.title,
+        tagIds: [firstTagId, firstTagId],
+      },
       userId,
     );
     assert.equal(noOp.status, "ok");
@@ -82,7 +86,10 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
 
     const tagChange = await updateRecordWithHistory(
       recordId,
-      { tagIds: [secondTagId, secondTagId] },
+      {
+        expectedVersion: created.record.version,
+        tagIds: [secondTagId, secondTagId],
+      },
       userId,
     );
     assert.equal(tagChange.status, "ok");
@@ -124,7 +131,11 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
     const historyCountBeforeInvalidUpdate = afterTagChange.length;
     const invalidUpdate = await updateRecordWithHistory(
       recordId,
-      { title: "must not update", tagIds: [2_147_483_647] },
+      {
+        expectedVersion: tagChange.record.version,
+        title: "must not update",
+        tagIds: [2_147_483_647],
+      },
       userId,
     );
     assert.deepEqual(invalidUpdate, { status: "invalid-tags" });
@@ -142,21 +153,48 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
       "invalid update tags must not leave partial field or history writes",
     );
 
+    const [beforeConcurrentUpdates] = await db
+      .select()
+      .from(recordsTable)
+      .where(eq(recordsTable.id, recordId));
     const concurrentUpdates = await Promise.all([
-      updateRecordWithHistory(recordId, { title: "Concurrent title" }, userId),
       updateRecordWithHistory(
         recordId,
-        { content: "Concurrent content" },
+        {
+          expectedVersion: beforeConcurrentUpdates.version,
+          title: "Concurrent title",
+        },
+        userId,
+      ),
+      updateRecordWithHistory(
+        recordId,
+        {
+          expectedVersion: beforeConcurrentUpdates.version,
+          content: "Concurrent content",
+        },
         userId,
       ),
     ]);
-    assert.ok(concurrentUpdates.every((result) => result.status === "ok"));
+    assert.deepEqual(
+      concurrentUpdates.map((result) => result.status).sort(),
+      ["conflict", "ok"],
+      "only one concurrent edit based on the same version can succeed",
+    );
     const [afterConcurrentUpdates] = await db
       .select()
       .from(recordsTable)
       .where(eq(recordsTable.id, recordId));
-    assert.equal(afterConcurrentUpdates.title, "Concurrent title");
-    assert.equal(afterConcurrentUpdates.content, "Concurrent content");
+    assert.equal(afterConcurrentUpdates.version, beforeConcurrentUpdates.version + 1);
+    assert.ok(
+      afterConcurrentUpdates.title === "Concurrent title" ||
+        afterConcurrentUpdates.content === "Concurrent content",
+      "the winning edit is applied",
+    );
+    assert.ok(
+      afterConcurrentUpdates.title === created.record.title ||
+        afterConcurrentUpdates.content === "initial content",
+      "the losing edit is not partially applied",
+    );
 
     assert.equal(await deleteRecordWithHistory(recordId, userId), true);
     assert.equal(
@@ -172,7 +210,7 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
       .where(eq(recordHistoryTable.recordId, recordId))
       .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id));
     assert.equal(afterDelete[0].action, "deleted");
-    assert.equal(afterDelete[0].recordTitle, "Concurrent title");
+    assert.equal(afterDelete[0].recordTitle, afterConcurrentUpdates.title);
   } finally {
     if (recordId !== undefined) {
       await db

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useParams } from "wouter";
 import { 
   useGetRecord, 
@@ -13,7 +13,8 @@ import {
   getGetMeQueryKey,
    getListTagsQueryKey,
    getGetRecordHistoryQueryKey,
-   getListNotificationsQueryKey
+   getListNotificationsQueryKey,
+   type RecordWithTags
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Plus, X, Trash2 } from "lucide-react";
@@ -54,6 +56,9 @@ export default function RecordEdit() {
   const [content, setContent] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [newTagName, setNewTagName] = useState("");
+  const [expectedVersion, setExpectedVersion] = useState<number | null>(null);
+  const [conflictRecord, setConflictRecord] = useState<RecordWithTags | null>(null);
+  const initializedRecordId = useRef<number | null>(null);
   
   const { data: tags } = useListTags();
   const { data: record, isLoading, error, refetch } = useGetRecord(id, {
@@ -64,12 +69,15 @@ export default function RecordEdit() {
   const createTag = useCreateTag();
 
   useEffect(() => {
-    if (record) {
+    if (record && initializedRecordId.current !== id) {
+      initializedRecordId.current = id;
       setTitle(record.title);
       setContent(record.content);
       setSelectedTagIds(record.tags.map((t) => t.id));
+      setExpectedVersion(record.version);
+      setConflictRecord(null);
     }
-  }, [record]);
+  }, [id, record]);
 
   const toggleTag = (tagId: number) => {
     setSelectedTagIds((prev) =>
@@ -97,16 +105,84 @@ export default function RecordEdit() {
       toast({ title: "Błąd", description: "Tytuł i treść są wymagane.", variant: "destructive" });
       return;
     }
+    if (expectedVersion === null) return;
+
+    const saveDraft = async (version: number) => updateRecord.mutateAsync({
+      id,
+      data: { expectedVersion: version, title, content, tagIds: selectedTagIds },
+    });
     try {
-      await updateRecord.mutateAsync({ id, data: { title, content, tagIds: selectedTagIds } });
+      await saveDraft(expectedVersion);
       queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
       toast({ title: "Sukces", description: "Zapisano zmiany." });
       setLocation("/records");
-    } catch {
+    } catch (error) {
+      const apiError = error as { status?: number; data?: unknown };
+      const payload = apiError.data as {
+        code?: string;
+        current?: RecordWithTags;
+      } | null;
+      if (
+        apiError.status === 409 &&
+        payload?.code === "record_version_conflict" &&
+        payload.current
+      ) {
+        setConflictRecord(payload.current);
+        queryClient.setQueryData(getGetRecordQueryKey(id), payload.current);
+        return;
+      }
       toast({ title: "Błąd", description: "Wystąpił błąd podczas aktualizacji.", variant: "destructive" });
+    }
+  };
+
+  const loadConflictVersion = () => {
+    if (!conflictRecord) return;
+    setTitle(conflictRecord.title);
+    setContent(conflictRecord.content);
+    setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
+    setExpectedVersion(conflictRecord.version);
+    setConflictRecord(null);
+  };
+
+  const reapplyDraftToConflictVersion = async () => {
+    if (!conflictRecord) return;
+    const versionToApply = conflictRecord.version;
+    setExpectedVersion(versionToApply);
+    try {
+      await updateRecord.mutateAsync({
+        id,
+        data: {
+          expectedVersion: versionToApply,
+          title,
+          content,
+          tagIds: selectedTagIds,
+        },
+      });
+      queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
+      toast({ title: "Sukces", description: "Zapisano zmiany." });
+      setLocation("/records");
+    } catch (error) {
+      const apiError = error as { status?: number; data?: unknown };
+      const payload = apiError.data as {
+        code?: string;
+        current?: RecordWithTags;
+      } | null;
+      if (
+        apiError.status === 409 &&
+        payload?.code === "record_version_conflict" &&
+        payload.current
+      ) {
+        setConflictRecord(payload.current);
+        queryClient.setQueryData(getGetRecordQueryKey(id), payload.current);
+        return;
+      }
+      toast({ title: "Błąd", description: "Nie udało się ponownie zapisać szkicu.", variant: "destructive" });
     }
   };
 
@@ -249,6 +325,49 @@ export default function RecordEdit() {
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-6">
+            {conflictRecord && (
+              <Alert variant="destructive">
+                <AlertTitle>Rekord został zmieniony podczas edycji</AlertTitle>
+                <AlertDescription className="space-y-3">
+                  <p>
+                    Twój szkic pozostał w formularzu. Poniżej znajduje się aktualna wersja
+                    rekordu (wersja {conflictRecord.version}).
+                  </p>
+                  <div className="space-y-2 rounded-md border bg-background p-3">
+                    <p><span className="font-medium">Tytuł: </span>{conflictRecord.title}</p>
+                    <div>
+                      <p className="font-medium">Treść:</p>
+                      <p className="max-h-32 overflow-auto whitespace-pre-wrap">
+                        {conflictRecord.content || "Brak treści"}
+                      </p>
+                    </div>
+                    <p>
+                      <span className="font-medium">Tagi: </span>
+                      {conflictRecord.tags.length > 0
+                        ? conflictRecord.tags.map((tag) => tag.name).join(", ")
+                        : "Brak tagów"}
+                    </p>
+                  </div>
+                  <p>Wybierz, czy wczytać tę wersję, czy ponownie zastosować swój szkic.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={loadConflictVersion}
+                    >
+                      Odrzuć szkic i wczytaj aktualną wersję
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={reapplyDraftToConflictVersion}
+                      disabled={updateRecord.isPending}
+                    >
+                      Ponownie zastosuj mój szkic
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
             <RecordSourcePreview
               recordId={id}
               hasSourceDocument={record.hasSourceDocument}
@@ -314,7 +433,7 @@ export default function RecordEdit() {
             </div>
 
             <div className="flex justify-end pt-4">
-              <Button type="submit" disabled={updateRecord.isPending}>
+              <Button type="submit" disabled={updateRecord.isPending || expectedVersion === null}>
                 {updateRecord.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Zapisz zmiany
               </Button>

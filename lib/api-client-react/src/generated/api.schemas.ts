@@ -130,8 +130,22 @@ export interface RecordWithTags {
   createdBy?: string | null;
   createdAt: string;
   updatedAt: string;
+  version: number;
   tags: TagRef[];
   hasSourceDocument: boolean;
+}
+
+export type RecordConflictResponseCode =
+  (typeof RecordConflictResponseCode)[keyof typeof RecordConflictResponseCode];
+
+export const RecordConflictResponseCode = {
+  record_version_conflict: "record_version_conflict",
+} as const;
+
+export interface RecordConflictResponse {
+  code: RecordConflictResponseCode;
+  message: string;
+  current: RecordWithTags;
 }
 
 export interface RecordListResponse {
@@ -267,6 +281,8 @@ export interface RecordBulkTagChangeResult {
 }
 
 export interface UpdateRecordBody {
+  /** @minimum 1 */
+  expectedVersion: number;
   title?: string;
   content?: string;
   tagIds?: number[];

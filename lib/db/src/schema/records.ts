@@ -4,6 +4,7 @@ import {
   text,
   timestamp,
   pgEnum,
+  integer,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -27,6 +28,7 @@ export const recordsTable = pgTable("records", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  version: integer("version").notNull().default(1),
 });
 
 export const insertRecordSchema = createInsertSchema(recordsTable).omit({

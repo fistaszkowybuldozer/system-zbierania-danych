@@ -36,7 +36,7 @@ type RouteLayer = {
   };
 };
 
-type ApiMethod = "get" | "post" | "delete";
+type ApiMethod = "get" | "post" | "put" | "delete";
 type TestIdentity = { userId: string; email: string };
 
 function mountRouteWithTestAuth(
@@ -60,6 +60,7 @@ function mountRouteWithTestAuth(
   const endpoint = target.route(path);
   if (method === "get") endpoint.get(...handlers);
   else if (method === "post") endpoint.post(...handlers);
+  else if (method === "put") endpoint.put(...handlers);
   else endpoint.delete(...handlers);
 }
 
@@ -86,8 +87,10 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
 
   const apiRoutes = express();
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records/:id", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records/:id/source", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "put", "/records/:id", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/bulk-tags", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import/preview", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import", testAuth);
@@ -490,6 +493,156 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       removed: [csvTagName],
     });
     assert.equal(adminBulkHistory[2].userId, administratorUserId);
+
+    const getRecord = (recordId: number) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records/${recordId}`, {
+        headers: { "x-api-test-auth": token },
+      });
+    const updateRecord = (recordId: number, body: unknown) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records/${recordId}`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": token,
+        },
+        body: JSON.stringify(body),
+      });
+    const currentRecordResponse = await getRecord(existingCsvRecordJson.id);
+    assert.equal(currentRecordResponse.status, 200);
+    const currentRecord = (await currentRecordResponse.json()) as {
+      id: number;
+      title: string;
+      content: string;
+      version: number;
+      tags: { id: number }[];
+    };
+    assert.ok(Number.isInteger(currentRecord.version));
+    const concurrentBodies = [
+      {
+        expectedVersion: currentRecord.version,
+        title: `${csvExistingTitle}-concurrent-a`,
+        content: "First concurrent edit",
+        tagIds: [csvTagId],
+      },
+      {
+        expectedVersion: currentRecord.version,
+        title: `${csvExistingTitle}-concurrent-b`,
+        content: "Second concurrent edit",
+        tagIds: [],
+      },
+    ];
+    const concurrentResponses = await Promise.all(
+      concurrentBodies.map((body) =>
+        updateRecord(existingCsvRecordJson.id, body),
+      ),
+    );
+    assert.deepEqual(
+      concurrentResponses.map((response) => response.status).sort(),
+      [200, 409],
+      "only one edit based on the same version can be saved",
+    );
+    const successfulEditResponse = concurrentResponses.find(
+      (response) => response.status === 200,
+    )!;
+    const staleEditResponse = concurrentResponses.find(
+      (response) => response.status === 409,
+    )!;
+    const successfulEdit = (await successfulEditResponse.json()) as {
+      title: string;
+      content: string;
+      version: number;
+      tags: { id: number }[];
+    };
+    const staleConflict = (await staleEditResponse.json()) as {
+      code: string;
+      message: string;
+      current: typeof successfulEdit;
+    };
+    assert.equal(staleConflict.code, "record_version_conflict");
+    assert.match(staleConflict.message, /changed by someone else/);
+    assert.deepEqual(
+      staleConflict.current,
+      successfulEdit,
+      "the conflict returns the complete latest record so the client can decide what to do",
+    );
+    assert.equal(successfulEdit.version, currentRecord.version + 1);
+
+    const recordAfterConcurrentEdits = await db
+      .select()
+      .from(recordsTable)
+      .where(eq(recordsTable.id, existingCsvRecordJson.id));
+    assert.equal(recordAfterConcurrentEdits[0].title, successfulEdit.title);
+    assert.equal(recordAfterConcurrentEdits[0].content, successfulEdit.content);
+    assert.equal(recordAfterConcurrentEdits[0].version, successfulEdit.version);
+    const tagsAfterConcurrentEdits = await db
+      .select({ tagId: recordTagsTable.tagId })
+      .from(recordTagsTable)
+      .where(eq(recordTagsTable.recordId, existingCsvRecordJson.id));
+    assert.deepEqual(
+      tagsAfterConcurrentEdits.map((tag) => tag.tagId).sort(),
+      successfulEdit.tags.map((tag) => tag.id).sort(),
+    );
+    const historyAfterConcurrentEdits = await db
+      .select()
+      .from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))
+      .orderBy(asc(recordHistoryTable.id));
+    assert.equal(
+      historyAfterConcurrentEdits.length,
+      4,
+      "the rejected concurrent edit does not write another history entry",
+    );
+    assert.equal(
+      historyAfterConcurrentEdits[3].recordTitle,
+      successfulEdit.title,
+    );
+
+    const recordBeforeStaleRetry = recordAfterConcurrentEdits[0];
+    const tagsBeforeStaleRetry = tagsAfterConcurrentEdits;
+    const historyBeforeStaleRetry = historyAfterConcurrentEdits;
+    const staleTagIds =
+      successfulEdit.tags.length > 0 ? [] : [csvTagId];
+    const staleRetryResponse = await updateRecord(existingCsvRecordJson.id, {
+      expectedVersion: currentRecord.version,
+      title: `${csvExistingTitle}-stale-overwrite`,
+      content: "This stale payload must not be applied",
+      tagIds: staleTagIds,
+    });
+    assert.equal(staleRetryResponse.status, 409);
+    const staleRetryConflict = (await staleRetryResponse.json()) as {
+      code: string;
+      current: { version: number };
+    };
+    assert.equal(staleRetryConflict.code, "record_version_conflict");
+    assert.equal(staleRetryConflict.current.version, successfulEdit.version);
+    const recordAfterStaleRetry = await db
+      .select()
+      .from(recordsTable)
+      .where(eq(recordsTable.id, existingCsvRecordJson.id));
+    const tagsAfterStaleRetry = await db
+      .select({ tagId: recordTagsTable.tagId })
+      .from(recordTagsTable)
+      .where(eq(recordTagsTable.recordId, existingCsvRecordJson.id));
+    const historyAfterStaleRetry = await db
+      .select()
+      .from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))
+      .orderBy(asc(recordHistoryTable.id));
+    assert.deepEqual(
+      recordAfterStaleRetry[0],
+      recordBeforeStaleRetry,
+      "a rejected stale write leaves record fields and version unchanged",
+    );
+    assert.deepEqual(
+      tagsAfterStaleRetry,
+      tagsBeforeStaleRetry,
+      "a rejected stale write leaves tags unchanged",
+    );
+    assert.deepEqual(
+      historyAfterStaleRetry,
+      historyBeforeStaleRetry,
+      "a rejected stale write leaves history unchanged",
+    );
 
     const malformedCsvImport = await commitCsvImport(token, []);
     assert.equal(malformedCsvImport.status, 400, "an empty import is rejected");

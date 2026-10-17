@@ -41,6 +41,7 @@ import type {
   PreviewReportDefinitionBody,
   RecordBulkTagChangeInput,
   RecordBulkTagChangeResult,
+  RecordConflictResponse,
   RecordHistoryResponse,
   RecordImportInput,
   RecordImportPreviewInput,
@@ -1596,7 +1597,7 @@ export const updateRecord = async (
 };
 
 export const getUpdateRecordMutationOptions = <
-  TError = ErrorType<NotFoundResponse>,
+  TError = ErrorType<NotFoundResponse | RecordConflictResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1637,13 +1638,15 @@ export type UpdateRecordMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateRecord>>
 >;
 export type UpdateRecordMutationBody = BodyType<UpdateRecordBody>;
-export type UpdateRecordMutationError = ErrorType<NotFoundResponse>;
+export type UpdateRecordMutationError = ErrorType<
+  NotFoundResponse | RecordConflictResponse
+>;
 
 /**
  * @summary Update a record
  */
 export const useUpdateRecord = <
-  TError = ErrorType<NotFoundResponse>,
+  TError = ErrorType<NotFoundResponse | RecordConflictResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

@@ -295,6 +295,7 @@ export const ListRecordsResponse = zod.object({
       createdBy: zod.string().nullish(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
+      version: zod.number(),
       tags: zod.array(
         zod.object({
           id: zod.number(),
@@ -485,6 +486,7 @@ export const GetRecordResponse = zod.object({
   createdBy: zod.string().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
+  version: zod.number(),
   tags: zod.array(
     zod.object({
       id: zod.number(),
@@ -503,6 +505,7 @@ export const UpdateRecordParams = zod.object({
 });
 
 export const UpdateRecordBody = zod.object({
+  expectedVersion: zod.number().min(1),
   title: zod.string().optional(),
   content: zod.string().optional(),
   tagIds: zod.array(zod.number()).optional(),
@@ -516,6 +519,7 @@ export const UpdateRecordResponse = zod.object({
   createdBy: zod.string().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
+  version: zod.number(),
   tags: zod.array(
     zod.object({
       id: zod.number(),

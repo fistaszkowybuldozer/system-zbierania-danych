@@ -487,6 +487,12 @@ paths:
                 $ref: "#/components/schemas/RecordWithTags"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: The record has changed since the supplied version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordConflictResponse"
     delete:
       operationId: deleteRecord
       tags: [records]
@@ -1228,13 +1234,27 @@ components:
         updatedAt:
           type: string
           format: date-time
+        version:
+          type: integer
         tags:
           type: array
           items:
             $ref: "#/components/schemas/TagRef"
         hasSourceDocument:
           type: boolean
-      required: [id, title, content, source, createdAt, updatedAt, tags, hasSourceDocument]
+      required: [id, title, content, source, createdAt, updatedAt, version, tags, hasSourceDocument]
+
+    RecordConflictResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          enum: [record_version_conflict]
+        message:
+          type: string
+        current:
+          $ref: "#/components/schemas/RecordWithTags"
+      required: [code, message, current]
 
     RecordListResponse:
       type: object
@@ -1427,6 +1447,9 @@ components:
     UpdateRecordBody:
       type: object
       properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
         title:
           type: string
         content:
@@ -1435,6 +1458,8 @@ components:
           type: array
           items:
             type: integer
+      required: [expectedVersion]
+      additionalProperties: false
 
     RecordHistoryAction:
       type: string
