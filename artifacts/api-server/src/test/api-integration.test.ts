@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { Express, Request, RequestHandler } from "express";
 import express from "express";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { test } from "node:test";
 import { db } from "@workspace/db";
 import {
@@ -88,6 +88,7 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records/:id/source", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/bulk-tags", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import/preview", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "delete", "/records/:id", testAuth);
@@ -371,6 +372,124 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(importedHistory.length, 1);
     assert.equal(importedHistory[0].action, "created");
     assert.equal(importedHistory[0].userId, userId);
+
+    const bulkRecordIds = [existingCsvRecordJson.id, importedRecordId];
+    const bulkChangeTag = (authToken: string, body: unknown) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records/bulk-tags`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": authToken,
+        },
+        body: JSON.stringify(body),
+      });
+    const bulkBody = {
+      recordIds: bulkRecordIds,
+      tagId: csvTagId,
+      action: "add",
+    };
+    assert.equal(
+      (await bulkChangeTag("", bulkBody)).status,
+      401,
+      "bulk tag changes require authentication",
+    );
+    assert.equal(
+      (await bulkChangeTag(viewerToken, bulkBody)).status,
+      403,
+      "viewers cannot change tags in bulk",
+    );
+    const historyCountBeforeInvalidBulk = (
+      await db
+        .select()
+        .from(recordHistoryTable)
+        .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))
+    ).length;
+    const invalidBulkRecords = await bulkChangeTag(token, {
+      ...bulkBody,
+      recordIds: [existingCsvRecordJson.id, 2_147_483_647],
+    });
+    assert.equal(invalidBulkRecords.status, 404);
+    assert.equal(
+      (await db
+        .select()
+        .from(recordTagsTable)
+        .where(eq(recordTagsTable.recordId, existingCsvRecordJson.id))).length,
+      0,
+      "a missing record rejects the entire batch without changing existing records",
+    );
+    assert.equal(
+      (await db
+        .select()
+        .from(recordHistoryTable)
+        .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))).length,
+      historyCountBeforeInvalidBulk,
+      "a rejected batch must not write partial history",
+    );
+    assert.equal(
+      (await bulkChangeTag(token, {
+        ...bulkBody,
+        tagId: 2_147_483_647,
+      })).status,
+      400,
+      "unknown tag IDs are rejected",
+    );
+    assert.equal(
+      (await bulkChangeTag(token, {
+        ...bulkBody,
+        recordIds: [existingCsvRecordJson.id, existingCsvRecordJson.id],
+      })).status,
+      400,
+      "duplicate record IDs are rejected",
+    );
+
+    const bulkAddResponse = await bulkChangeTag(token, bulkBody);
+    assert.equal(bulkAddResponse.status, 200);
+    assert.deepEqual(await bulkAddResponse.json(), {
+      requestedCount: 2,
+      changedCount: 1,
+      unchangedCount: 1,
+    });
+    const bulkHistory = await db
+      .select()
+      .from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))
+      .orderBy(asc(recordHistoryTable.id));
+    assert.equal(bulkHistory.length, 2);
+    assert.equal(bulkHistory[1].action, "updated");
+    assert.deepEqual(bulkHistory[1].changes?.tags, {
+      added: [csvTagName],
+      removed: [],
+    });
+    assert.equal(bulkHistory[1].userId, userId);
+    assert.equal(
+      (await db
+        .select()
+        .from(recordHistoryTable)
+        .where(eq(recordHistoryTable.recordId, importedRecordId))).length,
+      1,
+      "records already carrying the requested tag do not get another history entry",
+    );
+
+    const bulkRemoveResponse = await bulkChangeTag(administratorToken, {
+      ...bulkBody,
+      action: "remove",
+    });
+    assert.equal(bulkRemoveResponse.status, 200);
+    assert.deepEqual(await bulkRemoveResponse.json(), {
+      requestedCount: 2,
+      changedCount: 2,
+      unchangedCount: 0,
+    });
+    const adminBulkHistory = await db
+      .select()
+      .from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))
+      .orderBy(asc(recordHistoryTable.id));
+    assert.deepEqual(adminBulkHistory[2].changes?.tags, {
+      added: [],
+      removed: [csvTagName],
+    });
+    assert.equal(adminBulkHistory[2].userId, administratorUserId);
 
     const malformedCsvImport = await commitCsvImport(token, []);
     assert.equal(malformedCsvImport.status, 400, "an empty import is rejected");

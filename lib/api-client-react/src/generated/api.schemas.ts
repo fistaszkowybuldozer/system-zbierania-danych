@@ -238,6 +238,34 @@ export interface RecordImportResponse {
   rows: RecordImportItemResult[];
 }
 
+export type RecordBulkTagChangeInputAction =
+  (typeof RecordBulkTagChangeInputAction)[keyof typeof RecordBulkTagChangeInputAction];
+
+export const RecordBulkTagChangeInputAction = {
+  add: "add",
+  remove: "remove",
+} as const;
+
+export interface RecordBulkTagChangeInput {
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  recordIds: number[];
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  tagId: number;
+  action: RecordBulkTagChangeInputAction;
+}
+
+export interface RecordBulkTagChangeResult {
+  requestedCount: number;
+  changedCount: number;
+  unchangedCount: number;
+}
+
 export interface UpdateRecordBody {
   title?: string;
   content?: string;

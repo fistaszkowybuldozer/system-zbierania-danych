@@ -420,6 +420,30 @@ export const ImportRecordsResponse = zod.object({
 });
 
 /**
+ * @summary Add or remove one existing tag on multiple records
+ */
+export const bulkChangeRecordTagBodyRecordIdsItemMax = 2147483647;
+
+export const bulkChangeRecordTagBodyRecordIdsMax = 200;
+
+export const bulkChangeRecordTagBodyTagIdMax = 2147483647;
+
+export const BulkChangeRecordTagBody = zod.object({
+  recordIds: zod
+    .array(zod.number().min(1).max(bulkChangeRecordTagBodyRecordIdsItemMax))
+    .min(1)
+    .max(bulkChangeRecordTagBodyRecordIdsMax),
+  tagId: zod.number().min(1).max(bulkChangeRecordTagBodyTagIdMax),
+  action: zod.enum(["add", "remove"]),
+});
+
+export const BulkChangeRecordTagResponse = zod.object({
+  requestedCount: zod.number(),
+  changedCount: zod.number(),
+  unchangedCount: zod.number(),
+});
+
+/**
  * @summary Get aggregate summary of records
  */
 export const GetRecordsSummaryResponse = zod.object({

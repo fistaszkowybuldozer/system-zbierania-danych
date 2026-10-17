@@ -37,6 +37,8 @@ import type {
   NotificationsResponse,
   OcrResult,
   PreviewReportDefinitionBody,
+  RecordBulkTagChangeInput,
+  RecordBulkTagChangeResult,
   RecordHistoryResponse,
   RecordImportInput,
   RecordImportPreviewInput,
@@ -1320,6 +1322,95 @@ export const useImportRecords = <
   TContext
 > => {
   return useMutation(getImportRecordsMutationOptions(options));
+};
+
+/**
+ * @summary Add or remove one existing tag on multiple records
+ */
+export const getBulkChangeRecordTagUrl = () => {
+  return `/api/records/bulk-tags`;
+};
+
+export const bulkChangeRecordTag = async (
+  recordBulkTagChangeInput: RecordBulkTagChangeInput,
+  options?: RequestInit,
+): Promise<RecordBulkTagChangeResult> => {
+  return customFetch<RecordBulkTagChangeResult>(getBulkChangeRecordTagUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recordBulkTagChangeInput),
+  });
+};
+
+export const getBulkChangeRecordTagMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkChangeRecordTag>>,
+    TError,
+    { data: BodyType<RecordBulkTagChangeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkChangeRecordTag>>,
+  TError,
+  { data: BodyType<RecordBulkTagChangeInput> },
+  TContext
+> => {
+  const mutationKey = ["bulkChangeRecordTag"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkChangeRecordTag>>,
+    { data: BodyType<RecordBulkTagChangeInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkChangeRecordTag(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkChangeRecordTagMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkChangeRecordTag>>
+>;
+export type BulkChangeRecordTagMutationBody =
+  BodyType<RecordBulkTagChangeInput>;
+export type BulkChangeRecordTagMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Add or remove one existing tag on multiple records
+ */
+export const useBulkChangeRecordTag = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkChangeRecordTag>>,
+    TError,
+    { data: BodyType<RecordBulkTagChangeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkChangeRecordTag>>,
+  TError,
+  { data: BodyType<RecordBulkTagChangeInput> },
+  TContext
+> => {
+  return useMutation(getBulkChangeRecordTagMutationOptions(options));
 };
 
 /**

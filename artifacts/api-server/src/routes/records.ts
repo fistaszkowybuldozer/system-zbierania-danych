@@ -11,7 +11,7 @@ import {
   usersTable,
   type RecordChangeSet,
 } from "@workspace/db/schema";
-import { eq, and, inArray, sql, desc, gte, lte, isNull } from "drizzle-orm";
+import { eq, and, inArray, sql, desc, gte, lte, isNull, asc } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { recordActivityWriteLock } from "../lib/record-activity-lock";
 import { z } from "zod";
@@ -25,6 +25,14 @@ const router: IRouter = Router();
 
 type TagRef = { id: number; name: string; color: string };
 const tagIdSchema = z.number().int().positive().max(2_147_483_647);
+const recordBulkTagChangeSchema = z.object({
+  recordIds: z.array(tagIdSchema).min(1).max(200).refine(
+    (ids) => new Set(ids).size === ids.length,
+    "Record IDs must be unique",
+  ),
+  tagId: tagIdSchema,
+  action: z.enum(["add", "remove"]),
+}).strict();
 
 type CreateRecordInput = {
   title: string;
@@ -622,6 +630,116 @@ router.post(
       skipped: results.filter((row) => row.status === "skipped_duplicate").length,
       errors: results.filter((row) => row.status === "error").length,
       rows: results,
+    });
+  },
+);
+
+// POST /records/bulk-tags — atomically add or remove one existing tag
+router.post(
+  "/records/bulk-tags",
+  requireAuth,
+  requireRole(["administrator", "operator"]),
+  async (req, res): Promise<void> => {
+    const parsed = recordBulkTagChangeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    const { recordIds, tagId, action } = parsed.data;
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(recordActivityWriteLock);
+      const [tag] = await tx
+        .select({ id: tagsTable.id, name: tagsTable.name })
+        .from(tagsTable)
+        .where(eq(tagsTable.id, tagId))
+        .for("key share")
+        .limit(1);
+      if (!tag) return { status: "invalid-tag" as const };
+
+      const records = await tx
+        .select({ id: recordsTable.id, title: recordsTable.title })
+        .from(recordsTable)
+        .where(inArray(recordsTable.id, recordIds))
+        .orderBy(asc(recordsTable.id))
+        .for("update");
+      if (records.length !== recordIds.length) {
+        return { status: "missing-records" as const };
+      }
+
+      const linkedRows = await tx
+        .select({ recordId: recordTagsTable.recordId })
+        .from(recordTagsTable)
+        .where(
+          and(
+            inArray(recordTagsTable.recordId, recordIds),
+            eq(recordTagsTable.tagId, tagId),
+          ),
+        );
+      const linkedIds = new Set(linkedRows.map((row) => row.recordId));
+      const changedRecords = records.filter((record) =>
+        action === "add" ? !linkedIds.has(record.id) : linkedIds.has(record.id),
+      );
+
+      if (changedRecords.length > 0) {
+        const changedIds = changedRecords.map((record) => record.id);
+        if (action === "add") {
+          await tx
+            .insert(recordTagsTable)
+            .values(changedIds.map((recordId) => ({ recordId, tagId })));
+        } else {
+          await tx
+            .delete(recordTagsTable)
+            .where(
+              and(
+                inArray(recordTagsTable.recordId, changedIds),
+                eq(recordTagsTable.tagId, tagId),
+              ),
+            );
+        }
+
+        await tx
+          .update(recordsTable)
+          .set({ updatedAt: new Date() })
+          .where(inArray(recordsTable.id, changedIds));
+
+        await tx.insert(recordHistoryTable).values(
+          changedRecords.map((record) => ({
+            recordId: record.id,
+            recordTitle: record.title,
+            action: "updated" as const,
+            changes: {
+              tags: {
+                added: action === "add" ? [tag.name] : [],
+                removed: action === "remove" ? [tag.name] : [],
+              },
+            },
+            userId: req.userId,
+            createdAt: sql`clock_timestamp()`,
+          })),
+        );
+      }
+
+      return {
+        status: "ok" as const,
+        requestedCount: records.length,
+        changedCount: changedRecords.length,
+        unchangedCount: records.length - changedRecords.length,
+      };
+    });
+
+    if (result.status === "invalid-tag") {
+      res.status(400).json({ error: "One or more tag IDs are invalid" });
+      return;
+    }
+    if (result.status === "missing-records") {
+      res.status(404).json({ error: "One or more records were not found" });
+      return;
+    }
+    res.json({
+      requestedCount: result.requestedCount,
+      changedCount: result.changedCount,
+      unchangedCount: result.unchangedCount,
     });
   },
 );

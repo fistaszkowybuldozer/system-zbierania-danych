@@ -1,7 +1,13 @@
 import { useState } from "react";
 import {
+  getGetRecordHistoryQueryKey,
+  getGetRecordQueryKey,
+  getGetRecordsSummaryQueryKey,
+  getListNotificationsQueryKey,
+  getListRecordsQueryKey,
   getGetMeQueryKey,
   getListRecordViewsQueryKey,
+  useBulkChangeRecordTag,
   useCreateRecordView,
   useDeleteRecordView,
   useGetMe,
@@ -22,9 +28,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useUser } from "@clerk/react";
 import { useToast } from "@/hooks/use-toast";
+import { Checkbox } from "@/components/ui/checkbox";
+
+const MAX_BULK_RECORDS = 200;
 
 export default function RecordsList() {
   const { toast } = useToast();
@@ -37,11 +46,14 @@ export default function RecordsList() {
   const [selectedViewId, setSelectedViewId] = useState<number | null>(null);
   const [viewEditorMode, setViewEditorMode] = useState<"save" | "rename" | null>(null);
   const [viewName, setViewName] = useState("");
+  const [selectedRecordIds, setSelectedRecordIds] = useState<number[]>([]);
+  const [bulkTagId, setBulkTagId] = useState("none");
   const limit = 20;
 
   const { user } = useUser();
   const { data: me } = useGetMe({ query: { enabled: !!user, queryKey: getGetMeQueryKey() } });
   const { data: tags } = useListTags();
+  const bulkChangeTag = useBulkChangeRecordTag();
   const { data: savedViews = [], isLoading: viewsLoading } = useListRecordViews({
     query: { enabled: !!user, queryKey: getListRecordViewsQueryKey() },
   });
@@ -91,6 +103,14 @@ export default function RecordsList() {
   });
 
   const canEdit = me?.role === "administrator" || me?.role === "operator";
+  const visibleRecords = data?.records ?? [];
+  const selectedVisibleCount = visibleRecords.filter((record) =>
+    selectedRecordIds.includes(record.id),
+  ).length;
+  const allVisibleSelected =
+    visibleRecords.length > 0 && selectedVisibleCount === visibleRecords.length;
+  const someVisibleSelected =
+    selectedVisibleCount > 0 && selectedVisibleCount < visibleRecords.length;
 
   const hasActiveFilters =
     sourceFilter !== "all" || tagFilter !== "all" || dateFrom !== "" || dateTo !== "";
@@ -108,11 +128,13 @@ export default function RecordsList() {
     update();
     setSelectedViewId(null);
     setPage(1);
+    setSelectedRecordIds([]);
   };
 
   const applySavedView = (value: string) => {
     if (value === "none") {
       setSelectedViewId(null);
+      setSelectedRecordIds([]);
       return;
     }
     const view = savedViews.find((item) => item.id === Number(value));
@@ -123,6 +145,7 @@ export default function RecordsList() {
     setDateTo(view.filters.to ?? "");
     setSelectedViewId(view.id);
     setPage(1);
+    setSelectedRecordIds([]);
   };
 
   const saveCurrentView = () => {
@@ -142,6 +165,58 @@ export default function RecordsList() {
     setDateTo("");
     setSelectedViewId(null);
     setPage(1);
+    setSelectedRecordIds([]);
+  };
+
+  const toggleVisibleRecords = (checked: boolean | "indeterminate") => {
+    const visibleIds = visibleRecords.map((record) => record.id);
+    if (checked === true) {
+      const newIds = visibleIds.filter((id) => !selectedRecordIds.includes(id));
+      if (selectedRecordIds.length + newIds.length > MAX_BULK_RECORDS) {
+        setSelectedRecordIds(visibleIds);
+        toast({
+          title: "Zaznaczono widoczne rekordy.",
+          description: "Pozostałe zaznaczenie wyczyszczono, aby nie przekroczyć limitu 200 rekordów.",
+        });
+        return;
+      }
+      setSelectedRecordIds([...selectedRecordIds, ...newIds]);
+      return;
+    }
+    setSelectedRecordIds((current) =>
+      current.filter((id) => !visibleIds.includes(id)),
+    );
+  };
+
+  const changeSelectedTag = async (action: "add" | "remove") => {
+    if (bulkTagId === "none" || selectedRecordIds.length === 0) return;
+    const recordIds = selectedRecordIds;
+    try {
+      const result = await bulkChangeTag.mutateAsync({
+        data: { recordIds, tagId: Number(bulkTagId), action },
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() }),
+        ...recordIds.flatMap((id) => [
+          queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) }),
+          queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) }),
+        ]),
+      ]);
+      setSelectedRecordIds([]);
+      setBulkTagId("none");
+      toast({
+        title: action === "add" ? "Tag został dodany." : "Tag został usunięty.",
+        description: `Zmieniono ${result.changedCount} z ${result.requestedCount} rekordów. Bez zmian: ${result.unchangedCount}.`,
+      });
+    } catch {
+      toast({
+        title: "Nie udało się zmienić tagu.",
+        description: "Nie udało się potwierdzić wyniku. Odśwież listę i sprawdź tagi przed ponowną próbą.",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -321,6 +396,51 @@ export default function RecordsList() {
           </div>
         </CardHeader>
         <CardContent>
+          {canEdit && selectedRecordIds.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-end gap-3 rounded-md border bg-muted/30 p-3">
+              <p className="mr-auto self-center text-sm font-medium" aria-live="polite">
+                Zaznaczono: {selectedRecordIds.length}
+                {selectedRecordIds.length === MAX_BULK_RECORDS && (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    Maksymalnie 200 rekordów naraz.
+                  </span>
+                )}
+              </p>
+              <div className="space-y-1">
+                <Label htmlFor="bulk-tag" className="text-xs text-muted-foreground">
+                  Tag
+                </Label>
+                <Select value={bulkTagId} onValueChange={setBulkTagId}>
+                  <SelectTrigger id="bulk-tag" className="w-[180px]">
+                    <SelectValue placeholder="Wybierz tag" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Wybierz tag</SelectItem>
+                    {tags?.map((tag) => (
+                      <SelectItem key={tag.id} value={tag.id.toString()}>
+                        {tag.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => void changeSelectedTag("add")}
+                disabled={bulkTagId === "none" || bulkChangeTag.isPending}
+              >
+                {bulkChangeTag.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Dodaj tag
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => void changeSelectedTag("remove")}
+                disabled={bulkTagId === "none" || bulkChangeTag.isPending}
+              >
+                Usuń tag
+              </Button>
+            </div>
+          )}
           {isLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-10 w-full" />
@@ -332,6 +452,22 @@ export default function RecordsList() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canEdit && (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Zaznacz wszystkie widoczne rekordy"
+                          checked={
+                            allVisibleSelected
+                              ? true
+                              : someVisibleSelected
+                                ? "indeterminate"
+                                : false
+                          }
+                          onCheckedChange={toggleVisibleRecords}
+                          disabled={visibleRecords.length === 0 || bulkChangeTag.isPending}
+                        />
+                      </TableHead>
+                    )}
                     <TableHead>Tytuł</TableHead>
                     <TableHead>Źródło</TableHead>
                     <TableHead>Tagi</TableHead>
@@ -342,13 +478,33 @@ export default function RecordsList() {
                 <TableBody>
                   {(data?.records?.length ?? 0) === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center text-muted-foreground h-24">
+                      <TableCell colSpan={canEdit ? 6 : 5} className="text-center text-muted-foreground h-24">
                         Brak rekordów
                       </TableCell>
                     </TableRow>
                   ) : (
                     data?.records.map((record) => (
                       <TableRow key={record.id}>
+                        {canEdit && (
+                          <TableCell>
+                            <Checkbox
+                              aria-label={`Zaznacz rekord: ${record.title}`}
+                              checked={selectedRecordIds.includes(record.id)}
+                              onCheckedChange={(checked) =>
+                                setSelectedRecordIds((current) =>
+                                  checked === true
+                                    ? [...new Set([...current, record.id])]
+                                    : current.filter((id) => id !== record.id),
+                                )
+                              }
+                              disabled={
+                                bulkChangeTag.isPending ||
+                                (!selectedRecordIds.includes(record.id) &&
+                                  selectedRecordIds.length >= MAX_BULK_RECORDS)
+                              }
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="font-medium">
                           <div>{record.title}</div>
                           {record.hasSourceDocument && (
