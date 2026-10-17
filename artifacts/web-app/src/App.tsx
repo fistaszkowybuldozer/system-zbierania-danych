@@ -21,6 +21,7 @@ import ReportsList from "@/pages/reports";
 import TagsManage from "@/pages/tags";
 import UsersManage from "@/pages/admin/users";
 import NotFound from "@/pages/not-found";
+import NotificationSettings from "@/pages/notification-settings";
 
 const queryClient = new QueryClient();
 
@@ -231,6 +232,9 @@ function Router() {
       </Route>
       <Route path="/reports">
         <ProtectedRoute component={ReportsList} />
+      </Route>
+      <Route path="/settings/notifications">
+        <ProtectedRoute component={NotificationSettings} />
       </Route>
       <Route path="/tags">
         <RoleProtectedRoute component={TagsManage} allowedRoles={["administrator", "operator"]} />

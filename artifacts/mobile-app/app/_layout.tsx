@@ -81,6 +81,10 @@ function RootLayoutNav() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="activity" options={{ title: "Aktywność" }} />
             <Stack.Screen
+              name="notification-settings"
+              options={{ title: "Preferencje powiadomień" }}
+            />
+            <Stack.Screen
               name="records/[id]"
               options={{ title: "Szczegóły rekordu" }}
             />

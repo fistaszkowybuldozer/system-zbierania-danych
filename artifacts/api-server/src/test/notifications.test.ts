@@ -12,8 +12,11 @@ import notificationsRouter, {
   advanceNotificationsReadCursor,
   captureNotificationCutoff,
   getNotificationFeed,
+  getNotificationPreferences,
   notificationReadCursorSchema,
+  notificationPreferencesUpdateSchema,
   readNotificationFeedAtCutoff,
+  updateNotificationPreferences,
 } from "../routes/notifications";
 import recordsRouter from "../routes/records";
 import { requireAuth } from "../middlewares/auth";
@@ -54,6 +57,159 @@ test("history and notification reads are authentication-only for all signed-in r
     "/records/:id/history",
   );
   assertAuthenticationOnlyGetRoute(notificationsRouter, "/notifications");
+  assertAuthenticationOnlyGetRoute(
+    notificationsRouter,
+    "/notifications/preferences",
+  );
+});
+
+test("notification preferences default on, stay account-scoped, filter activity, and preserve the read cursor", async () => {
+  const suffix = randomUUID();
+  const userId = `notification-preference-reader-${suffix}`;
+  const actorId = `notification-preference-actor-${suffix}`;
+  let historyIds: number[] = [];
+
+  try {
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
+    assert.ok(role);
+    const initialReadAt = new Date(Date.now() - 120_000);
+    await db.insert(usersTable).values([
+      {
+        id: userId,
+        email: `${userId}@example.test`,
+        roleId: role.id,
+        notificationsReadAt: initialReadAt,
+      },
+      { id: actorId, email: `${actorId}@example.test`, roleId: role.id },
+    ]);
+
+    const defaultPreferences = await getNotificationPreferences(userId);
+    assert.deepEqual(defaultPreferences, {
+      created: true,
+      updated: true,
+      deleted: true,
+    });
+    assert.deepEqual(
+      notificationPreferencesUpdateSchema.safeParse({}).success,
+      false,
+      "preference updates must change at least one setting",
+    );
+
+    const eventTime = Date.now() - 60_000;
+    const inserted = await db
+      .insert(recordHistoryTable)
+      .values([
+        {
+          recordId: 1_510_000_000,
+          recordTitle: `notification-preference-created-${suffix}`,
+          action: "created",
+          userId: actorId,
+          createdAt: new Date(eventTime),
+        },
+        {
+          recordId: 1_510_000_001,
+          recordTitle: `notification-preference-updated-${suffix}`,
+          action: "updated",
+          userId: actorId,
+          createdAt: new Date(eventTime + 1),
+        },
+        {
+          recordId: 1_510_000_002,
+          recordTitle: `notification-preference-deleted-${suffix}`,
+          action: "deleted",
+          userId: actorId,
+          createdAt: new Date(eventTime + 2),
+        },
+        {
+          recordId: 1_510_000_003,
+          recordTitle: `notification-preference-own-${suffix}`,
+          action: "updated",
+          userId,
+          createdAt: new Date(eventTime + 3),
+        },
+      ])
+      .returning({ id: recordHistoryTable.id });
+    historyIds = inserted.map((row) => row.id);
+
+    const allTypesFeed = await getNotificationFeed(userId);
+    assert.equal(allTypesFeed.entries.length, 3);
+    assert.equal(allTypesFeed.unreadCount, 3);
+    assert.ok(allTypesFeed.entries.every((entry) => entry.userId !== userId));
+    assert.equal(
+      allTypesFeed.entries.some((entry) =>
+        entry.recordTitle.startsWith("notification-preference-own-"),
+      ),
+      false,
+    );
+
+    const disabledUpdated = await updateNotificationPreferences(userId, {
+      updated: false,
+    });
+    assert.deepEqual(disabledUpdated, {
+      created: true,
+      updated: false,
+      deleted: true,
+    });
+    assert.deepEqual(await getNotificationPreferences(actorId), {
+      created: true,
+      updated: true,
+      deleted: true,
+    }, "updating one account must not change another account's preferences");
+
+    const filteredFeed = await getNotificationFeed(userId);
+    assert.deepEqual(
+      filteredFeed.entries.map((entry) => entry.action).sort(),
+      ["created", "deleted"],
+    );
+    assert.equal(filteredFeed.unreadCount, 2);
+    assert.equal(
+      await advanceNotificationsReadCursor(userId, filteredFeed.readThrough),
+      true,
+    );
+    const readFeed = await getNotificationFeed(userId);
+    assert.equal(readFeed.unreadCount, 0);
+
+    const [newUpdate] = await db
+      .insert(recordHistoryTable)
+      .values({
+        recordId: 1_510_000_004,
+        recordTitle: `notification-preference-after-read-${suffix}`,
+        action: "updated",
+        userId: actorId,
+        createdAt: sql`clock_timestamp()`,
+      })
+      .returning({ id: recordHistoryTable.id });
+    historyIds.push(newUpdate.id);
+
+    const hiddenNewUpdate = await getNotificationFeed(userId);
+    assert.equal(hiddenNewUpdate.unreadCount, 0);
+    assert.ok(!hiddenNewUpdate.entries.some((entry) => entry.id === newUpdate.id));
+
+    await updateNotificationPreferences(userId, { updated: true });
+    const visibleNewUpdate = await getNotificationFeed(userId);
+    assert.equal(visibleNewUpdate.unreadCount, 1);
+    assert.ok(visibleNewUpdate.entries.some((entry) => entry.id === newUpdate.id));
+
+    await updateNotificationPreferences(userId, {
+      created: false,
+      updated: false,
+      deleted: false,
+    });
+    const allDisabledFeed = await getNotificationFeed(userId);
+    assert.equal(allDisabledFeed.entries.length, 0);
+    assert.equal(allDisabledFeed.unreadCount, 0);
+  } finally {
+    if (historyIds.length > 0) {
+      await db
+        .delete(recordHistoryTable)
+        .where(inArray(recordHistoryTable.id, historyIds));
+    }
+    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+  }
 });
 
 test("the cutoff barrier releases writers before history reads; later activity remains unread", async () => {

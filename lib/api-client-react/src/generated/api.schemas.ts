@@ -374,6 +374,18 @@ export interface NotificationsResponse {
   readThrough: string;
 }
 
+export interface NotificationPreferences {
+  created: boolean;
+  updated: boolean;
+  deleted: boolean;
+}
+
+export interface NotificationPreferencesUpdate {
+  created?: boolean;
+  updated?: boolean;
+  deleted?: boolean;
+}
+
 export interface NotificationReadCursor {
   /** Exact cursor returned by the notification feed. */
   readThrough: string;

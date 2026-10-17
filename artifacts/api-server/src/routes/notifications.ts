@@ -1,10 +1,14 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { recordHistoryTable, usersTable } from "@workspace/db/schema";
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { recordActivityReadLock } from "../lib/record-activity-lock";
 import { z } from "zod";
+import {
+  GetNotificationPreferencesResponse,
+  UpdateNotificationPreferencesBody,
+} from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -13,6 +17,24 @@ const FEED_LIMIT = 30;
 export const notificationReadCursorSchema = z.object({
   readThrough: z.string().datetime({ offset: true }),
 });
+
+export const notificationPreferencesUpdateSchema =
+  UpdateNotificationPreferencesBody.refine(
+    (preferences) => Object.keys(preferences).length > 0,
+    { message: "At least one preference must be provided" },
+  );
+
+function serializePreferences(preferences: {
+  notificationsOnCreated: boolean;
+  notificationsOnUpdated: boolean;
+  notificationsOnDeleted: boolean;
+}) {
+  return GetNotificationPreferencesResponse.parse({
+    created: preferences.notificationsOnCreated,
+    updated: preferences.notificationsOnUpdated,
+    deleted: preferences.notificationsOnDeleted,
+  });
+}
 
 // This phase must stay independent of history size. The lock drains older
 // writers before sampling the cutoff, and COMMIT releases it immediately.
@@ -39,6 +61,9 @@ export async function captureNotificationCutoff(userId: string) {
               'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
             )
           END`,
+          notificationsOnCreated: usersTable.notificationsOnCreated,
+          notificationsOnUpdated: usersTable.notificationsOnUpdated,
+          notificationsOnDeleted: usersTable.notificationsOnDeleted,
         })
         .from(usersTable)
         .where(eq(usersTable.id, userId))
@@ -46,7 +71,11 @@ export async function captureNotificationCutoff(userId: string) {
       const readThrough = clock.readThrough;
       const readAt = clock.readAt ?? EPOCH;
 
-      return { readThrough, readAt };
+      return {
+        readThrough,
+        readAt,
+        preferences: serializePreferences(clock),
+      };
     },
     { isolationLevel: "read committed", accessMode: "read only" },
   );
@@ -54,7 +83,11 @@ export async function captureNotificationCutoff(userId: string) {
 
 export async function readNotificationFeedAtCutoff(
   userId: string,
-  { readThrough, readAt }: Awaited<ReturnType<typeof captureNotificationCutoff>>,
+  {
+    readThrough,
+    readAt,
+    preferences,
+  }: Awaited<ReturnType<typeof captureNotificationCutoff>>,
 ) {
   // History is append-only: writers that start after the barrier stamp their
   // events after readThrough. The cutoff therefore remains complete without
@@ -66,6 +99,11 @@ export async function readNotificationFeedAtCutoff(
         isNull(recordHistoryTable.userId),
         ne(recordHistoryTable.userId, userId),
       );
+      const enabledActions = (["created", "updated", "deleted"] as const)
+        .filter((action) => preferences[action]);
+      const allowedActions = enabledActions.length > 0
+        ? inArray(recordHistoryTable.action, enabledActions)
+        : sql`false`;
       const atOrBeforeCutoff = sql`${recordHistoryTable.createdAt} <= ${readThrough}::timestamptz`;
       const unreadSinceCursor = sql`${recordHistoryTable.createdAt} > ${readAt}::timestamptz`;
 
@@ -85,13 +123,13 @@ export async function readNotificationFeedAtCutoff(
           })
           .from(recordHistoryTable)
           .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
-          .where(and(fromOthers, atOrBeforeCutoff))
+          .where(and(fromOthers, allowedActions, atOrBeforeCutoff))
           .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id))
           .limit(FEED_LIMIT),
         tx
           .select({ count: sql<number>`count(*)::int` })
           .from(recordHistoryTable)
-          .where(and(fromOthers, unreadSinceCursor, atOrBeforeCutoff)),
+          .where(and(fromOthers, allowedActions, unreadSinceCursor, atOrBeforeCutoff)),
       ]);
 
       return {
@@ -107,6 +145,48 @@ export async function readNotificationFeedAtCutoff(
 export async function getNotificationFeed(userId: string) {
   const cutoff = await captureNotificationCutoff(userId);
   return readNotificationFeedAtCutoff(userId, cutoff);
+}
+
+export async function getNotificationPreferences(userId: string) {
+  const [user] = await db
+    .select({
+      notificationsOnCreated: usersTable.notificationsOnCreated,
+      notificationsOnUpdated: usersTable.notificationsOnUpdated,
+      notificationsOnDeleted: usersTable.notificationsOnDeleted,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId))
+    .limit(1);
+  if (!user) return null;
+  return serializePreferences(user);
+}
+
+export async function updateNotificationPreferences(
+  userId: string,
+  update: z.infer<typeof notificationPreferencesUpdateSchema>,
+) {
+  const changes = {
+    ...(update.created === undefined
+      ? {}
+      : { notificationsOnCreated: update.created }),
+    ...(update.updated === undefined
+      ? {}
+      : { notificationsOnUpdated: update.updated }),
+    ...(update.deleted === undefined
+      ? {}
+      : { notificationsOnDeleted: update.deleted }),
+  };
+  const [user] = await db
+    .update(usersTable)
+    .set(changes)
+    .where(eq(usersTable.id, userId))
+    .returning({
+      notificationsOnCreated: usersTable.notificationsOnCreated,
+      notificationsOnUpdated: usersTable.notificationsOnUpdated,
+      notificationsOnDeleted: usersTable.notificationsOnDeleted,
+    });
+  if (!user) return null;
+  return serializePreferences(user);
 }
 
 export async function advanceNotificationsReadCursor(
@@ -137,6 +217,32 @@ export async function advanceNotificationsReadCursor(
 router.get("/notifications", requireAuth, async (req, res) => {
   const feed = await getNotificationFeed(req.userId!);
   res.json(feed);
+});
+
+router.get("/notifications/preferences", requireAuth, async (req, res) => {
+  const preferences = await getNotificationPreferences(req.userId!);
+  if (!preferences) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json(preferences);
+});
+
+router.patch("/notifications/preferences", requireAuth, async (req, res) => {
+  const parsed = notificationPreferencesUpdateSchema.safeParse(req.body);
+  if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+    res.status(400).json({ error: "At least one preference must be provided" });
+    return;
+  }
+  const preferences = await updateNotificationPreferences(
+    req.userId!,
+    parsed.data,
+  );
+  if (!preferences) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json(preferences);
 });
 
 // POST /notifications/mark-read — advance the user's read cursor to the

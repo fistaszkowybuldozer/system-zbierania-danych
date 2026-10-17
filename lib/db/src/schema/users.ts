@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { rolesTable } from "./roles";
@@ -23,6 +23,15 @@ export const usersTable = pgTable("users", {
   notificationsReadAt: timestamp("notifications_read_at", {
     withTimezone: true,
   }),
+  notificationsOnCreated: boolean("notifications_on_created")
+    .notNull()
+    .default(true),
+  notificationsOnUpdated: boolean("notifications_on_updated")
+    .notNull()
+    .default(true),
+  notificationsOnDeleted: boolean("notifications_on_deleted")
+    .notNull()
+    .default(true),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable);

@@ -9,6 +9,7 @@ import {
   Users,
   LogOut,
   Menu,
+  Settings,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -30,6 +31,7 @@ export function Layout({ children }: LayoutProps) {
     { name: "Pulpit", href: "/dashboard", icon: LayoutDashboard },
     { name: "Rekordy", href: "/records", icon: FileText },
     { name: "Raporty", href: "/reports", icon: BarChart2 },
+    { name: "Powiadomienia", href: "/settings/notifications", icon: Settings },
   ];
 
   if (me?.role === "administrator" || me?.role === "operator") {

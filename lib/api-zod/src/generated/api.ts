@@ -643,6 +643,30 @@ export const ListNotificationsResponse = zod.object({
 });
 
 /**
+ * @summary Get the authenticated user's notification preferences
+ */
+export const GetNotificationPreferencesResponse = zod.object({
+  created: zod.boolean(),
+  updated: zod.boolean(),
+  deleted: zod.boolean(),
+});
+
+/**
+ * @summary Update the authenticated user's notification preferences
+ */
+export const UpdateNotificationPreferencesBody = zod.object({
+  created: zod.boolean().optional(),
+  updated: zod.boolean().optional(),
+  deleted: zod.boolean().optional(),
+});
+
+export const UpdateNotificationPreferencesResponse = zod.object({
+  created: zod.boolean(),
+  updated: zod.boolean(),
+  deleted: zod.boolean(),
+});
+
+/**
  * @summary Mark activity through the fetched feed cursor as read
  */
 export const MarkNotificationsReadBody = zod.object({

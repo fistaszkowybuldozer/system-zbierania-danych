@@ -104,6 +104,15 @@ export default function ActivityScreen() {
                   ? unreadLabel(unreadCount)
                   : "Wszystkie zmiany zostały przeczytane"}
               </Text>
+              <TouchableOpacity
+                onPress={() => router.push("/notification-settings")}
+                accessibilityRole="button"
+                testID="open-notification-settings"
+              >
+                <Text style={[styles.retryText, { color: colors.primary }]}>
+                  Preferencje powiadomień
+                </Text>
+              </TouchableOpacity>
               {markReadError && data && (
                 <TouchableOpacity
                   onPress={() =>
