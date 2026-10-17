@@ -20,3 +20,9 @@ An account change does not end outstanding network or storage operations. Coordi
 **Why:** Signing out and returning to the same account before an old upload completes can leave two queue instances alive. An old in-memory snapshot can overwrite newly entered records even though both instances correctly use the same account key.
 
 **How to apply:** Keep a delayed-response regression for account A → another account/signed-out → A, including new local records before both successful and rejected old responses arrive.
+
+Changing a rejected record's payload requires proof that its retry key has no committed receipt. A generic validation error or permission denial does not resolve an earlier uncertain upload.
+
+**Why:** Request validation and permissions run before receipt lookup, so a 400 or 403 can hide a previously acknowledged key. The specific invalid-tag rejection is different: it occurs after receipt lookup and transaction rollback, allowing safe correction even when earlier upload history is unknown.
+
+**How to apply:** Keep the distinction when changing the API's validation order or error contract. Preserve keys for uncertain outcomes and conflicts; only rotate a key for changed data after definite non-creation evidence.

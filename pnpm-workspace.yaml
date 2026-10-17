@@ -41,6 +41,17 @@ onlyBuiltDependencies:
   - msw
   - unrs-resolver
 
+packageExtensions:
+  expo-blur@*:
+    peerDependencies:
+      '@types/react': '*'
+  expo-image@*:
+    peerDependencies:
+      '@types/react': '*'
+  expo-router@*:
+    peerDependencies:
+      '@types/react': '*'
+
 overrides:
   # Keep transitive JSX/ref types identical across web and Expo SDK 54.
   '@types/react': 'catalog:'

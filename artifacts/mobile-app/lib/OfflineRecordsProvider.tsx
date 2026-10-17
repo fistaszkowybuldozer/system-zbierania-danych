@@ -15,6 +15,7 @@ type QueueContext = {
   isSyncing: boolean;
   isOnline: boolean | null;
   enqueue(data: CreateRecordBody): Promise<void>;
+  edit(id: string, data: CreateRecordBody): Promise<void>;
   sync(): Promise<void>;
   retry(id: string): Promise<void>;
   remove(id: string): Promise<void>;
@@ -24,6 +25,11 @@ type QueueContext = {
   retryTags(): Promise<void>;
 };
 const Context = createContext<QueueContext | null>(null);
+
+function isQueueStorageError(error: unknown): boolean {
+  return error instanceof QueueStorageError ||
+    (error as { name?: string } | null)?.name === "QueueStorageError";
+}
 
 // Mount at the root, but remount the account queue on identity changes.
 export function OfflineRecordsProvider({ children }: { children: React.ReactNode }) {
@@ -78,7 +84,7 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
     } catch (error) {
       if (active.current) {
         if (error instanceof TypeError || (error as Error)?.name === "AbortError") setOnline(false);
-        else if (error instanceof QueueStorageError) setStorageError(error.message);
+        else if (isQueueStorageError(error)) setStorageError((error as Error).message);
         else setSyncError((error as { status?: number })?.status === 401
           ? "Sesja wygasła. Zaloguj się ponownie. Rekordy zachowano lokalnie."
           : "Nie udało się zsynchronizować. Rekordy zachowano; ponowimy automatycznie.");
@@ -135,10 +141,20 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
         await queue.enqueue({ id: Crypto.randomUUID(), data, createdAt: new Date().toISOString(), status: "pending" });
         setStorageError(null);
       } catch (error) {
-        if (error instanceof QueueStorageError) setStorageError(error.message);
+        if (isQueueStorageError(error)) setStorageError((error as Error).message);
         throw error;
       }
       void sync();
+    },
+    edit: async (id, data) => {
+      if (!userId || !active.current) throw new Error("Zaloguj się, aby edytować rekord.");
+      try {
+        await queue.edit(id, data, () => Crypto.randomUUID());
+        setStorageError(null);
+      } catch (error) {
+        if (isQueueStorageError(error)) setStorageError((error as Error).message);
+        throw error;
+      }
     },
     sync,
     retry: async (id) => { await queue.retry(id); setStorageError(null); await sync(); },

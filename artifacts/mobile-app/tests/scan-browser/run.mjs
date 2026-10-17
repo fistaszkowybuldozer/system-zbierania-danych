@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
@@ -14,7 +14,7 @@ const mobileDir = path.resolve(here, "../..");
 const apiDir = path.resolve(mobileDir, "../api-server");
 const requireApi = createRequire(path.join(apiDir, "package.json"));
 const { build } = requireApi("esbuild");
-const chromiumBinary = process.env.CHROMIUM_PATH || "chromium";
+const chromiumBinary = await resolveChromiumBinary();
 const fixtureAuth = "task29-browser-fixture-only";
 const temporaryDirectory = await mkdtemp(
   path.join(os.tmpdir(), "task29-chromium-"),
@@ -40,6 +40,23 @@ let server;
 let chromium;
 let cdp;
 let temporaryProfile;
+
+async function resolveChromiumBinary() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  // Replit's PATH wrapper may report a version but fail to expose CDP in
+  // headless test runs. Prefer the full Playwright browser in the Nix store.
+  try {
+    const installed = await readdir("/nix/store");
+    const candidates = installed
+      .filter((entry) => entry.includes("playwright-chromium"))
+      .sort()
+      .map((entry) => path.join("/nix/store", entry, "chrome-linux", "chrome"));
+    for (const candidate of candidates) {
+      try { await access(candidate); return candidate; } catch {}
+    }
+  } catch {}
+  return "chromium";
+}
 
 function sendJson(response, status, body) {
   response.writeHead(status, {
@@ -241,7 +258,7 @@ async function startChromium() {
       `--user-data-dir=${temporaryProfile}`,
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { detached: true, stdio: "ignore" },
   );
 
   let version;
@@ -378,15 +395,36 @@ async function stopChromium() {
   if (cdp?.socket?.readyState === WebSocket.OPEN) {
     cdp.socket.close();
   }
-  if (!chromium || chromium.exitCode !== null) return;
-  chromium.kill("SIGTERM");
-  const stopped = await Promise.race([
-    once(chromium, "exit").then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
-  ]);
-  if (!stopped && chromium.exitCode === null) {
-    chromium.kill("SIGKILL");
-    await once(chromium, "exit");
+  if (!chromium) return;
+  const signalProcessGroup = (signal) => {
+    try {
+      process.kill(-chromium.pid, signal);
+    } catch (error) {
+      if (error?.code !== "ESRCH") throw error;
+    }
+  };
+  signalProcessGroup("SIGTERM");
+  if (chromium.exitCode === null) {
+    const stopped = await Promise.race([
+      once(chromium, "exit").then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
+    ]);
+    if (!stopped) signalProcessGroup("SIGKILL");
+    if (chromium.exitCode === null) await once(chromium, "exit");
+  }
+  // Chrome can leave renderers behind after its main process has exited.
+  signalProcessGroup("SIGKILL");
+}
+
+async function removeTemporaryDirectory() {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rm(temporaryDirectory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !["ENOTEMPTY", "EBUSY", "EPERM"].includes(error?.code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
   }
 }
 
@@ -625,7 +663,7 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
     "the OCR suggested tag to be preselected",
     () =>
       cdp.evaluate(
-        'getComputedStyle(document.querySelector("[data-testid=tag-chip-7]")).borderWidth === "2px"',
+        '(() => { const chip = document.querySelector("[data-testid=tag-chip-7]"); return Boolean(chip && getComputedStyle(chip).borderWidth === "2px"); })()',
       ),
   );
 
@@ -636,7 +674,7 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
     "the manually selected tag to be reflected in the real picker",
     () =>
       cdp.evaluate(
-        'getComputedStyle(document.querySelector("[data-testid=tag-chip-8]")).borderWidth === "2px"',
+        '(() => { const chip = document.querySelector("[data-testid=tag-chip-8]"); return Boolean(chip && getComputedStyle(chip).borderWidth === "2px"); })()',
       ),
   );
 
@@ -694,5 +732,5 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
-  await rm(temporaryDirectory, { recursive: true, force: true });
+  await removeTemporaryDirectory();
 }

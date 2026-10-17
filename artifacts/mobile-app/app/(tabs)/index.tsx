@@ -16,6 +16,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RecordCard } from "@/components/RecordCard";
+import { FailedRecordEditor } from "@/components/FailedRecordEditor";
+import type { OfflineRecord } from "@/lib/offline-queue";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 import {
@@ -28,6 +30,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
+  const [editing, setEditing] = useState<OfflineRecord | null>(null);
   const offlineRecords = useOfflineRecords();
   const {
     items: offlineItems,
@@ -37,6 +40,7 @@ export default function HomeScreen() {
     isOnline,
     sync,
     retry,
+    edit,
     remove,
     tags,
   } = offlineRecords;
@@ -329,6 +333,19 @@ export default function HomeScreen() {
                   <View style={styles.pendingActions}>
                     {item.status === "error" && (
                       <TouchableOpacity
+                        testID={`offline-record-edit-${item.id}`}
+                        style={[styles.actionButton, { borderColor: colors.border, backgroundColor: colors.muted }, (!ready || isSyncing) && styles.disabled]}
+                        onPress={() => setEditing(item)}
+                        disabled={!ready || isSyncing}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Popraw rekord: ${item.data.title}`}
+                      >
+                        <Feather name="edit-2" size={14} color={colors.text} />
+                        <Text style={[styles.actionText, { color: colors.text }]}>Popraw</Text>
+                      </TouchableOpacity>
+                    )}
+                    {item.status === "error" && (
+                      <TouchableOpacity
                         testID={`offline-record-retry-${item.id}`}
                         style={[
                           styles.actionButton,
@@ -395,6 +412,18 @@ export default function HomeScreen() {
           );
         }}
       />
+      {editing && (
+        <FailedRecordEditor
+          key={editing.id}
+          record={editing}
+          tags={tags}
+          tagsError={offlineRecords.tagsError}
+          tagsLoading={offlineRecords.tagsLoading}
+          retryTags={offlineRecords.retryTags}
+          edit={edit}
+          onClose={() => setEditing(null)}
+        />
+      )}
 
       <View
         style={[
@@ -560,7 +589,7 @@ const styles = StyleSheet.create({
   pendingStatus: { flexDirection: "row", alignItems: "center", gap: 7 },
   pendingText: { fontSize: 12, fontWeight: "600" },
   pendingError: { fontSize: 12, lineHeight: 17 },
-  pendingActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  pendingActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   actionButton: {
     minHeight: 38,
     borderWidth: 1,

@@ -259,7 +259,7 @@ function providerHarness(options = {}) {
   }
 
   async function flush() {
-    for (let i = 0; i < 40; i++) await Promise.resolve();
+    for (let i = 0; i < 400; i++) await Promise.resolve();
   }
 
   return {
@@ -289,6 +289,12 @@ function providerHarness(options = {}) {
       for (const callback of [...intervals.values()]) callback();
       await flush();
       render();
+    },
+    contextGuard() {
+      const previousFrame = currentFrame;
+      currentFrame = { instance: { slots: [], effects: new Map() }, cursor: 0, contexts: new Map() };
+      try { return providerModule.exports.useOfflineRecords(); }
+      finally { currentFrame = previousFrame; }
     },
     offlineError() { return vm.runInContext("new TypeError('offline')", context); },
   };
@@ -422,7 +428,10 @@ test("unmounting an account stops the remaining queue work", async () => {
   assert.equal(h.calls.creates.length, 1);
   // The inactive provider must not acknowledge even a successful response.
   // Returning to this account replays "first" with the original key safely.
-  assert.deepEqual(JSON.parse(h.storage.get("offline-records:v1:user-a")), [record("first"), record("second")]);
+  const remaining = JSON.parse(h.storage.get("offline-records:v1:user-a"));
+  assert.deepEqual(remaining.map(({ id, data, createdAt, status }) => ({ id, data, createdAt, status })),
+    [record("first"), record("second")]);
+  assert.equal(remaining[0].requestInFlight, true);
   assert.equal(h.calls.invalidations.length, 0);
 });
 
@@ -457,4 +466,85 @@ test("storage read and write failures are surfaced without losing queued data", 
   assert.ok(enqueueError);
   assert.match(enqueueError.message, /Nie można zapisać pamięci lokalnej/);
   assert.equal(writeFailure.value.items.length, 0);
+});
+
+test("provider edit saves locally without uploading until explicit retry", async () => {
+  const failed = {
+    ...record("failed"),
+    status: "error",
+    error: "Serwer odrzucił rekord.",
+    editSafe: true,
+    attemptCount: 1,
+  };
+  const h = providerHarness({
+    initialStorage: { "offline-records:v1:user-a": JSON.stringify([failed]) },
+    healthCheck: async () => { throw new Error("offline"); },
+  });
+  await h.mount();
+  assert.equal(h.calls.creates.length, 0);
+
+  const editedData = {
+    title: "Corrected title",
+    content: "  Preserve this content exactly\n",
+    source: "mobile",
+    tagIds: [],
+  };
+  await h.value.edit("failed", editedData);
+  await h.flush();
+  h.render();
+  assert.equal(h.calls.creates.length, 0, "edit/save must not start a network request");
+  assert.deepEqual(JSON.parse(JSON.stringify(h.value.items[0].data)), editedData);
+  assert.equal(h.value.items[0].id, "generated-1");
+  assert.equal(h.value.items[0].status, "error");
+  const persisted = JSON.parse(h.storage.get("offline-records:v1:user-a"));
+  assert.equal(persisted[0].id, "generated-1");
+  assert.equal(persisted[0].status, "error");
+
+  await h.value.retry("generated-1");
+  await h.flush();
+  h.render();
+  assert.equal(h.calls.creates.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.creates[0].data)), editedData);
+  assert.equal(h.calls.creates[0].request.headers["Idempotency-Key"], "generated-1");
+  assert.equal(h.value.items.length, 0);
+});
+
+test("provider edit surfaces storage errors, recovers on save, and hook guards missing context", async () => {
+  let rejectWrites = false;
+  const failed = {
+    ...record("failed"),
+    status: "error",
+    error: "Serwer odrzucił rekord.",
+    editSafe: true,
+    attemptCount: 1,
+  };
+  const h = providerHarness({
+    initialStorage: { "offline-records:v1:user-a": JSON.stringify([failed]) },
+    healthCheck: async () => { throw new Error("offline"); },
+    failSet: (key) => rejectWrites && key === "offline-records:v1:user-a",
+  });
+  await h.mount();
+
+  rejectWrites = true;
+  await assert.rejects(h.value.edit("failed", {
+    title: "Will retry",
+    content: "original",
+    source: "mobile",
+    tagIds: [],
+  }), /Nie można zapisać pamięci lokalnej/);
+  h.render();
+  assert.match(h.value.storageError, /Nie można zapisać pamięci lokalnej/);
+  assert.equal(JSON.parse(h.storage.get("offline-records:v1:user-a"))[0].id, "failed");
+
+  rejectWrites = false;
+  await h.value.edit("failed", {
+    title: "Saved",
+    content: "original",
+    source: "mobile",
+    tagIds: [],
+  });
+  h.render();
+  assert.equal(h.value.storageError, null);
+  assert.equal(h.value.items[0].id, "generated-2");
+  assert.throws(() => h.contextGuard(), /OfflineRecordsProvider is missing/);
 });
