@@ -4,8 +4,10 @@ import { Image } from "expo-image";
 import {
   getGetRecordHistoryQueryKey,
   getGetRecordQueryKey,
+  getGetMeQueryKey,
   useGetRecord,
   useGetRecordHistory,
+  useGetMe,
 } from "@workspace/api-client-react";
 import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -20,7 +22,9 @@ import {
 } from "react-native";
 
 import { RecordHistoryList } from "@/components/RecordHistoryList";
+import { RecordEditModal } from "@/components/RecordEditModal";
 import { useColors } from "@/hooks/useColors";
+import { canEditRecords } from "@/lib/record-edit";
 import { formatHistoryDate } from "@/lib/record-history";
 
 const sourceLabels: Record<string, string> = {
@@ -37,7 +41,14 @@ export default function RecordDetailsScreen() {
   const validId = Number.isSafeInteger(recordId) && recordId > 0;
   const [sourceToken, setSourceToken] = useState<string | null>(null);
   const [sourceFailed, setSourceFailed] = useState(false);
+  const [editing, setEditing] = useState(false);
 
+  const currentUserQuery = useGetMe({
+    query: {
+      enabled: validId,
+      queryKey: getGetMeQueryKey(),
+    },
+  });
   const recordQuery = useGetRecord(recordId, {
     query: {
       enabled: validId,
@@ -91,6 +102,7 @@ export default function RecordDetailsScreen() {
   }
 
   const record = recordQuery.data;
+  const canEdit = canEditRecords(currentUserQuery.data?.role);
 
   return (
     <ScrollView
@@ -115,9 +127,22 @@ export default function RecordDetailsScreen() {
             },
           ]}
         >
-          <Text style={[styles.title, { color: colors.text }]}>
-            {record.title}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: colors.text }]}>
+              {record.title}
+            </Text>
+            {canEdit && (
+              <TouchableOpacity
+                testID="edit-record"
+                accessibilityRole="button"
+                accessibilityLabel="Edytuj rekord"
+                onPress={() => setEditing(true)}
+                style={styles.editButton}
+              >
+                <Feather name="edit-2" size={18} color={colors.primary} />
+              </TouchableOpacity>
+            )}
+          </View>
           <Text style={[styles.body, { color: colors.text }]}>
             {record.content || "Brak treści"}
           </Text>
@@ -213,6 +238,10 @@ export default function RecordDetailsScreen() {
         </View>
       )}
 
+      {record && editing && canEdit && (
+        <RecordEditModal record={record} onClose={() => setEditing(false)} />
+      )}
+
       {recordQuery.isError && record && (
         <Text style={[styles.errorNote, { color: colors.destructive }]}>
           Nie udało się odświeżyć szczegółów rekordu.
@@ -263,9 +292,21 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   title: {
+    flex: 1,
     fontSize: 22,
     fontWeight: "700",
     lineHeight: 29,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  editButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   body: {
     marginTop: 12,

@@ -517,6 +517,25 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       tags: { id: number }[];
     };
     assert.ok(Number.isInteger(currentRecord.version));
+    const viewerUpdateAttempt = await originalFetch(
+      `${runningHttpServer.baseUrl}/records/${existingCsvRecordJson.id}`,
+      {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          "x-api-test-auth": viewerToken,
+        },
+        body: JSON.stringify({
+          expectedVersion: currentRecord.version,
+          title: "viewer-must-not-edit-this-record",
+        }),
+      },
+    );
+    assert.equal(
+      viewerUpdateAttempt.status,
+      403,
+      "the server must reject record updates from read-only viewers",
+    );
     const concurrentBodies = [
       {
         expectedVersion: currentRecord.version,
