@@ -6,3 +6,4 @@
 - [Mobile device test scheduling](mobile-device-test-scheduling.md) — queue device tests and run them only after the user says they are ready.
 - [Expo preview verification](expo-preview-verification.md) — HTTP 200 can come from the sibling web app; verify Metro status, native manifest, and rendered mobile content.
 - [Scan test boundaries](scan-integration-boundaries.md) — browser fixtures cannot prove native uploads or Clerk login; drive production retry controls, not test-only UI.
+- [Post-merge setup timeout](post-merge-setup-timeout.md) — allow enough time for frozen workspace installs; keep schema pushes scoped and non-destructive.
