@@ -5,6 +5,28 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type OcrJobSummaryStatus =
+  (typeof OcrJobSummaryStatus)[keyof typeof OcrJobSummaryStatus];
+
+export const OcrJobSummaryStatus = {
+  pending: "pending",
+  processing: "processing",
+  completed: "completed",
+  retry_needed: "retry_needed",
+} as const;
+
+export interface OcrJobSummary {
+  id: string;
+  status: OcrJobSummaryStatus;
+  attemptCount: number;
+  maxAttempts: number;
+  attachmentId: string;
+  /** @nullable */
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface OcrResult {
   /** Proposed document title */
   title: string;
@@ -12,9 +34,11 @@ export interface OcrResult {
   content: string;
   /** Suggested tag names based on content */
   suggestedTags: string[];
-  /** Temporary attachment ID to include when creating the record */
-  attachmentId: string;
 }
+
+export type OcrJobDetail = OcrJobSummary & {
+  result: OcrResult | null;
+};
 
 export interface HealthStatus {
   status: string;
@@ -544,6 +568,8 @@ export type ListRecordsParams = {
 export type ExtractTextFromImageBody = {
   /** Image file (JPEG, PNG, or WebP, max 10 MB) */
   image: Blob;
+  /** Stable key reused when retrying the same upload request */
+  idempotencyKey: string;
 };
 
 export type PreviewReportDefinitionBody = {

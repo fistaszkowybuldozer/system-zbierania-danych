@@ -125,6 +125,11 @@ export async function deletePrivateSourceImage(objectPath: string) {
   await sourceFile(objectPath).delete({ ignoreNotFound: true });
 }
 
+export async function readPrivateSourceImage(objectPath: string): Promise<Buffer> {
+  const [buffer] = await sourceFile(objectPath).download();
+  return buffer;
+}
+
 export async function streamPrivateSourceImage(
   objectPath: string,
   fileName: string,

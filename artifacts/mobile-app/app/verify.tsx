@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { useAuth } from "@clerk/expo";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,10 +50,12 @@ export default function VerifyScreen() {
     ocrSuggestedTags?: string | string[];
     imageUri?: string | string[];
     attachmentId?: string | string[];
+    ocrJobId?: string | string[];
   }>();
 
   const imageUri = first(params.imageUri);
   const attachmentId = first(params.attachmentId);
+  const ocrJobId = first(params.ocrJobId);
   const rawSuggested = first(params.ocrSuggestedTags);
   const suggestedTagNames = useMemo(() => parseSuggested(rawSuggested), [rawSuggested]);
   const wide = width >= 700;
@@ -62,10 +65,25 @@ export default function VerifyScreen() {
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
+  const [imageToken, setImageToken] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
   const [savePending, setSavePending] = useState(false);
   const autoSelected = useRef(false);
   const saving = useRef(false);
+  const { getToken } = useAuth();
+  const requiresImageToken = Boolean(imageUri?.includes("/api/ocr/jobs/"));
+  const canShowImage = Boolean(
+    imageUri && !imageFailed && (!requiresImageToken || imageToken),
+  );
+  const waitingForImageToken = Boolean(
+    imageUri && requiresImageToken && !imageToken && !imageFailed,
+  );
+  const imageSource = {
+    uri: imageUri ?? "",
+    ...(requiresImageToken && imageToken
+      ? { headers: { Authorization: `Bearer ${imageToken}` } }
+      : {}),
+  };
 
   const {
     tags,
@@ -78,6 +96,21 @@ export default function VerifyScreen() {
     enqueue,
   } = useOfflineRecords();
   const pending = savePending;
+
+  useEffect(() => {
+    let cancelled = false;
+    setImageToken(null);
+    setImageFailed(false);
+    setZoom(false);
+    if (!requiresImageToken) return () => { cancelled = true; };
+    void getToken().then((token) => {
+      if (!token) throw new Error("Missing authorization for the saved scan.");
+      if (!cancelled) setImageToken(token);
+    }).catch(() => {
+      if (!cancelled) setImageFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [getToken, imageUri, ocrJobId, requiresImageToken]);
 
   useEffect(() => {
     if (autoSelected.current || tags.length === 0) return;
@@ -140,11 +173,11 @@ export default function VerifyScreen() {
         wide && styles.photoWide,
       ]}
     >
-      {imageUri && !imageFailed ? (
+      {canShowImage ? (
         <>
           <Image
             testID="verify-photo"
-            source={{ uri: imageUri }}
+            source={imageSource}
             style={styles.photo}
             resizeMode="contain"
             accessibilityLabel="Oryginalne zdjęcie dokumentu"
@@ -161,6 +194,13 @@ export default function VerifyScreen() {
             <Text style={[styles.zoomText, { color: colors.text }]}>Powiększ</Text>
           </TouchableOpacity>
         </>
+      ) : waitingForImageToken ? (
+        <View style={styles.photoEmpty} testID="verify-photo-loading">
+          <ActivityIndicator color={colors.primary} />
+          <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+            Ładowanie zabezpieczonego zdjęcia…
+          </Text>
+        </View>
       ) : (
         <View style={styles.photoEmpty} testID="verify-photo-missing">
           <Feather name="image" size={24} color={colors.mutedForeground} />
@@ -335,9 +375,10 @@ export default function VerifyScreen() {
             minimumZoomScale={1}
             centerContent
           >
-            {imageUri ? (
+            {canShowImage ? (
               <Image
-                source={{ uri: imageUri }}
+                testID="verify-zoom-photo"
+                source={imageSource}
                 style={{ width, height: width * 1.4 }}
                 resizeMode="contain"
                 accessibilityLabel="Powiększone zdjęcie dokumentu"

@@ -43,18 +43,49 @@ async function createFixture() {
   const calls = [];
   const callWaiters = [];
   let respond = async () => ({
-    status: 200,
+    status: 202,
     body: {
-      title: "Fixture title",
-      content: "Fixture OCR content",
-      suggestedTags: ["Receipt"],
+      id: "22222222-2222-4222-8222-222222222222",
+      status: "pending",
+      attemptCount: 0,
+      maxAttempts: 3,
       attachmentId: "11111111-1111-4111-8111-111111111111",
+      errorMessage: null,
+      createdAt: "2026-10-18T00:00:00.000Z",
+      updatedAt: "2026-10-18T00:00:00.000Z",
     },
   });
   const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/original-photo.jpg") {
       response.writeHead(200, { "content-type": "image/jpeg" });
       response.end(imageBytes);
+      return;
+    }
+    if (request.method === "GET" && request.url === "/api/ocr/jobs") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("[]");
+      return;
+    }
+    if (
+      request.method === "GET" &&
+      request.url === "/api/ocr/jobs/22222222-2222-4222-8222-222222222222"
+    ) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        id: "22222222-2222-4222-8222-222222222222",
+        status: "completed",
+        attemptCount: 1,
+        maxAttempts: 3,
+        attachmentId: "11111111-1111-4111-8111-111111111111",
+        errorMessage: null,
+        createdAt: "2026-10-18T00:00:00.000Z",
+        updatedAt: "2026-10-18T00:00:01.000Z",
+        result: {
+          title: "Fixture title",
+          content: "Fixture OCR content",
+          suggestedTags: ["Receipt"],
+        },
+      }));
       return;
     }
     if (request.method !== "POST" || request.url !== "/api/ocr") {
@@ -102,14 +133,15 @@ function multipartFile(call) {
   assert.ok(part, "multipart request includes the image field");
   const headerEnd = part.indexOf("\r\n\r\n");
   const headers = part.slice(0, headerEnd);
-  const contents = part.slice(headerEnd + 4).split("\r\n--")[0];
+  const contents = part.slice(headerEnd + 4).split("\r\n--")[0].replace(/\r\n$/, "");
   return { headers, contents: Buffer.from(contents, "latin1") };
 }
 
-function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = false }) {
+function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = false, userId = "test-user" }) {
   const slots = [];
   let cursor = 0;
   let tree;
+  let currentUserId = userId;
   const calls = { permission: [], launch: [], routes: [], nativeFiles: [] };
   const React = {
     createElement(type, props, ...children) {
@@ -127,6 +159,7 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
       if (!(index in slots)) slots[index] = { current: initial };
       return slots[index];
     },
+    useEffect(effect) { effect(); },
   };
   React.default = React;
   React.__esModule = true;
@@ -171,7 +204,7 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
     "../custom-fetch": customFetch,
     "@tanstack/react-query": {
       useMutation(options) { return { mutateAsync: options.mutationFn }; },
-      useQuery() { throw new Error("Queries are not used by the scan screen."); },
+      useQuery() { return { data: [], isLoading: false, isError: false }; },
     },
   };
   class NativeFormData extends FormData {
@@ -181,7 +214,9 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
         const bytes = fs.readFileSync(fileURLToPath(value.uri));
         return super.append(name, new Blob([bytes], { type: value.type }), filename ?? value.name);
       }
-      return super.append(name, value, filename);
+      return filename == null
+        ? super.append(name, value)
+        : super.append(name, value, filename);
     }
   }
   generatedClient = compileModule(
@@ -206,6 +241,7 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
       StyleSheet: { create: (styles) => styles },
       Text: "Text",
       TouchableOpacity: "TouchableOpacity",
+      ScrollView: "ScrollView",
       View: "View",
     },
     "@expo/vector-icons": { Feather: "Feather" },
@@ -216,12 +252,14 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
       NotificationFeedbackType: { Success: "success", Error: "error" },
     },
     "expo-image-picker": pickerApi,
+    "expo-crypto": { randomUUID: () => "33333333-3333-4333-8333-333333333333" },
     "expo-image": { Image: "Image" },
     "expo-router": {
       router: { push: (route) => calls.routes.push(route) },
     },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
     "@/hooks/useColors": { useColors: () => colors },
+    "@clerk/expo": { useAuth: () => ({ userId: currentUserId }) },
     "@workspace/api-client-react": generatedClient,
   }, {
     fetch: async (input, init) => {
@@ -258,6 +296,7 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
   render();
   return {
     calls,
+    setUserId: (nextUserId) => { currentUserId = nextUserId; },
     find,
     render,
     byId: (id) => find((node) => node.props?.testID === id),
@@ -371,6 +410,7 @@ test("native URI descriptor becomes an image multipart upload and the original U
     });
     await selectImage(h, "camera");
     await h.byId("scan-analyze").props.onPress();
+    h.render();
 
     assert.equal(h.calls.nativeFiles.length, 1);
     assert.deepEqual(
@@ -387,6 +427,7 @@ test("native URI descriptor becomes an image multipart upload and the original U
     assert.match(uploaded.headers, /name="image"; filename="scan\.jpg"/);
     assert.match(uploaded.headers, /Content-Type: image\/jpeg/i);
     assert.deepEqual(uploaded.contents, imageBytes);
+    assert.match(fixture.calls[0].body.toString("utf8"), /name="idempotencyKey"/);
     assert.equal(h.calls.routes.length, 1);
     assert.equal(JSON.stringify(h.calls.routes[0]), JSON.stringify({
       pathname: "/verify",
@@ -396,11 +437,31 @@ test("native URI descriptor becomes an image multipart upload and the original U
         ocrContent: "Fixture OCR content",
         ocrSuggestedTags: '["Receipt"]',
         attachmentId: "11111111-1111-4111-8111-111111111111",
+        ocrJobId: "22222222-2222-4222-8222-222222222222",
       },
     }));
   } finally {
     file.cleanup();
     await fixture.close();
+  }
+});
+
+test("changing accounts clears the selected private scan before it can be submitted", async () => {
+  const file = makeNativeAsset();
+  try {
+    const h = makeHarness({ picker: { asset: file.asset } });
+    await selectImage(h, "gallery");
+    assert.ok(h.byId("scan-analyze"));
+
+    h.setUserId("another-user");
+    h.render();
+    h.render(); // useEffect's state reset triggers a follow-up React render.
+
+    assert.equal(h.byId("scan-analyze"), undefined);
+    assert.ok(h.buttonWithText("Wybierz z galerii"));
+    assert.equal(h.calls.routes.length, 0);
+  } finally {
+    file.cleanup();
   }
 });
 
@@ -433,11 +494,15 @@ test("OCR failure keeps the selected image available and a retry reaches the gen
   const file = makeNativeAsset();
   fixture.setResponder(async (_call, index) => index === 0
     ? { status: 502, body: { error: "OCR fixture unavailable" } }
-    : { status: 200, body: {
-        title: "Retry title",
-        content: "Retry text",
-        suggestedTags: [],
+    : { status: 202, body: {
+        id: "22222222-2222-4222-8222-222222222222",
+        status: "pending",
+        attemptCount: 0,
+        maxAttempts: 3,
         attachmentId: "11111111-1111-4111-8111-111111111111",
+        errorMessage: null,
+        createdAt: "2026-10-18T00:00:00.000Z",
+        updatedAt: "2026-10-18T00:00:00.000Z",
       } });
   try {
     const h = makeHarness({
@@ -458,7 +523,7 @@ test("OCR failure keeps the selected image available and a retry reaches the gen
     assert.equal(fixture.calls.length, 2);
     assert.equal(h.calls.nativeFiles.length, 2);
     assert.equal(h.calls.routes[0].params.imageUri, file.asset.uri);
-    assert.equal(h.calls.routes[0].params.ocrTitle, "Retry title");
+    assert.equal(h.calls.routes[0].params.ocrTitle, "Fixture title");
   } finally {
     file.cleanup();
     await fixture.close();
@@ -487,12 +552,16 @@ test("duplicate analyze presses during an in-flight OCR request send only one mu
     assert.equal(h.calls.nativeFiles.length, 1);
 
     finishResponse({
-      status: 200,
+      status: 202,
       body: {
-        title: "Only once",
-        content: "Single OCR",
-        suggestedTags: [],
+        id: "22222222-2222-4222-8222-222222222222",
+        status: "pending",
+        attemptCount: 0,
+        maxAttempts: 3,
         attachmentId: "11111111-1111-4111-8111-111111111111",
+        errorMessage: null,
+        createdAt: "2026-10-18T00:00:00.000Z",
+        updatedAt: "2026-10-18T00:00:00.000Z",
       },
     });
     await inFlight;

@@ -684,24 +684,96 @@ export const MarkNotificationsReadResponse = zod.object({
 });
 
 /**
- * @summary Extract text from an image using AI vision (admin/operator only)
+ * @summary Create a durable OCR job from an image (admin/operator only)
  */
+export const ExtractTextFromImageHeader = zod.object({
+  "Idempotency-Key": zod
+    .string()
+    .uuid()
+    .describe("Stable key reused when retrying the same upload request"),
+});
+
 export const ExtractTextFromImageBody = zod.object({
   image: zod
     .instanceof(File)
     .describe("Image file (JPEG, PNG, or WebP, max 10 MB)"),
-});
-
-export const ExtractTextFromImageResponse = zod.object({
-  title: zod.string().describe("Proposed document title"),
-  content: zod.string().describe("Full extracted text content"),
-  suggestedTags: zod
-    .array(zod.string())
-    .describe("Suggested tag names based on content"),
-  attachmentId: zod
+  idempotencyKey: zod
     .string()
     .uuid()
-    .describe("Temporary attachment ID to include when creating the record"),
+    .describe("Stable key reused when retrying the same upload request"),
+});
+
+/**
+ * @summary List the authenticated user's recent OCR jobs
+ */
+export const ListOcrJobsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+  attemptCount: zod.number(),
+  maxAttempts: zod.number(),
+  attachmentId: zod.string().uuid(),
+  errorMessage: zod.string().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListOcrJobsResponse = zod.array(ListOcrJobsResponseItem);
+
+/**
+ * @summary Get an OCR job and its saved result
+ */
+export const GetOcrJobParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const GetOcrJobResponse = zod
+  .object({
+    id: zod.string().uuid(),
+    status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+    attemptCount: zod.number(),
+    maxAttempts: zod.number(),
+    attachmentId: zod.string().uuid(),
+    errorMessage: zod.string().nullable(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      result: zod.union([
+        zod.object({
+          title: zod.string().describe("Proposed document title"),
+          content: zod.string().describe("Full extracted text content"),
+          suggestedTags: zod
+            .array(zod.string())
+            .describe("Suggested tag names based on content"),
+        }),
+        zod.null(),
+      ]),
+    }),
+  );
+
+/**
+ * @summary Retry a failed OCR job within its attempt limit
+ */
+export const RetryOcrJobParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const RetryOcrJobResponse = zod.object({
+  id: zod.string().uuid(),
+  status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+  attemptCount: zod.number(),
+  maxAttempts: zod.number(),
+  attachmentId: zod.string().uuid(),
+  errorMessage: zod.string().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Retrieve the private original image for an OCR job
+ */
+export const GetOcrJobImageParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
 });
 
 /**

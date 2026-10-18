@@ -83,12 +83,16 @@ function parseImagePart(body, contentType) {
   const partEnd = body.indexOf(Buffer.from(`\r\n--${boundary}`), partStart);
   assert.notEqual(partEnd, -1, "multipart image part has a closing boundary");
   const headers = body.subarray(fieldStart, headerEnd).toString("latin1");
+  let imageBytes = body.subarray(partStart, partEnd);
+  if (imageBytes.length >= 2 && imageBytes.subarray(-2).equals(Buffer.from("\r\n"))) {
+    imageBytes = imageBytes.subarray(0, -2);
+  }
   const filename = headers.match(/filename="([^"]*)"/)?.[1] ?? "";
   const mimeType = headers.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim() ?? "";
   return {
     filename,
     mimeType,
-    bytes: body.subarray(partStart, partEnd),
+    bytes: imageBytes,
   };
 }
 
@@ -115,15 +119,46 @@ async function apiRequest(request, response, url) {
     return;
   }
 
+  if (request.method === "GET" && url.pathname === "/api/ocr/jobs") {
+    sendJson(response, 200, []);
+    return;
+  }
+
   if (request.method === "POST" && url.pathname === "/api/ocr") {
     const body = await readBody(request);
     const image = parseImagePart(body, request.headers["content-type"] ?? "");
     state.ocrRequests.push(image);
-    sendJson(response, 200, {
-      title: "OCR invoice draft",
-      content: "Recognized invoice total: 42.00",
-      suggestedTags: ["Faktura", "Unknown suggestion"],
+    sendJson(response, 202, {
+      id: "22222222-2222-4222-8222-222222222222",
+      status: "pending",
+      attemptCount: 0,
+      maxAttempts: 3,
       attachmentId: "11111111-1111-4111-8111-111111111111",
+      errorMessage: null,
+      createdAt: "2026-10-18T00:00:00.000Z",
+      updatedAt: "2026-10-18T00:00:00.000Z",
+    });
+    return;
+  }
+
+  if (
+    request.method === "GET" &&
+    url.pathname === "/api/ocr/jobs/22222222-2222-4222-8222-222222222222"
+  ) {
+    sendJson(response, 200, {
+      id: "22222222-2222-4222-8222-222222222222",
+      status: "completed",
+      attemptCount: 1,
+      maxAttempts: 3,
+      attachmentId: "11111111-1111-4111-8111-111111111111",
+      errorMessage: null,
+      createdAt: "2026-10-18T00:00:00.000Z",
+      updatedAt: "2026-10-18T00:00:01.000Z",
+      result: {
+        title: "OCR invoice draft",
+        content: "Recognized invoice total: 42.00",
+        suggestedTags: ["Faktura", "Unknown suggestion"],
+      },
     });
     return;
   }
@@ -473,6 +508,30 @@ try {
       {
         name: "task29-browser-native-boundaries",
         setup(pluginBuild) {
+          pluginBuild.onResolve({ filter: /^expo-crypto$/ }, () => ({
+            path: "expo-crypto",
+            namespace: "task29",
+          }));
+          pluginBuild.onLoad(
+            { filter: /^expo-crypto$/, namespace: "task29" },
+            () => ({
+              loader: "js",
+              resolveDir: mobileDir,
+              contents: `export const randomUUID = () => crypto.randomUUID();`,
+            }),
+          );
+          pluginBuild.onResolve({ filter: /^@clerk\/expo$/ }, () => ({
+            path: "@clerk/expo",
+            namespace: "task29",
+          }));
+          pluginBuild.onLoad(
+            { filter: /^@clerk\/expo$/, namespace: "task29" },
+            () => ({
+              loader: "js",
+              resolveDir: mobileDir,
+              contents: `export const useAuth = () => ({ userId: "task29-browser-fixture" });`,
+            }),
+          );
           pluginBuild.onResolve({ filter: /^expo-image-picker$/ }, () => ({
             path: "expo-image-picker",
             namespace: "task29",

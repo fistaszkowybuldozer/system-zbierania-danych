@@ -37,7 +37,8 @@ import type {
   NotificationPreferencesUpdate,
   NotificationReadCursor,
   NotificationsResponse,
-  OcrResult,
+  OcrJobDetail,
+  OcrJobSummary,
   PreviewReportDefinitionBody,
   RecordBulkTagChangeInput,
   RecordBulkTagChangeResult,
@@ -2259,7 +2260,7 @@ export const useMarkNotificationsRead = <
 };
 
 /**
- * @summary Extract text from an image using AI vision (admin/operator only)
+ * @summary Create a durable OCR job from an image (admin/operator only)
  */
 export const getExtractTextFromImageUrl = () => {
   return `/api/ocr`;
@@ -2268,11 +2269,12 @@ export const getExtractTextFromImageUrl = () => {
 export const extractTextFromImage = async (
   extractTextFromImageBody: ExtractTextFromImageBody,
   options?: RequestInit,
-): Promise<OcrResult> => {
+): Promise<OcrJobSummary> => {
   const formData = new FormData();
   formData.append(`image`, extractTextFromImageBody.image);
+  formData.append(`idempotencyKey`, extractTextFromImageBody.idempotencyKey);
 
-  return customFetch<OcrResult>(getExtractTextFromImageUrl(), {
+  return customFetch<OcrJobSummary>(getExtractTextFromImageUrl(), {
     ...options,
     method: "POST",
     body: formData,
@@ -2332,7 +2334,7 @@ export type ExtractTextFromImageMutationError = ErrorType<
 >;
 
 /**
- * @summary Extract text from an image using AI vision (admin/operator only)
+ * @summary Create a durable OCR job from an image (admin/operator only)
  */
 export const useExtractTextFromImage = <
   TError = ErrorType<
@@ -2358,6 +2360,357 @@ export const useExtractTextFromImage = <
 > => {
   return useMutation(getExtractTextFromImageMutationOptions(options));
 };
+
+/**
+ * @summary List the authenticated user's recent OCR jobs
+ */
+export const getListOcrJobsUrl = () => {
+  return `/api/ocr/jobs`;
+};
+
+export const listOcrJobs = async (
+  options?: RequestInit,
+): Promise<OcrJobSummary[]> => {
+  return customFetch<OcrJobSummary[]>(getListOcrJobsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListOcrJobsQueryKey = () => {
+  return [`/api/ocr/jobs`] as const;
+};
+
+export const getListOcrJobsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listOcrJobs>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listOcrJobs>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListOcrJobsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listOcrJobs>>> = ({
+    signal,
+  }) => listOcrJobs({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listOcrJobs>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListOcrJobsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listOcrJobs>>
+>;
+export type ListOcrJobsQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse
+>;
+
+/**
+ * @summary List the authenticated user's recent OCR jobs
+ */
+
+export function useListOcrJobs<
+  TData = Awaited<ReturnType<typeof listOcrJobs>>,
+  TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listOcrJobs>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListOcrJobsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get an OCR job and its saved result
+ */
+export const getGetOcrJobUrl = (jobId: string) => {
+  return `/api/ocr/jobs/${jobId}`;
+};
+
+export const getOcrJob = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<OcrJobDetail> => {
+  return customFetch<OcrJobDetail>(getGetOcrJobUrl(jobId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetOcrJobQueryKey = (jobId: string) => {
+  return [`/api/ocr/jobs/${jobId}`] as const;
+};
+
+export const getGetOcrJobQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOcrJob>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOcrJob>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOcrJobQueryKey(jobId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOcrJob>>> = ({
+    signal,
+  }) => getOcrJob(jobId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!jobId,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOcrJob>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetOcrJobQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOcrJob>>
+>;
+export type GetOcrJobQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Get an OCR job and its saved result
+ */
+
+export function useGetOcrJob<
+  TData = Awaited<ReturnType<typeof getOcrJob>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOcrJob>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetOcrJobQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Retry a failed OCR job within its attempt limit
+ */
+export const getRetryOcrJobUrl = (jobId: string) => {
+  return `/api/ocr/jobs/${jobId}/retry`;
+};
+
+export const retryOcrJob = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<OcrJobSummary> => {
+  return customFetch<OcrJobSummary>(getRetryOcrJobUrl(jobId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRetryOcrJobMutationOptions = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryOcrJob>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryOcrJob>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  const mutationKey = ["retryOcrJob"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryOcrJob>>,
+    { jobId: string }
+  > = (props) => {
+    const { jobId } = props ?? {};
+
+    return retryOcrJob(jobId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryOcrJobMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryOcrJob>>
+>;
+
+export type RetryOcrJobMutationError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ErrorResponse
+>;
+
+/**
+ * @summary Retry a failed OCR job within its attempt limit
+ */
+export const useRetryOcrJob = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryOcrJob>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryOcrJob>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  return useMutation(getRetryOcrJobMutationOptions(options));
+};
+
+/**
+ * @summary Retrieve the private original image for an OCR job
+ */
+export const getGetOcrJobImageUrl = (jobId: string) => {
+  return `/api/ocr/jobs/${jobId}/image`;
+};
+
+export const getOcrJobImage = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getGetOcrJobImageUrl(jobId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetOcrJobImageQueryKey = (jobId: string) => {
+  return [`/api/ocr/jobs/${jobId}/image`] as const;
+};
+
+export const getGetOcrJobImageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOcrJobImage>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOcrJobImage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOcrJobImageQueryKey(jobId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOcrJobImage>>> = ({
+    signal,
+  }) => getOcrJobImage(jobId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!jobId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOcrJobImage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetOcrJobImageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOcrJobImage>>
+>;
+export type GetOcrJobImageQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Retrieve the private original image for an OCR job
+ */
+
+export function useGetOcrJobImage<
+  TData = Awaited<ReturnType<typeof getOcrJobImage>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOcrJobImage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetOcrJobImageQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary List all report definitions

@@ -76,6 +76,8 @@ function screenHarness(params = {}, options = {}) {
   const slots = [];
   let cursor = 0;
   let effects = [];
+  let effectCursor = 0;
+  const effectSlots = [];
   const calls = { saved: [], routes: [], dismissed: 0, tagRetries: 0 };
   const tagPicker = loadTagPicker({
     createElement(type, props, ...children) {
@@ -106,10 +108,27 @@ function screenHarness(params = {}, options = {}) {
     },
     useMemo(fn) { return fn(); },
     useCallback(fn) { return fn; },
-    useEffect(fn) { effects.push(fn); },
+    useEffect(fn, dependencies) {
+      const index = effectCursor++;
+      const previous = effectSlots[index];
+      const changed = !previous || !dependencies ||
+        dependencies.length !== previous.dependencies.length ||
+        dependencies.some((dependency, i) => !Object.is(dependency, previous.dependencies[i]));
+      if (!changed) return;
+      effects.push(() => {
+        previous?.cleanup?.();
+        const cleanup = fn();
+        effectSlots[index] = { dependencies, cleanup };
+      });
+    },
   };
   const mocks = {
     react: React,
+    "@clerk/expo": {
+      useAuth: () => ({
+        getToken: options.getToken ?? (async () => "test-session-token"),
+      }),
+    },
     "react-native": {
       ...Object.fromEntries(["ActivityIndicator", "Image", "Modal", "ScrollView", "Text",
         "TextInput", "TouchableOpacity", "View"].map((name) => [name, name])),
@@ -165,6 +184,7 @@ function screenHarness(params = {}, options = {}) {
   function render() {
     cursor = 0;
     effects = [];
+    effectCursor = 0;
     tree = module.exports.default();
     effects.forEach((fn) => fn());
     return tree;
@@ -212,6 +232,38 @@ test("shows original photo and saves corrected fields with source mobile and sel
   ]));
   assert.deepEqual(h.calls.routes, ["/"]);
   assert.equal(h.calls.dismissed, 1);
+});
+
+test("reopened OCR jobs wait for auth and use it for the original and zoomed photo", async () => {
+  let resolveToken;
+  const tokenPromise = new Promise((resolve) => { resolveToken = resolve; });
+  const imageUri = "https://app.example/api/ocr/jobs/job-123/image";
+  const h = screenHarness({
+    imageUri,
+    ocrJobId: "job-123",
+    attachmentId: "attachment-123",
+    ocrTitle: "Recovered OCR result",
+    ocrContent: "Recovered text",
+  }, { getToken: () => tokenPromise });
+
+  assert.equal(h.byId("verify-photo"), undefined);
+  assert.ok(h.byId("verify-photo-loading"));
+
+  resolveToken("private-image-token");
+  await tokenPromise;
+  await new Promise((resolve) => setImmediate(resolve));
+  h.render();
+  h.render();
+
+  const expectedSource = {
+    uri: imageUri,
+    headers: { Authorization: "Bearer private-image-token" },
+  };
+  assert.equal(JSON.stringify(h.byId("verify-photo").props.source), JSON.stringify(expectedSource));
+  assert.equal(h.byId("verify-title").props.value, "Recovered OCR result");
+  h.byId("verify-photo-zoom").props.onPress();
+  h.render();
+  assert.equal(JSON.stringify(h.byId("verify-zoom-photo").props.source), JSON.stringify(expectedSource));
 });
 
 test("rejects whitespace-only title without sending a record", async () => {

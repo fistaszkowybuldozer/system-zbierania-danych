@@ -96,6 +96,10 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "delete", "/records/:id", testAuth);
   mountRouteWithTestAuth(ocrRouter, apiRoutes, "post", "/ocr", testAuth);
+  mountRouteWithTestAuth(ocrRouter, apiRoutes, "get", "/ocr/jobs", testAuth);
+  mountRouteWithTestAuth(ocrRouter, apiRoutes, "get", "/ocr/jobs/:jobId", testAuth);
+  mountRouteWithTestAuth(ocrRouter, apiRoutes, "get", "/ocr/jobs/:jobId/image", testAuth);
+  mountRouteWithTestAuth(ocrRouter, apiRoutes, "post", "/ocr/jobs/:jobId/retry", testAuth);
   app.use("/api", apiRoutes);
   return app;
 }
@@ -687,14 +691,14 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         | undefined;
       sentImageDataUrl = content?.find((item) => item.type === "image_url")
         ?.image_url?.url;
-      if (providerCallCount === 3) {
+      if (providerCallCount === 3 || providerCallCount >= 5) {
         return Response.json(
           { error: { message: "test provider rejected the request" } },
           { status: 401 },
         );
       }
-      // The first response exercises malformed OCR output; the third provider
-      // response is an HTTP error. Each is followed by a fresh HTTP retry below.
+      // The first response exercises malformed output. Later HTTP errors test
+      // the durable retry path and the finite per-job attempt budget.
       return mockChatCompletion(
         providerCallCount === 1
           ? "not-json"
@@ -776,18 +780,43 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(providerCallCount, 0, "rejected uploads must not call AI");
 
     const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const uploadImage = async (authToken = token) => {
+    const uploadImage = async (
+      authToken = token,
+      key = randomUUID(),
+      bytes = imageBytes,
+    ) => {
       const form = new FormData();
       form.append(
         "image",
-        new Blob([imageBytes], { type: "image/png" }),
+        new Blob([bytes], { type: "image/png" }),
         "original-scan.png",
       );
+      form.append("idempotencyKey", key);
       return originalFetch(`${runningHttpServer.baseUrl}/ocr`, {
         method: "POST",
         headers: { "x-api-test-auth": authToken },
         body: form,
       });
+    };
+    const getOcrJob = (authToken: string, jobId: string) =>
+      originalFetch(`${runningHttpServer.baseUrl}/ocr/jobs/${jobId}`, {
+        headers: { "x-api-test-auth": authToken },
+      });
+    const waitForOcrJob = async (authToken: string, jobId: string) => {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const response = await getOcrJob(authToken, jobId);
+        assert.equal(response.status, 200);
+        const job = (await response.json()) as {
+          status: string;
+          attemptCount: number;
+          attachmentId: string;
+          result: null | { title: string; content: string; suggestedTags: string[] };
+          errorMessage: string | null;
+        };
+        if (job.status === "completed" || job.status === "retry_needed") return job;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.fail(`OCR job ${jobId} did not leave its active state`);
     };
 
     const viewerOcr = await uploadImage(viewerToken);
@@ -798,64 +827,126 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     );
     assert.equal(providerCallCount, 0, "denied OCR must not call AI");
 
-    const firstOcrAttempt = await uploadImage();
-    assert.equal(
-      firstOcrAttempt.status,
-      502,
-      "malformed provider JSON should surface as an OCR retry error",
-    );
-    assert.equal(providerCallCount, 1);
-    assert.equal(
-      (await db
-        .select({ id: recordSourceAttachmentsTable.id })
-        .from(recordSourceAttachmentsTable)
-        .where(eq(recordSourceAttachmentsTable.ownerId, userId))).length,
-      0,
-      "failed OCR must not create an orphaned staged image",
-    );
-
-    const retryOcrAttempt = await uploadImage();
-    assert.equal(retryOcrAttempt.status, 200, "a fresh multipart retry succeeds");
-    const ocrResult = (await retryOcrAttempt.json()) as {
-      title: string;
-      content: string;
-      suggestedTags: string[];
+    const firstJobKey = randomUUID();
+    const firstOcrAttempt = await uploadImage(token, firstJobKey);
+    assert.equal(firstOcrAttempt.status, 202, "upload returns an accepted job without waiting for OCR");
+    const createdJob = (await firstOcrAttempt.json()) as {
+      id: string;
+      status: string;
+      attemptCount: number;
       attachmentId: string;
     };
-    assert.equal(ocrResult.title, recordTitle);
-    assert.equal(ocrResult.content, "Invoice total: 42.00");
-    assert.deepEqual(ocrResult.suggestedTags, ["Invoice"]);
-    assert.match(ocrResult.attachmentId, /^[0-9a-f-]{36}$/i);
-    assert.equal(providerCallCount, 2);
+    assert.equal(createdJob.status, "pending");
+    assert.match(createdJob.id, /^[0-9a-f-]{36}$/i);
+    assert.equal(createdJob.attemptCount, 0);
+    const malformedJob = await waitForOcrJob(token, createdJob.id);
+    assert.equal(malformedJob.status, "retry_needed");
+    assert.equal(malformedJob.attemptCount, 1);
+    assert.ok(malformedJob.errorMessage);
+    assert.equal(providerCallCount, 1);
     assert.equal(
       sentImageDataUrl,
       `data:image/png;base64,${imageBytes.toString("base64")}`,
       "the uploaded multipart photo must reach the OCR provider unchanged",
     );
 
-    const providerErrorAttempt = await uploadImage();
+    const duplicateUpload = await uploadImage(token, firstJobKey);
+    assert.equal(duplicateUpload.status, 202);
     assert.equal(
-      providerErrorAttempt.status,
-      502,
-      "a provider HTTP error should surface as a retryable API failure",
+      ((await duplicateUpload.json()) as { id: string }).id,
+      createdJob.id,
+      "repeating the same upload key returns the original durable job",
     );
+    const mismatchedDuplicate = await uploadImage(
+      token,
+      firstJobKey,
+      Buffer.from([...imageBytes, 0x01]),
+    );
+    assert.equal(mismatchedDuplicate.status, 409, "the same key cannot represent a different image");
+    const foreignJob = await getOcrJob(otherOperatorToken, createdJob.id);
+    assert.equal(foreignJob.status, 404, "OCR results are isolated to their owner");
+    assert.equal(
+      (await originalFetch(`${runningHttpServer.baseUrl}/ocr/jobs`, {
+        headers: { "x-api-test-auth": viewerToken },
+      })).status,
+      403,
+      "viewers cannot inspect OCR jobs",
+    );
+    const ownJobsResponse = await originalFetch(`${runningHttpServer.baseUrl}/ocr/jobs`, {
+      headers: { "x-api-test-auth": token },
+    });
+    assert.equal(ownJobsResponse.status, 200);
+    assert.deepEqual(
+      ((await ownJobsResponse.json()) as { id: string }[]).map((job) => job.id),
+      [createdJob.id],
+    );
+    const imageResponse = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${createdJob.id}/image`,
+      { headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(imageResponse.status, 200, "the original image remains available after OCR failure");
+    assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), imageBytes);
+
+    const retryAccepted = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${createdJob.id}/retry`,
+      { method: "POST", headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(retryAccepted.status, 202);
+    const completedJob = await waitForOcrJob(token, createdJob.id);
+    assert.equal(completedJob.status, "completed");
+    assert.equal(completedJob.attemptCount, 2);
+    assert.equal(completedJob.result?.title, recordTitle);
+    assert.equal(completedJob.result?.content, "Invoice total: 42.00");
+    assert.deepEqual(completedJob.result?.suggestedTags, ["Invoice"]);
+    const ocrResult = {
+      ...completedJob.result!,
+      attachmentId: completedJob.attachmentId,
+    };
+    assert.equal(providerCallCount, 2);
+
+    const providerErrorAttempt = await uploadImage();
+    assert.equal(providerErrorAttempt.status, 202);
+    const providerErrorJob = (await providerErrorAttempt.json()) as { id: string };
+    const providerErrorResult = await waitForOcrJob(token, providerErrorJob.id);
+    assert.equal(providerErrorResult.status, "retry_needed");
+    assert.equal(providerErrorResult.attemptCount, 1);
     assert.equal(providerCallCount, 3);
+    const providerErrorRetry = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${providerErrorJob.id}/retry`,
+      { method: "POST", headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(providerErrorRetry.status, 202);
+    assert.equal((await waitForOcrJob(token, providerErrorJob.id)).status, "completed");
+    assert.equal(providerCallCount, 4);
+
+    const exhaustedResponse = await uploadImage();
+    assert.equal(exhaustedResponse.status, 202);
+    const exhaustedJob = (await exhaustedResponse.json()) as { id: string };
+    assert.equal((await waitForOcrJob(token, exhaustedJob.id)).status, "retry_needed");
+    for (const expectedAttempt of [2, 3]) {
+      const retry = await originalFetch(
+        `${runningHttpServer.baseUrl}/ocr/jobs/${exhaustedJob.id}/retry`,
+        { method: "POST", headers: { "x-api-test-auth": token } },
+      );
+      assert.equal(retry.status, 202);
+      const failed = await waitForOcrJob(token, exhaustedJob.id);
+      assert.equal(failed.status, "retry_needed");
+      assert.equal(failed.attemptCount, expectedAttempt);
+    }
+    const exhaustedAgain = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${exhaustedJob.id}/retry`,
+      { method: "POST", headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(exhaustedAgain.status, 409, "the fixed attempt budget prevents repeated AI calls");
+    assert.equal(providerCallCount, 7);
     assert.equal(
       (await db
         .select({ id: recordSourceAttachmentsTable.id })
         .from(recordSourceAttachmentsTable)
         .where(eq(recordSourceAttachmentsTable.ownerId, userId))).length,
-      1,
-      "a provider error must not create another staged image",
+      3,
+      "each durable job retains exactly one staged source image",
     );
-
-    const providerErrorRetry = await uploadImage();
-    assert.equal(
-      providerErrorRetry.status,
-      200,
-      "a new OCR request succeeds after the provider HTTP error",
-    );
-    assert.equal(providerCallCount, 4);
     const saveBody: {
       title: string;
       content: string;
