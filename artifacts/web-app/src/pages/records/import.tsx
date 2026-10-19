@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const MAX_FILE_BYTES = 256 * 1024;
@@ -30,12 +31,11 @@ type CsvRow = {
   rowNumber: number;
   values: string[];
 };
+type CsvField = "title" | "content" | "tags";
+type CsvMapping = Record<CsvField, number | null>;
 type CsvParseResult = {
+  headers: string[];
   rows: CsvRow[];
-  recognizedColumns: string[];
-  columnIndexes: { title: number; content?: number; tags?: number };
-  unrecognizedIndexes: number[];
-  columnCount: number;
 };
 
 function parseCsv(text: string): CsvParseResult {
@@ -125,9 +125,18 @@ function parseCsv(text: string): CsvParseResult {
 
   if (rows.length === 0) throw new Error("Plik CSV nie zawiera wiersza nagłówków.");
   const headerRow = rows.shift()!;
-  const normalizeHeader = (header: string) =>
-    header.trim().replace(/^\uFEFF/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const aliases: Record<string, "title" | "content" | "tags"> = {
+  return {
+    headers: headerRow.values.map((header) => header.trim().replace(/^\uFEFF/, "")),
+    rows: rows.map((row) => ({ ...row, values: [...row.values] })),
+  };
+}
+
+function normalizeHeader(header: string) {
+  return header.trim().replace(/^\uFEFF/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function getDefaultMapping(headers: string[]): CsvMapping {
+  const aliases: Record<string, CsvField> = {
     title: "title",
     tytul: "title",
     content: "content",
@@ -135,39 +144,32 @@ function parseCsv(text: string): CsvParseResult {
     tags: "tags",
     tagi: "tags",
   };
-  const mappedHeaders = headerRow.values.map((header) => aliases[normalizeHeader(header)]);
-  if (!mappedHeaders.includes("title")) {
-    throw new Error("Brak wymaganej kolumny title (lub tytuł).");
-  }
-  const recognizedColumns = [...new Set(mappedHeaders.filter(Boolean))] as string[];
-  if (new Set(mappedHeaders.filter(Boolean)).size !== mappedHeaders.filter(Boolean).length) {
-    throw new Error("Plik zawiera powtórzone kolumny title, content lub tags.");
-  }
-
-  const columnIndexes = {
-    title: mappedHeaders.indexOf("title"),
-    ...(mappedHeaders.includes("content") ? { content: mappedHeaders.indexOf("content") } : {}),
-    ...(mappedHeaders.includes("tags") ? { tags: mappedHeaders.indexOf("tags") } : {}),
-  };
+  const candidates: Record<CsvField, number[]> = { title: [], content: [], tags: [] };
+  headers.forEach((header, index) => {
+    const field = aliases[normalizeHeader(header)];
+    if (field) candidates[field].push(index);
+  });
   return {
-    recognizedColumns,
-    columnIndexes,
-    unrecognizedIndexes: mappedHeaders.flatMap((header, index) => header ? [] : [index]),
-    columnCount: mappedHeaders.length,
-    rows: rows.map((row) => {
-      const values = [...row.values];
-      while (values.length < mappedHeaders.length) values.push("");
-      return { ...row, values };
-    }),
+    title: candidates.title.length === 1 ? candidates.title[0] : null,
+    content: candidates.content.length === 1 ? candidates.content[0] : null,
+    tags: candidates.tags.length === 1 ? candidates.tags[0] : null,
   };
 }
 
-function asImportRows(parsed: CsvParseResult) {
+function asImportRows(parsed: CsvParseResult, mapping: CsvMapping) {
+  const mappedIndexes = new Set(
+    Object.values(mapping).filter((index): index is number => index !== null),
+  );
+  const unassignedIndexes = parsed.headers.flatMap((_, index) =>
+    mappedIndexes.has(index) ? [] : [index],
+  );
   return parsed.rows.map((row) => {
     const errors: string[] = [];
-    const title = row.values[parsed.columnIndexes.title] ?? "";
-    const content = row.values[parsed.columnIndexes.content ?? -1] ?? "";
-    const tagsText = row.values[parsed.columnIndexes.tags ?? -1] ?? "";
+    const values = [...row.values];
+    while (values.length < parsed.headers.length) values.push("");
+    const title = mapping.title === null ? "" : values[mapping.title] ?? "";
+    const content = mapping.content === null ? "" : values[mapping.content] ?? "";
+    const tagsText = mapping.tags === null ? "" : values[mapping.tags] ?? "";
     const tags = tagsText.split("|").map((tag) => tag.trim()).filter(Boolean);
     if (!title.trim()) errors.push("Tytuł jest wymagany.");
     if (title.trim().length > MAX_TITLE_LENGTH) errors.push("Tytuł przekracza 500 znaków.");
@@ -177,10 +179,17 @@ function asImportRows(parsed: CsvParseResult) {
       errors.push("Nazwa tagu przekracza 100 znaków.");
     }
     if (
-      parsed.unrecognizedIndexes.some((index) => row.values[index]?.trim()) ||
-      row.values.slice(parsed.columnCount).some((value) => value.trim())
+      unassignedIndexes.some((index) => values[index]?.trim()) ||
+      values.slice(parsed.headers.length).some((value) => value.trim())
     ) {
-      errors.push("Wiersz zawiera wartości w nierozpoznanych kolumnach.");
+      const unassignedNames = unassignedIndexes
+        .filter((index) => values[index]?.trim())
+        .map((index) => parsed.headers[index] || `kolumna ${index + 1}`);
+      errors.push(
+        unassignedNames.length > 0
+          ? `Dane w nieprzypisanych kolumnach: ${unassignedNames.join(", ")}.`
+          : "Wiersz zawiera dodatkowe wartości poza nagłówkami.",
+      );
     }
     return {
       rowNumber: row.rowNumber,
@@ -208,7 +217,12 @@ export default function RecordImport() {
   const importMutation = useImportRecords();
   const [previewRows, setPreviewRows] = useState<ImportPreviewRow[]>([]);
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
-  const [recognizedColumns, setRecognizedColumns] = useState<string[]>([]);
+  const [csvData, setCsvData] = useState<CsvParseResult | null>(null);
+  const [columnMapping, setColumnMapping] = useState<CsvMapping>({
+    title: null,
+    content: null,
+    tags: null,
+  });
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
   const [importResult, setImportResult] = useState<{
@@ -223,7 +237,8 @@ export default function RecordImport() {
     setImportResult(null);
     setPreviewRows([]);
     setSelectedRows(new Set());
-    setRecognizedColumns([]);
+    setCsvData(null);
+    setColumnMapping({ title: null, content: null, tags: null });
     setFileName(file?.name ?? "");
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
@@ -238,12 +253,52 @@ export default function RecordImport() {
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const parsed = parseCsv(text);
-      const localRows = asImportRows(parsed);
-      if (localRows.length === 0) throw new Error("Plik nie zawiera wierszy z danymi.");
-      if (localRows.length > MAX_DATA_ROWS) {
+      if (parsed.rows.length === 0) throw new Error("Plik nie zawiera wierszy z danymi.");
+      if (parsed.rows.length > MAX_DATA_ROWS) {
         throw new Error("Plik może zawierać maksymalnie 500 wierszy danych.");
       }
-      setRecognizedColumns(parsed.recognizedColumns);
+      setCsvData(parsed);
+      setColumnMapping(getDefaultMapping(parsed.headers));
+    } catch (error) {
+      setFileError(
+        error instanceof TypeError
+          ? "Plik nie jest poprawnym tekstem UTF-8."
+          : error instanceof Error
+            ? error.message
+            : "Nie udało się odczytać pliku CSV.",
+      );
+    }
+  };
+
+  const updateColumnMapping = (field: CsvField, value: string) => {
+    setColumnMapping((current) => ({
+      ...current,
+      [field]: value === "unassigned" ? null : Number(value),
+    }));
+    setPreviewRows([]);
+    setSelectedRows(new Set());
+    setImportResult(null);
+    setFileError("");
+  };
+
+  const handlePreview = async () => {
+    if (!csvData) return;
+    setFileError("");
+    setPreviewRows([]);
+    setSelectedRows(new Set());
+    setImportResult(null);
+    if (columnMapping.title === null) {
+      setFileError("Przypisz kolumnę tytułu przed podglądem.");
+      return;
+    }
+    const assignedIndexes = Object.values(columnMapping).filter((index) => index !== null);
+    if (new Set(assignedIndexes).size !== assignedIndexes.length) {
+      setFileError("Każde pole musi korzystać z innej kolumny.");
+      return;
+    }
+
+    try {
+      const localRows = asImportRows(csvData, columnMapping);
       const validRows = localRows.filter((row) => row.errors.length === 0);
       const serverRows: ImportPreviewRow[] = validRows.length > 0
         ? (await previewMutation.mutateAsync({
@@ -323,6 +378,14 @@ export default function RecordImport() {
   };
 
   const validCount = previewRows.filter((row) => row.status === "ready").length;
+  const mappingFields: { key: CsvField; label: string; required: boolean }[] = [
+    { key: "title", label: "Tytuł", required: true },
+    { key: "content", label: "Treść", required: false },
+    { key: "tags", label: "Tagi", required: false },
+  ];
+  const mappingIsUnique = new Set(
+    Object.values(columnMapping).filter((index) => index !== null),
+  ).size === Object.values(columnMapping).filter((index) => index !== null).length;
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
@@ -344,8 +407,9 @@ export default function RecordImport() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Nagłówki: <code>title,content,tags</code> lub <code>tytuł,treść,tagi</code>.
-            Treść i tagi są opcjonalne; tagi oddziel znakiem <code>|</code>. Tagi muszą już istnieć.
+            Wybierz plik CSV z nagłówkami. Rozpoznane nazwy zostaną wstępnie przypisane;
+            pozostałe kolumny możesz przypisać ręcznie. Treść i tagi są opcjonalne;
+            tagi oddziel znakiem <code>|</code>. Tagi muszą już istnieć.
             Limit: 256 KiB i 500 wierszy danych.
           </p>
           <div className="space-y-2">
@@ -359,18 +423,71 @@ export default function RecordImport() {
             />
           </div>
           {fileName && <p className="text-sm text-muted-foreground">{fileName}</p>}
+          {csvData && (
+            <div className="space-y-4 rounded-md border p-4">
+              <div>
+                <h2 className="font-medium">Dopasuj kolumny</h2>
+                <p className="text-sm text-muted-foreground">
+                  Kolumny bez przypisania nie zostaną zaimportowane. Wiersz z danymi w takiej kolumnie będzie oznaczony jako błąd.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {mappingFields.map(({ key, label, required }) => (
+                  <div key={key} className="space-y-2">
+                    <Label htmlFor={`csv-map-${key}`}>
+                      {label}{required ? " (wymagane)" : " (opcjonalne)"}
+                    </Label>
+                    <Select
+                      value={columnMapping[key] === null ? "unassigned" : String(columnMapping[key])}
+                      onValueChange={(value) => updateColumnMapping(key, value)}
+                      disabled={previewMutation.isPending || importMutation.isPending}
+                    >
+                      <SelectTrigger id={`csv-map-${key}`}>
+                        <SelectValue placeholder="Wybierz kolumnę" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">
+                          {required ? "Wybierz kolumnę" : "Nie przypisuj"}
+                        </SelectItem>
+                        {csvData.headers.map((header, index) => {
+                          const usedByAnotherField = mappingFields.some(
+                            (field) => field.key !== key && columnMapping[field.key] === index,
+                          );
+                          return (
+                            <SelectItem
+                              key={index}
+                              value={String(index)}
+                              disabled={usedByAnotherField}
+                            >
+                              {header || "(bez nazwy)"} — kolumna {index + 1}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+              </div>
+              <Button
+                onClick={() => void handlePreview()}
+                disabled={
+                  columnMapping.title === null ||
+                  !mappingIsUnique ||
+                  previewMutation.isPending ||
+                  importMutation.isPending
+                }
+              >
+                {previewMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Pokaż podgląd
+              </Button>
+            </div>
+          )}
           {previewMutation.isPending && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Sprawdzanie wierszy i tagów…
             </div>
           )}
           {fileError && <p role="alert" className="text-sm text-destructive">{fileError}</p>}
-          {recognizedColumns.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Rozpoznane kolumny:</span>
-              {recognizedColumns.map((column) => <Badge key={column} variant="outline">{column}</Badge>)}
-            </div>
-          )}
         </CardContent>
       </Card>
 
