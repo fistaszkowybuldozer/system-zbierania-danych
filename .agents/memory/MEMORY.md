@@ -1,6 +1,7 @@
 - [Drizzle role schema safety](db-schema-push-enum-blocker.md) — verify database identity before pushes; avoid destructive diffs and use Publish for production schema changes.
 - [React type alignment](web-app-typecheck-preexisting-errors.md) — align web and shared JSX types with Expo's React minor; duplicate ref types cannot be fixed by runtime deduplication.
 - [API database test bundling](api-database-test-bundling.md) — bundled API tests need the Pino transport plugin and CommonJS output; use the pg client for direct constraint probes.
+- [API test database isolation](api-db-test-environment.md) — when environment flags conflict, verify the actual database target before running mutating API integration tests.
 - [Notification cursor precision](notification-cursor-precision.md) — acknowledge the exact server snapshot string; JavaScript Date loses PostgreSQL microseconds.
 - [Offline auth and retries](offline-auth-and-retries.md) — native cold starts need cached auth resources; uncertain writes must retain their original retry identifiers.
 - [Mobile device test scheduling](mobile-device-test-scheduling.md) — queue device tests and run them only after the user says they are ready.

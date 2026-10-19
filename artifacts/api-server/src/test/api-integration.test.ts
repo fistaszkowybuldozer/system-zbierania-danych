@@ -163,6 +163,8 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   const recordTitle = `api-integration-record-${suffix}`;
   const csvExistingTitle = `csv-existing-${suffix}`;
   const csvImportedTitle = `csv-imported-${suffix}`;
+  const concurrentCsvImportedTitle = `csv-concurrent-import-${suffix}`;
+  const concurrentCsvImportedContent = "same content in concurrent imports";
   const csvTagName = `csv-tag-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
   const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
@@ -379,6 +381,76 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(importedHistory.length, 1);
     assert.equal(importedHistory[0].action, "created");
     assert.equal(importedHistory[0].userId, userId);
+
+    const concurrentImportRows = [{
+      rowNumber: 2,
+      title: concurrentCsvImportedTitle,
+      content: concurrentCsvImportedContent,
+      tagIds: [],
+    }];
+    const concurrentImportResponses = await Promise.all([
+      commitCsvImport(token, concurrentImportRows),
+      commitCsvImport(token, concurrentImportRows),
+    ]);
+    assert.deepEqual(
+      concurrentImportResponses.map(({ status }) => status),
+      [200, 200],
+      "both concurrent import requests should finish successfully",
+    );
+    const concurrentImportResults = await Promise.all(
+      concurrentImportResponses.map(async (response) =>
+        await response.json() as {
+          created: number;
+          skipped: number;
+          errors: number;
+          rows: {
+            status: string;
+            message: string | null;
+            recordId: number | null;
+          }[];
+        },
+      ),
+    );
+    const concurrentImportRowResults = concurrentImportResults.flatMap(
+      ({ rows }) => rows,
+    );
+    for (const row of concurrentImportRowResults) {
+      if (row.status === "created" && row.recordId !== null) {
+        savedRecordIds.push(row.recordId);
+      }
+    }
+    assert.deepEqual(
+      concurrentImportResults.reduce(
+        (totals, result) => ({
+          created: totals.created + result.created,
+          skipped: totals.skipped + result.skipped,
+          errors: totals.errors + result.errors,
+        }),
+        { created: 0, skipped: 0, errors: 0 },
+      ),
+      { created: 1, skipped: 1, errors: 0 },
+      "exactly one concurrent import creates the record and the other skips it",
+    );
+    const skippedConcurrentRow = concurrentImportRowResults.find(
+      ({ status }) => status === "skipped_duplicate",
+    );
+    assert.match(
+      skippedConcurrentRow?.message ?? "",
+      /już istnieje/i,
+      "the skipped result clearly identifies the duplicate",
+    );
+    const concurrentImportedRecords = await db
+      .select({ id: recordsTable.id })
+      .from(recordsTable)
+      .where(and(
+        eq(recordsTable.title, concurrentCsvImportedTitle),
+        eq(recordsTable.content, concurrentCsvImportedContent),
+      ));
+    assert.equal(
+      concurrentImportedRecords.length,
+      1,
+      "parallel import requests must leave exactly one matching record",
+    );
 
     const bulkRecordIds = [existingCsvRecordJson.id, importedRecordId];
     const bulkChangeTag = (authToken: string, body: unknown) =>
@@ -1183,6 +1255,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
             recordTitle,
             `${recordTitle}-changed`,
             foreignOwnerTitle,
+            concurrentCsvImportedTitle,
           ]),
         ),
       );
