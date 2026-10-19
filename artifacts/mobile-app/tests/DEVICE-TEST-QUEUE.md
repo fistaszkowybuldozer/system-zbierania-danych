@@ -11,13 +11,16 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 - **Status:** oczekuje na gotowość użytkownika; niezweryfikowany na urządzeniu.
 - **Zakres:** rzeczywiste logowanie online, zapis zasobów Clerk, wymuszone
   zamknięcie i start w trybie samolotowym, zapis wielu rekordów, ponowne
-  uruchomienie i synchronizacja dokładnie jednego rekordu na zapis; wygasła
-  sesja; zmiana konta i izolacja danych.
+  uruchomienie i synchronizacja dokładnie jednego rekordu na zapis; unieważnienie
+  sesji A przy oczekujących zapisach i odzyskanie ich po ponownym logowaniu;
+  przełączenie A → B → A z zimnymi startami oraz potwierdzeniem izolacji kolejek
+  i danych między kontami.
 - **Platformy:** fizyczne iOS i Android.
 - **Instrukcja i kryteria akceptacji:** `offline-native/README.md`.
 - **Automatyzacja:** `offline-native/flows/` oraz
   `offline-native/server-count.sql`.
-- **Wynik:** do uzupełnienia po uruchomieniu testu.
+- **Wynik:** osobny, zanonimizowany raport dla iOS i Androida do uzupełnienia po
+  uruchomieniu testu; do tego czasu test pozostaje niezweryfikowany.
 
 ## Zasada dodawania kolejnych testów
 
