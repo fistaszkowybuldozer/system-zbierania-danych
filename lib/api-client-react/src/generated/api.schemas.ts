@@ -277,6 +277,20 @@ export interface RecordImportResponse {
   rows: RecordImportItemResult[];
 }
 
+export type RecordBulkTagChangeInputSelection =
+  | {
+      /**
+       * @minItems 1
+       * @maxItems 200
+       */
+      recordIds: number[];
+    }
+  | {
+      filters: RecordViewFilters;
+      /** @maxItems 200 */
+      excludedRecordIds?: number[];
+    };
+
 export type RecordBulkTagChangeInputAction =
   (typeof RecordBulkTagChangeInputAction)[keyof typeof RecordBulkTagChangeInputAction];
 
@@ -286,11 +300,7 @@ export const RecordBulkTagChangeInputAction = {
 } as const;
 
 export interface RecordBulkTagChangeInput {
-  /**
-   * @minItems 1
-   * @maxItems 200
-   */
-  recordIds: number[];
+  selection: RecordBulkTagChangeInputSelection;
   /**
    * @minimum 1
    * @maximum 2147483647

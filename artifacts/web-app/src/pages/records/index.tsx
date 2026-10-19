@@ -56,6 +56,8 @@ export default function RecordsList() {
   const [viewEditorMode, setViewEditorMode] = useState<"save" | "rename" | null>(null);
   const [viewName, setViewName] = useState("");
   const [selectedRecordIds, setSelectedRecordIds] = useState<number[]>([]);
+  const [allMatchingSelected, setAllMatchingSelected] = useState(false);
+  const [excludedRecordIds, setExcludedRecordIds] = useState<number[]>([]);
   const [bulkTagId, setBulkTagId] = useState("none");
   const limit = 20;
 
@@ -114,8 +116,13 @@ export default function RecordsList() {
   const canEdit = me?.role === "administrator" || me?.role === "operator";
   const visibleRecords = data?.records ?? [];
   const selectedVisibleCount = visibleRecords.filter((record) =>
-    selectedRecordIds.includes(record.id),
+    allMatchingSelected
+      ? !excludedRecordIds.includes(record.id)
+      : selectedRecordIds.includes(record.id),
   ).length;
+  const selectedCount = allMatchingSelected
+    ? Math.max(0, (data?.total ?? 0) - excludedRecordIds.length)
+    : selectedRecordIds.length;
   const allVisibleSelected =
     visibleRecords.length > 0 && selectedVisibleCount === visibleRecords.length;
   const someVisibleSelected =
@@ -137,16 +144,22 @@ export default function RecordsList() {
     ...(dateTo ? { to: dateTo } : {}),
   });
 
+  const clearSelection = () => {
+    setSelectedRecordIds([]);
+    setAllMatchingSelected(false);
+    setExcludedRecordIds([]);
+  };
+
   const updateFilter = (update: () => void) => {
     update();
     setPage(1);
-    setSelectedRecordIds([]);
+    clearSelection();
   };
 
   const applySavedView = (value: string) => {
     if (value === "none") {
       setSelectedViewId(null);
-      setSelectedRecordIds([]);
+      clearSelection();
       return;
     }
     const view = savedViews.find((item) => item.id === Number(value));
@@ -157,7 +170,7 @@ export default function RecordsList() {
     setDateTo(view.filters.to ?? "");
     setSelectedViewId(view.id);
     setPage(1);
-    setSelectedRecordIds([]);
+    clearSelection();
   };
 
   const saveCurrentView = () => {
@@ -185,15 +198,75 @@ export default function RecordsList() {
     setDateTo("");
     setSelectedViewId(null);
     setPage(1);
+    clearSelection();
+  };
+
+  const selectAllMatching = () => {
     setSelectedRecordIds([]);
+    setExcludedRecordIds([]);
+    setAllMatchingSelected(true);
+  };
+
+  const toggleRecordSelection = (recordId: number, checked: boolean | "indeterminate") => {
+    const shouldSelect = checked === true;
+    if (allMatchingSelected) {
+      if (shouldSelect) {
+        setExcludedRecordIds((current) => current.filter((id) => id !== recordId));
+      } else {
+        if (
+          !excludedRecordIds.includes(recordId) &&
+          excludedRecordIds.length >= MAX_BULK_RECORDS
+        ) {
+          toast({
+            title: "Nie można pominąć kolejnego rekordu.",
+            description: "Można wykluczyć najwyżej 200 rekordów z zaznaczonego zestawu.",
+            variant: "destructive",
+          });
+          return;
+        }
+        setExcludedRecordIds((current) => {
+          if (current.includes(recordId)) return current;
+          return [...current, recordId];
+        });
+      }
+      return;
+    }
+
+    setSelectedRecordIds((current) => {
+      if (shouldSelect) {
+        if (current.includes(recordId)) return current;
+        if (current.length >= MAX_BULK_RECORDS) return current;
+        return [...current, recordId];
+      }
+      return current.filter((id) => id !== recordId);
+    });
   };
 
   const toggleVisibleRecords = (checked: boolean | "indeterminate") => {
     const visibleIds = visibleRecords.map((record) => record.id);
+    if (allMatchingSelected) {
+      if (checked === true) {
+        setExcludedRecordIds((current) => current.filter((id) => !visibleIds.includes(id)));
+        return;
+      }
+      const newIds = visibleIds.filter((id) => !excludedRecordIds.includes(id));
+      if (excludedRecordIds.length + newIds.length > MAX_BULK_RECORDS) {
+        toast({
+          title: "Nie można pominąć wszystkich widocznych rekordów.",
+          description: "Można wykluczyć najwyżej 200 rekordów z zaznaczonego zestawu.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setExcludedRecordIds([...excludedRecordIds, ...newIds]);
+      return;
+    }
+
     if (checked === true) {
       const newIds = visibleIds.filter((id) => !selectedRecordIds.includes(id));
       if (selectedRecordIds.length + newIds.length > MAX_BULK_RECORDS) {
         setSelectedRecordIds(visibleIds);
+        setExcludedRecordIds([]);
         toast({
           title: "Zaznaczono widoczne rekordy.",
           description: "Pozostałe zaznaczenie wyczyszczono, aby nie przekroczyć limitu 200 rekordów.",
@@ -209,22 +282,34 @@ export default function RecordsList() {
   };
 
   const changeSelectedTag = async (action: "add" | "remove") => {
-    if (bulkTagId === "none" || selectedRecordIds.length === 0) return;
+    if (bulkTagId === "none" || selectedCount === 0) return;
     const recordIds = selectedRecordIds;
+    const selection = allMatchingSelected
+      ? { filters: currentFilters(), excludedRecordIds }
+      : { recordIds };
     try {
       const result = await bulkChangeTag.mutateAsync({
-        data: { recordIds, tagId: Number(bulkTagId), action },
+        data: { selection, tagId: Number(bulkTagId), action },
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() }),
+        ...(allMatchingSelected
+          ? [
+              queryClient.invalidateQueries({
+                predicate: (query) =>
+                  typeof query.queryKey[0] === "string" &&
+                  query.queryKey[0].startsWith("/api/records/"),
+              }),
+            ]
+          : []),
         ...recordIds.flatMap((id) => [
           queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) }),
           queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) }),
         ]),
       ]);
-      setSelectedRecordIds([]);
+      clearSelection();
       setBulkTagId("none");
       toast({
         title: action === "add" ? "Tag został dodany." : "Tag został usunięty.",
@@ -440,11 +525,48 @@ export default function RecordsList() {
           </div>
         </CardHeader>
         <CardContent>
-          {canEdit && selectedRecordIds.length > 0 && (
+          {canEdit && (data?.total ?? 0) > 0 && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                {allMatchingSelected
+                  ? excludedRecordIds.length === 0
+                    ? `Zaznaczono cały zestaw: ${data?.total ?? 0} rekordów pasujących do filtrów.`
+                    : `Zaznaczono ${selectedCount} z ${data?.total ?? 0} rekordów pasujących do filtrów; pominięto ${excludedRecordIds.length}.`
+                  : "Zaznaczenie pola w tabeli obejmuje tylko widoczne rekordy."}
+              </p>
+              {allMatchingSelected ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={clearSelection}
+                  disabled={bulkChangeTag.isPending}
+                >
+                  Odznacz cały zestaw
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={selectAllMatching}
+                  disabled={bulkChangeTag.isPending}
+                >
+                  Zaznacz wszystkie {data?.total ?? 0} pasujące rekordy
+                </Button>
+              )}
+            </div>
+          )}
+          {canEdit && selectedCount > 0 && (
             <div className="mb-4 flex flex-wrap items-end gap-3 rounded-md border bg-muted/30 p-3">
               <p className="mr-auto self-center text-sm font-medium" aria-live="polite">
-                Zaznaczono: {selectedRecordIds.length}
-                {selectedRecordIds.length === MAX_BULK_RECORDS && (
+                Zaznaczono: {selectedCount}
+                {allMatchingSelected && (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    {excludedRecordIds.length === 0
+                      ? "Cały wynik filtrowania"
+                      : `Wynik z wyjątkami (${excludedRecordIds.length} pominięto)`}
+                  </span>
+                )}
+                {!allMatchingSelected && selectedRecordIds.length === MAX_BULK_RECORDS && (
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
                     Maksymalnie 200 rekordów naraz.
                   </span>
@@ -508,7 +630,15 @@ export default function RecordsList() {
                                 : false
                           }
                           onCheckedChange={toggleVisibleRecords}
-                          disabled={visibleRecords.length === 0 || bulkChangeTag.isPending}
+                          disabled={
+                            visibleRecords.length === 0 ||
+                            bulkChangeTag.isPending ||
+                            (allMatchingSelected &&
+                              excludedRecordIds.length + visibleRecords.filter(
+                                (record) => !excludedRecordIds.includes(record.id),
+                              ).length > MAX_BULK_RECORDS &&
+                              !allVisibleSelected)
+                          }
                         />
                       </TableHead>
                     )}
@@ -533,17 +663,20 @@ export default function RecordsList() {
                           <TableCell>
                             <Checkbox
                               aria-label={`Zaznacz rekord: ${record.title}`}
-                              checked={selectedRecordIds.includes(record.id)}
+                              checked={
+                                allMatchingSelected
+                                  ? !excludedRecordIds.includes(record.id)
+                                  : selectedRecordIds.includes(record.id)
+                              }
                               onCheckedChange={(checked) =>
-                                setSelectedRecordIds((current) =>
-                                  checked === true
-                                    ? [...new Set([...current, record.id])]
-                                    : current.filter((id) => id !== record.id),
-                                )
+                                toggleRecordSelection(record.id, checked)
                               }
                               disabled={
                                 bulkChangeTag.isPending ||
-                                (!selectedRecordIds.includes(record.id) &&
+                                (allMatchingSelected
+                                  ? !excludedRecordIds.includes(record.id) &&
+                                    excludedRecordIds.length >= MAX_BULK_RECORDS
+                                  : !selectedRecordIds.includes(record.id) &&
                                   selectedRecordIds.length >= MAX_BULK_RECORDS)
                               }
                             />

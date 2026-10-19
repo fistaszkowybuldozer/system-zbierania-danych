@@ -423,17 +423,47 @@ export const ImportRecordsResponse = zod.object({
 /**
  * @summary Add or remove one existing tag on multiple records
  */
-export const bulkChangeRecordTagBodyRecordIdsItemMax = 2147483647;
+export const bulkChangeRecordTagBodySelectionOneRecordIdsItemMax = 2147483647;
 
-export const bulkChangeRecordTagBodyRecordIdsMax = 200;
+export const bulkChangeRecordTagBodySelectionOneRecordIdsMax = 200;
+
+export const bulkChangeRecordTagBodySelectionTwoExcludedRecordIdsItemMax = 2147483647;
+
+export const bulkChangeRecordTagBodySelectionTwoExcludedRecordIdsMax = 200;
 
 export const bulkChangeRecordTagBodyTagIdMax = 2147483647;
 
 export const BulkChangeRecordTagBody = zod.object({
-  recordIds: zod
-    .array(zod.number().min(1).max(bulkChangeRecordTagBodyRecordIdsItemMax))
-    .min(1)
-    .max(bulkChangeRecordTagBodyRecordIdsMax),
+  selection: zod.union([
+    zod.object({
+      recordIds: zod
+        .array(
+          zod
+            .number()
+            .min(1)
+            .max(bulkChangeRecordTagBodySelectionOneRecordIdsItemMax),
+        )
+        .min(1)
+        .max(bulkChangeRecordTagBodySelectionOneRecordIdsMax),
+    }),
+    zod.object({
+      filters: zod.object({
+        source: zod.enum(["web_form", "mobile", "api"]).optional(),
+        tagId: zod.number().min(1).optional(),
+        from: zod.coerce.date().optional(),
+        to: zod.coerce.date().optional(),
+      }),
+      excludedRecordIds: zod
+        .array(
+          zod
+            .number()
+            .min(1)
+            .max(bulkChangeRecordTagBodySelectionTwoExcludedRecordIdsItemMax),
+        )
+        .max(bulkChangeRecordTagBodySelectionTwoExcludedRecordIdsMax)
+        .optional(),
+    }),
+  ]),
   tagId: zod.number().min(1).max(bulkChangeRecordTagBodyTagIdMax),
   action: zod.enum(["add", "remove"]),
 });

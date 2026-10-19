@@ -11,7 +11,7 @@ import {
   usersTable,
   type RecordChangeSet,
 } from "@workspace/db/schema";
-import { eq, and, inArray, sql, desc, gte, lte, isNull, asc } from "drizzle-orm";
+import { eq, and, inArray, notInArray, gt, sql, desc, gte, lte, isNull, asc, type SQL } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { recordActivityWriteLock } from "../lib/record-activity-lock";
 import { z } from "zod";
@@ -25,14 +25,51 @@ const router: IRouter = Router();
 
 type TagRef = { id: number; name: string; color: string };
 const tagIdSchema = z.number().int().positive().max(2_147_483_647);
+const recordFiltersSchema = z.object({
+  tagId: tagIdSchema.optional(),
+  source: z.enum(["web_form", "mobile", "api"]).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+}).strict();
+const recordSelectionSchema = z.union([
+  z.object({
+    recordIds: z.array(tagIdSchema).min(1).max(200).refine(
+      (ids) => new Set(ids).size === ids.length,
+      "Record IDs must be unique",
+    ),
+  }).strict(),
+  z.object({
+    filters: recordFiltersSchema,
+    excludedRecordIds: z.array(tagIdSchema).max(200).default([]).refine(
+      (ids) => new Set(ids).size === ids.length,
+      "Excluded record IDs must be unique",
+    ),
+  }).strict(),
+]);
 const recordBulkTagChangeSchema = z.object({
-  recordIds: z.array(tagIdSchema).min(1).max(200).refine(
-    (ids) => new Set(ids).size === ids.length,
-    "Record IDs must be unique",
-  ),
+  selection: recordSelectionSchema,
   tagId: tagIdSchema,
   action: z.enum(["add", "remove"]),
 }).strict();
+
+function buildRecordFilterConditions(filters: z.infer<typeof recordFiltersSchema>): SQL[] {
+  const conditions: SQL[] = [];
+  if (filters.source) conditions.push(eq(recordsTable.source, filters.source));
+  if (filters.from) conditions.push(gte(recordsTable.createdAt, filters.from));
+  if (filters.to) conditions.push(lte(recordsTable.createdAt, filters.to));
+  if (filters.tagId !== undefined) {
+    conditions.push(
+      inArray(
+        recordsTable.id,
+        db
+          .select({ recordId: recordTagsTable.recordId })
+          .from(recordTagsTable)
+          .where(eq(recordTagsTable.tagId, filters.tagId)),
+      ),
+    );
+  }
+  return conditions;
+}
 
 type CreateRecordInput = {
   title: string;
@@ -665,7 +702,7 @@ router.post(
       return;
     }
 
-    const { recordIds, tagId, action } = parsed.data;
+    const { selection, tagId, action } = parsed.data;
     const result = await db.transaction(async (tx) => {
       await tx.execute(recordActivityWriteLock);
       const [tag] = await tx
@@ -676,31 +713,28 @@ router.post(
         .limit(1);
       if (!tag) return { status: "invalid-tag" as const };
 
-      const records = await tx
-        .select({ id: recordsTable.id, title: recordsTable.title })
-        .from(recordsTable)
-        .where(inArray(recordsTable.id, recordIds))
-        .orderBy(asc(recordsTable.id))
-        .for("update");
-      if (records.length !== recordIds.length) {
-        return { status: "missing-records" as const };
-      }
-
-      const linkedRows = await tx
-        .select({ recordId: recordTagsTable.recordId })
-        .from(recordTagsTable)
-        .where(
-          and(
-            inArray(recordTagsTable.recordId, recordIds),
-            eq(recordTagsTable.tagId, tagId),
-          ),
+      let requestedCount = 0;
+      let changedCount = 0;
+      const processBatch = async (records: { id: number; title: string }[]) => {
+        if (records.length === 0) return;
+        requestedCount += records.length;
+        const ids = records.map((record) => record.id);
+        const linkedRows = await tx
+          .select({ recordId: recordTagsTable.recordId })
+          .from(recordTagsTable)
+          .where(
+            and(
+              inArray(recordTagsTable.recordId, ids),
+              eq(recordTagsTable.tagId, tagId),
+            ),
+          );
+        const linkedIds = new Set(linkedRows.map((row) => row.recordId));
+        const changedRecords = records.filter((record) =>
+          action === "add" ? !linkedIds.has(record.id) : linkedIds.has(record.id),
         );
-      const linkedIds = new Set(linkedRows.map((row) => row.recordId));
-      const changedRecords = records.filter((record) =>
-        action === "add" ? !linkedIds.has(record.id) : linkedIds.has(record.id),
-      );
+        if (changedRecords.length === 0) return;
 
-      if (changedRecords.length > 0) {
+        changedCount += changedRecords.length;
         const changedIds = changedRecords.map((record) => record.id);
         if (action === "add") {
           await tx
@@ -740,15 +774,48 @@ router.post(
             createdAt: sql`clock_timestamp()`,
           })),
         );
+      };
+
+      if ("recordIds" in selection) {
+        const records = await tx
+          .select({ id: recordsTable.id, title: recordsTable.title })
+          .from(recordsTable)
+          .where(inArray(recordsTable.id, selection.recordIds))
+          .orderBy(asc(recordsTable.id))
+          .for("update");
+        if (records.length !== selection.recordIds.length) {
+          return { status: "missing-records" as const };
+        }
+        await processBatch(records);
+      } else {
+        const filters = buildRecordFilterConditions(selection.filters);
+        const conditions = [...filters];
+        if (selection.excludedRecordIds.length > 0) {
+          conditions.push(notInArray(recordsTable.id, selection.excludedRecordIds));
+        }
+
+        let lastRecordId = 0;
+        while (true) {
+          const records = await tx
+            .select({ id: recordsTable.id, title: recordsTable.title })
+            .from(recordsTable)
+            .where(and(...conditions, gt(recordsTable.id, lastRecordId)))
+            .orderBy(asc(recordsTable.id))
+            .limit(500)
+            .for("update");
+          if (records.length === 0) break;
+          await processBatch(records);
+          lastRecordId = records[records.length - 1].id;
+        }
       }
 
       return {
         status: "ok" as const,
-        requestedCount: records.length,
-        changedCount: changedRecords.length,
-        unchangedCount: records.length - changedRecords.length,
+        requestedCount,
+        changedCount,
+        unchangedCount: requestedCount - changedCount,
       };
-    });
+    }, { isolationLevel: "repeatable read" });
 
     if (result.status === "invalid-tag") {
       res.status(400).json({ error: "One or more tag IDs are invalid" });

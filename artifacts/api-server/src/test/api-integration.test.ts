@@ -463,7 +463,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         body: JSON.stringify(body),
       });
     const bulkBody = {
-      recordIds: bulkRecordIds,
+      selection: { recordIds: bulkRecordIds },
       tagId: csvTagId,
       action: "add",
     };
@@ -485,7 +485,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     ).length;
     const invalidBulkRecords = await bulkChangeTag(token, {
       ...bulkBody,
-      recordIds: [existingCsvRecordJson.id, 2_147_483_647],
+      selection: { recordIds: [existingCsvRecordJson.id, 2_147_483_647] },
     });
     assert.equal(invalidBulkRecords.status, 404);
     assert.equal(
@@ -515,7 +515,9 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(
       (await bulkChangeTag(token, {
         ...bulkBody,
-        recordIds: [existingCsvRecordJson.id, existingCsvRecordJson.id],
+        selection: {
+          recordIds: [existingCsvRecordJson.id, existingCsvRecordJson.id],
+        },
       })).status,
       400,
       "duplicate record IDs are rejected",
@@ -548,6 +550,32 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       1,
       "records already carrying the requested tag do not get another history entry",
     );
+
+    const filterBulkResponse = await bulkChangeTag(token, {
+      selection: { filters: { tagId: csvTagId } },
+      tagId: csvTagId,
+      action: "add",
+    });
+    assert.equal(filterBulkResponse.status, 200);
+    assert.deepEqual(await filterBulkResponse.json(), {
+      requestedCount: 2,
+      changedCount: 0,
+      unchangedCount: 2,
+    }, "filter selection applies to every matching record without sending their IDs");
+    const excludedFilterBulkResponse = await bulkChangeTag(token, {
+      selection: {
+        filters: { tagId: csvTagId },
+        excludedRecordIds: [importedRecordId],
+      },
+      tagId: csvTagId,
+      action: "add",
+    });
+    assert.equal(excludedFilterBulkResponse.status, 200);
+    assert.deepEqual(await excludedFilterBulkResponse.json(), {
+      requestedCount: 1,
+      changedCount: 0,
+      unchangedCount: 1,
+    }, "filter selection can exclude a bounded set of records");
 
     const bulkRemoveResponse = await bulkChangeTag(administratorToken, {
       ...bulkBody,
