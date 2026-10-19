@@ -24,9 +24,10 @@ const createRecordViewSchema = z.object({
   filters: filtersSchema,
 }).strict();
 
-const renameRecordViewSchema = z.object({
-  name: z.string().trim().min(1).max(100),
-}).strict();
+const updateRecordViewSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  filters: filtersSchema.optional(),
+}).strict().refine((value) => Object.keys(value).length > 0);
 
 function parseId(value: string | string[]): number | null {
   const id = Number(Array.isArray(value) ? value[0] : value);
@@ -62,7 +63,7 @@ router.put("/record-views/:id", requireAuth, async (req, res): Promise<void> => 
     res.status(400).json({ error: "Invalid record view id" });
     return;
   }
-  const parsed = renameRecordViewSchema.safeParse(req.body);
+  const parsed = updateRecordViewSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.flatten() });
     return;
@@ -70,7 +71,7 @@ router.put("/record-views/:id", requireAuth, async (req, res): Promise<void> => 
 
   const [view] = await db
     .update(recordViewsTable)
-    .set({ name: parsed.data.name, updatedAt: new Date() })
+    .set({ ...parsed.data, updatedAt: new Date() })
     .where(and(
       eq(recordViewsTable.id, id),
       eq(recordViewsTable.ownerId, req.userId!),

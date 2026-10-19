@@ -14,7 +14,7 @@ import {
   useListRecordViews,
   useListRecords,
   useListTags,
-  useRenameRecordView,
+  useUpdateRecordView,
 } from "@workspace/api-client-react";
 import type { RecordSource, RecordViewFilters } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,6 +34,15 @@ import { useToast } from "@/hooks/use-toast";
 import { Checkbox } from "@/components/ui/checkbox";
 
 const MAX_BULK_RECORDS = 200;
+
+function sameViewFilters(left: RecordViewFilters, right: RecordViewFilters) {
+  return (
+    left.source === right.source &&
+    left.tagId === right.tagId &&
+    left.from === right.from &&
+    left.to === right.to
+  );
+}
 
 export default function RecordsList() {
   const { toast } = useToast();
@@ -71,15 +80,15 @@ export default function RecordsList() {
       onError: () => toast({ title: "Nie udało się zapisać widoku.", variant: "destructive" }),
     },
   });
-  const renameView = useRenameRecordView({
+  const updateView = useUpdateRecordView({
     mutation: {
       onSuccess: async () => {
         await refreshSavedViews();
         setViewEditorMode(null);
         setViewName("");
-        toast({ title: "Nazwa widoku została zmieniona." });
+        toast({ title: "Widok został zaktualizowany." });
       },
-      onError: () => toast({ title: "Nie udało się zmienić nazwy widoku.", variant: "destructive" }),
+      onError: () => toast({ title: "Nie udało się zaktualizować widoku.", variant: "destructive" }),
     },
   });
   const deleteView = useDeleteRecordView({
@@ -115,7 +124,11 @@ export default function RecordsList() {
   const hasActiveFilters =
     sourceFilter !== "all" || tagFilter !== "all" || dateFrom !== "" || dateTo !== "";
   const selectedView = savedViews.find((view) => view.id === selectedViewId);
-  const mutationPending = createView.isPending || renameView.isPending || deleteView.isPending;
+  const mutationPending = createView.isPending || updateView.isPending || deleteView.isPending;
+  const staleTagId =
+    tagFilter !== "all" && tags && !tags.some((tag) => tag.id.toString() === tagFilter)
+      ? Number(tagFilter)
+      : null;
 
   const currentFilters = (): RecordViewFilters => ({
     ...(sourceFilter !== "all" ? { source: sourceFilter as RecordSource } : {}),
@@ -126,7 +139,6 @@ export default function RecordsList() {
 
   const updateFilter = (update: () => void) => {
     update();
-    setSelectedViewId(null);
     setPage(1);
     setSelectedRecordIds([]);
   };
@@ -152,10 +164,18 @@ export default function RecordsList() {
     const name = viewName.trim();
     if (!name) return;
     if (viewEditorMode === "rename" && selectedView) {
-      renameView.mutate({ id: selectedView.id, data: { name } });
+      updateView.mutate({ id: selectedView.id, data: { name } });
     } else if (viewEditorMode === "save") {
       createView.mutate({ data: { name, filters: currentFilters() } });
     }
+  };
+
+  const saveSelectedViewFilters = () => {
+    if (!selectedView) return;
+    updateView.mutate({
+      id: selectedView.id,
+      data: { filters: currentFilters() },
+    });
   };
 
   const clearFilters = () => {
@@ -256,6 +276,10 @@ export default function RecordsList() {
                   {savedViews.map((view) => (
                     <SelectItem key={view.id} value={view.id.toString()}>
                       {view.name}
+                      {tags &&
+                        view.filters.tagId !== undefined &&
+                        !tags.some((tag) => tag.id === view.filters.tagId) &&
+                        " · usunięty tag"}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -304,6 +328,16 @@ export default function RecordsList() {
                 </Button>
                 {selectedView && (
                   <>
+                    {!sameViewFilters(currentFilters(), selectedView.filters) && (
+                      <Button
+                        variant="outline"
+                        onClick={saveSelectedViewFilters}
+                        disabled={mutationPending}
+                      >
+                        <Save className="mr-2 h-4 w-4" />
+                        Zapisz filtry
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -358,6 +392,11 @@ export default function RecordsList() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Wszystkie tagi</SelectItem>
+                  {staleTagId !== null && (
+                    <SelectItem value={staleTagId.toString()}>
+                      Usunięty tag (ID: {staleTagId})
+                    </SelectItem>
+                  )}
                   {tags?.map((tag) => (
                     <SelectItem key={tag.id} value={tag.id.toString()}>
                       {tag.name}
@@ -365,6 +404,11 @@ export default function RecordsList() {
                   ))}
                 </SelectContent>
               </Select>
+              {staleTagId !== null && (
+                <p className="max-w-[220px] text-xs text-destructive" role="status">
+                  Ten tag został usunięty. Wybierz inny tag albo „Wszystkie tagi”, aby naprawić filtr.
+                </p>
+              )}
             </div>
 
             <div className="space-y-1">

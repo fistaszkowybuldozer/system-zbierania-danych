@@ -1135,19 +1135,27 @@ export const CreateRecordViewBody = zod.object({
 });
 
 /**
- * @summary Rename a saved record view owned by the authenticated user
+ * @summary Update a saved record view owned by the authenticated user
  */
-export const RenameRecordViewParams = zod.object({
+export const UpdateRecordViewParams = zod.object({
   id: zod.coerce.number(),
 });
 
-export const renameRecordViewBodyNameMax = 100;
+export const updateRecordViewBodyNameMax = 100;
 
-export const RenameRecordViewBody = zod.object({
-  name: zod.string().min(1).max(renameRecordViewBodyNameMax),
+export const UpdateRecordViewBody = zod.object({
+  name: zod.string().min(1).max(updateRecordViewBodyNameMax).optional(),
+  filters: zod
+    .object({
+      source: zod.enum(["web_form", "mobile", "api"]).optional(),
+      tagId: zod.number().min(1).optional(),
+      from: zod.coerce.date().optional(),
+      to: zod.coerce.date().optional(),
+    })
+    .optional(),
 });
 
-export const RenameRecordViewResponse = zod.object({
+export const UpdateRecordViewResponse = zod.object({
   id: zod.number(),
   ownerId: zod.string(),
   name: zod.string(),

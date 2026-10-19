@@ -1062,9 +1062,9 @@ paths:
 
   /record-views/{id}:
     put:
-      operationId: renameRecordView
+      operationId: updateRecordView
       tags: [records]
-      summary: Rename a saved record view owned by the authenticated user
+      summary: Update a saved record view owned by the authenticated user
       security: [{ bearerAuth: [] }]
       parameters:
         - name: id
@@ -1077,10 +1077,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RecordViewRename"
+                $ref: "#/components/schemas/RecordViewUpdate"
       responses:
         "200":
-          description: The renamed view
+          description: The updated view
           content:
             application/json:
               schema:
@@ -1356,14 +1356,16 @@ components:
       required: [name, filters]
       additionalProperties: false
 
-    RecordViewRename:
+    RecordViewUpdate:
       type: object
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 100
-      required: [name]
+        filters:
+          $ref: "#/components/schemas/RecordViewFilters"
+      minProperties: 1
       additionalProperties: false
 
     TagRef:

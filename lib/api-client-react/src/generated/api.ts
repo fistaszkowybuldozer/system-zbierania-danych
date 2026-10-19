@@ -51,7 +51,7 @@ import type {
   RecordListResponse,
   RecordView,
   RecordViewInput,
-  RecordViewRename,
+  RecordViewUpdate,
   RecordWithTags,
   RecordsSummary,
   ReportDefinition,
@@ -3616,45 +3616,45 @@ export const useCreateRecordView = <
 };
 
 /**
- * @summary Rename a saved record view owned by the authenticated user
+ * @summary Update a saved record view owned by the authenticated user
  */
-export const getRenameRecordViewUrl = (id: number) => {
+export const getUpdateRecordViewUrl = (id: number) => {
   return `/api/record-views/${id}`;
 };
 
-export const renameRecordView = async (
+export const updateRecordView = async (
   id: number,
-  recordViewRename: RecordViewRename,
+  recordViewUpdate: RecordViewUpdate,
   options?: RequestInit,
 ): Promise<RecordView> => {
-  return customFetch<RecordView>(getRenameRecordViewUrl(id), {
+  return customFetch<RecordView>(getUpdateRecordViewUrl(id), {
     ...options,
     method: "PUT",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(recordViewRename),
+    body: JSON.stringify(recordViewUpdate),
   });
 };
 
-export const getRenameRecordViewMutationOptions = <
+export const getUpdateRecordViewMutationOptions = <
   TError = ErrorType<
     BadRequestResponse | UnauthorizedResponse | NotFoundResponse
   >,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof renameRecordView>>,
+    Awaited<ReturnType<typeof updateRecordView>>,
     TError,
-    { id: number; data: BodyType<RecordViewRename> },
+    { id: number; data: BodyType<RecordViewUpdate> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof renameRecordView>>,
+  Awaited<ReturnType<typeof updateRecordView>>,
   TError,
-  { id: number; data: BodyType<RecordViewRename> },
+  { id: number; data: BodyType<RecordViewUpdate> },
   TContext
 > => {
-  const mutationKey = ["renameRecordView"];
+  const mutationKey = ["updateRecordView"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -3664,48 +3664,48 @@ export const getRenameRecordViewMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof renameRecordView>>,
-    { id: number; data: BodyType<RecordViewRename> }
+    Awaited<ReturnType<typeof updateRecordView>>,
+    { id: number; data: BodyType<RecordViewUpdate> }
   > = (props) => {
     const { id, data } = props ?? {};
 
-    return renameRecordView(id, data, requestOptions);
+    return updateRecordView(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type RenameRecordViewMutationResult = NonNullable<
-  Awaited<ReturnType<typeof renameRecordView>>
+export type UpdateRecordViewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateRecordView>>
 >;
-export type RenameRecordViewMutationBody = BodyType<RecordViewRename>;
-export type RenameRecordViewMutationError = ErrorType<
+export type UpdateRecordViewMutationBody = BodyType<RecordViewUpdate>;
+export type UpdateRecordViewMutationError = ErrorType<
   BadRequestResponse | UnauthorizedResponse | NotFoundResponse
 >;
 
 /**
- * @summary Rename a saved record view owned by the authenticated user
+ * @summary Update a saved record view owned by the authenticated user
  */
-export const useRenameRecordView = <
+export const useUpdateRecordView = <
   TError = ErrorType<
     BadRequestResponse | UnauthorizedResponse | NotFoundResponse
   >,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof renameRecordView>>,
+    Awaited<ReturnType<typeof updateRecordView>>,
     TError,
-    { id: number; data: BodyType<RecordViewRename> },
+    { id: number; data: BodyType<RecordViewUpdate> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof renameRecordView>>,
+  Awaited<ReturnType<typeof updateRecordView>>,
   TError,
-  { id: number; data: BodyType<RecordViewRename> },
+  { id: number; data: BodyType<RecordViewUpdate> },
   TContext
 > => {
-  return useMutation(getRenameRecordViewMutationOptions(options));
+  return useMutation(getUpdateRecordViewMutationOptions(options));
 };
 
 /**

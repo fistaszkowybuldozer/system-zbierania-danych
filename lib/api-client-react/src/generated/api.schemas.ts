@@ -132,12 +132,13 @@ export interface RecordViewInput {
   filters: RecordViewFilters;
 }
 
-export interface RecordViewRename {
+export interface RecordViewUpdate {
   /**
    * @minLength 1
    * @maxLength 100
    */
-  name: string;
+  name?: string;
+  filters?: RecordViewFilters;
 }
 
 export interface TagRef {

@@ -4,9 +4,10 @@ import { once } from "node:events";
 import { test } from "node:test";
 import type { Express, Request, RequestHandler } from "express";
 import express from "express";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@workspace/db";
 import {
+  entityHistoryTable,
   recordTagsTable,
   recordsTable,
   recordViewsTable,
@@ -17,6 +18,7 @@ import {
 import { createRequireAuth } from "../middlewares/auth";
 import recordsRouter from "../routes/records";
 import recordViewsRouter from "../routes/recordViews";
+import tagsRouter from "../routes/tags";
 
 type RouteLayer = {
   route?: {
@@ -49,6 +51,20 @@ function mountRecordViewRoute(
   else endpoint.delete(...handlers);
 }
 
+function mountTagDeleteRoute(target: Express, auth: RequestHandler) {
+  const route = (tagsRouter as { stack: RouteLayer[] }).stack.find(
+    (layer) =>
+      layer.route?.path === "/tags/:id" &&
+      layer.route.methods?.delete === true,
+  )?.route;
+  assert.ok(route, "DELETE /tags/:id should be registered");
+  const handlers = route.stack?.map((entry, index) =>
+    index === 0 ? auth : entry.handle,
+  );
+  assert.ok(handlers?.length);
+  target.route("/tags/:id").delete(...handlers);
+}
+
 test("saved record views persist filters and cannot be read or changed by another user", async () => {
   const suffix = randomUUID();
   const ownerId = `record-view-owner-${suffix}`;
@@ -61,19 +77,26 @@ test("saved record views persist filters and cannot be read or changed by anothe
   ]);
   let viewId: number | undefined;
   let fixtureTagId: number | undefined;
+  let replacementTagId: number | undefined;
   const fixtureRecordIds: number[] = [];
   let server: ReturnType<Express["listen"]> | undefined;
 
   try {
-    const [role] = await db
+    const [viewerRole] = await db
       .select({ id: rolesTable.id })
       .from(rolesTable)
       .where(eq(rolesTable.name, "viewer"))
       .limit(1);
-    assert.ok(role, "viewer role should be seeded");
+    const [administratorRole] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "administrator"))
+      .limit(1);
+    assert.ok(viewerRole, "viewer role should be seeded");
+    assert.ok(administratorRole, "administrator role should be seeded");
     await db.insert(usersTable).values([
-      { id: ownerId, email: `${ownerId}@example.test`, roleId: role.id },
-      { id: otherUserId, email: `${otherUserId}@example.test`, roleId: role.id },
+      { id: ownerId, email: `${ownerId}@example.test`, roleId: administratorRole.id },
+      { id: otherUserId, email: `${otherUserId}@example.test`, roleId: viewerRole.id },
     ]);
     const [fixtureTag] = await db
       .insert(tagsTable)
@@ -129,6 +152,7 @@ test("saved record views persist filters and cannot be read or changed by anothe
     mountRecordViewRoute(app, "post", "/record-views", testAuth);
     mountRecordViewRoute(app, "put", "/record-views/:id", testAuth);
     mountRecordViewRoute(app, "delete", "/record-views/:id", testAuth);
+    mountTagDeleteRoute(app, testAuth);
     const recordsListRoute = (recordsRouter as { stack: RouteLayer[] }).stack.find(
       (layer) =>
         layer.route?.path === "/records" && layer.route.methods?.get === true,
@@ -207,6 +231,29 @@ test("saved record views persist filters and cannot be read or changed by anothe
       `March older ${suffix}`,
     ]);
 
+    const deleteTagResponse = await request(ownerToken, `/tags/${fixtureTag.id}`, {
+      method: "DELETE",
+    });
+    assert.equal(deleteTagResponse.status, 200);
+    const staleViewResponse = await request(ownerToken, "/record-views");
+    assert.equal(staleViewResponse.status, 200);
+    assert.deepEqual(
+      (await staleViewResponse.json() as { filters: Record<string, unknown> }[])[0]?.filters,
+      {
+        source: "web_form",
+        tagId: fixtureTag.id,
+        from: "2026-03-01",
+        to: "2026-03-31",
+      },
+      "deleting a tag must not erase the saved view's stale reference or other filters",
+    );
+
+    const [replacementTag] = await db
+      .insert(tagsTable)
+      .values({ name: `record-view-replacement-${suffix}`, color: "#654321" })
+      .returning({ id: tagsTable.id });
+    replacementTagId = replacementTag.id;
+
     const forbiddenRename = await request(otherToken, `/record-views/${viewId}`, {
       method: "PUT",
       body: JSON.stringify({ name: "Changed by other user" }),
@@ -235,6 +282,48 @@ test("saved record views persist filters and cannot be read or changed by anothe
     assert.equal(renameResponse.status, 200);
     assert.equal((await renameResponse.json() as { name: string }).name, "Renamed view");
 
+    const repairResponse = await request(ownerToken, `/record-views/${viewId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        filters: {
+          source: "web_form",
+          tagId: replacementTag.id,
+          from: "2026-03-01",
+          to: "2026-03-31",
+        },
+      }),
+    });
+    assert.equal(repairResponse.status, 200);
+    assert.deepEqual((await repairResponse.json() as { filters: Record<string, unknown> }).filters, {
+      source: "web_form",
+      tagId: replacementTag.id,
+      from: "2026-03-01",
+      to: "2026-03-31",
+    });
+
+    const clearStaleTagResponse = await request(ownerToken, `/record-views/${viewId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        filters: {
+          source: "web_form",
+          from: "2026-03-01",
+          to: "2026-03-31",
+        },
+      }),
+    });
+    assert.equal(clearStaleTagResponse.status, 200);
+    assert.deepEqual((await clearStaleTagResponse.json() as { filters: Record<string, unknown> }).filters, {
+      source: "web_form",
+      from: "2026-03-01",
+      to: "2026-03-31",
+    });
+
+    const emptyUpdate = await request(ownerToken, `/record-views/${viewId}`, {
+      method: "PUT",
+      body: JSON.stringify({}),
+    });
+    assert.equal(emptyUpdate.status, 400);
+
     const deleteResponse = await request(ownerToken, `/record-views/${viewId}`, {
       method: "DELETE",
     });
@@ -254,7 +343,14 @@ test("saved record views persist filters and cannot be read or changed by anothe
       );
     }
     if (fixtureTagId !== undefined) {
+      await db.delete(entityHistoryTable).where(and(
+        eq(entityHistoryTable.entityType, "tag"),
+        eq(entityHistoryTable.entityId, fixtureTagId),
+      ));
       await db.delete(tagsTable).where(eq(tagsTable.id, fixtureTagId));
+    }
+    if (replacementTagId !== undefined) {
+      await db.delete(tagsTable).where(eq(tagsTable.id, replacementTagId));
     }
     await db.delete(recordViewsTable).where(
       inArray(recordViewsTable.ownerId, [ownerId, otherUserId]),
