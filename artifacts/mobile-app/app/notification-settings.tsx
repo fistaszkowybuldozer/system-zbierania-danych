@@ -4,9 +4,10 @@ import {
   getListNotificationsQueryKey,
   useGetNotificationPreferences,
   useGetNotificationPushSettings,
+  useListTags,
   useUpdateNotificationPushToken,
   useUpdateNotificationPreferences,
-  type NotificationPreferencesUpdate,
+  type Tag,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
@@ -18,6 +19,7 @@ import {
   Alert,
   Linking,
   Platform,
+  ScrollView,
   Switch,
   Text,
   TouchableOpacity,
@@ -27,7 +29,7 @@ import {
 import { useColors } from "@/hooks/useColors";
 
 const preferenceOptions: {
-  key: keyof NotificationPreferencesUpdate;
+  key: "created" | "updated" | "deleted";
   title: string;
   description: string;
 }[] = [
@@ -57,6 +59,7 @@ export default function NotificationSettingsScreen() {
     isError,
     refetch,
   } = useGetNotificationPreferences();
+  const tagsQuery = useListTags();
   const pushSettings = useGetNotificationPushSettings();
   const updatePreferences = useUpdateNotificationPreferences();
   const updatePushToken = useUpdateNotificationPushToken();
@@ -155,7 +158,7 @@ export default function NotificationSettingsScreen() {
   };
 
   const changePreference = async (
-    key: keyof NotificationPreferencesUpdate,
+    key: "created" | "updated" | "deleted",
     value: boolean,
   ) => {
     setSaveError(false);
@@ -174,8 +177,34 @@ export default function NotificationSettingsScreen() {
     }
   };
 
+  const changeTag = async (tag: Tag, checked: boolean) => {
+    if (!preferences) return;
+    const selectedTagIds = new Set(preferences.tagIds);
+    if (checked) selectedTagIds.add(tag.id);
+    else selectedTagIds.delete(tag.id);
+    setSaveError(false);
+    try {
+      await updatePreferences.mutateAsync({
+        data: { tagIds: [...selectedTagIds].sort((a, b) => a - b) },
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: getGetNotificationPreferencesQueryKey(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getListNotificationsQueryKey(),
+        }),
+      ]);
+    } catch {
+      setSaveError(true);
+    }
+  };
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: 20 }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ flexGrow: 1, padding: 20 }}
+    >
       <Stack.Screen options={{ title: "Preferencje powiadomień" }} />
       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22 }}>
         Wybierz, które zmiany w rekordach mają pojawiać się w Twojej aktywności.
@@ -243,6 +272,76 @@ export default function NotificationSettingsScreen() {
           ))}
         </View>
       )}
+
+      <View style={{ marginTop: 24, gap: 10 }}>
+        <View style={{ gap: 4 }}>
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600" }}>
+            Tagi
+          </Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
+            Bez wybranych tagów zobaczysz zmiany ze wszystkich obszarów.
+          </Text>
+        </View>
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: colors.radius,
+          }}
+        >
+          {tagsQuery.isLoading ? (
+            <View style={{ padding: 24, alignItems: "center" }}>
+              <ActivityIndicator color={colors.primary} />
+            </View>
+          ) : tagsQuery.isError ? (
+            <View style={{ padding: 16, gap: 10 }}>
+              <Text style={{ color: colors.destructive }}>
+                Nie udało się pobrać tagów.
+              </Text>
+              <TouchableOpacity
+                onPress={() => void tagsQuery.refetch()}
+                accessibilityRole="button"
+                testID="retry-notification-tags"
+              >
+                <Text style={{ color: colors.primary }}>Spróbuj ponownie</Text>
+              </TouchableOpacity>
+            </View>
+          ) : tagsQuery.data?.length ? (
+            tagsQuery.data.map((tag, index) => (
+              <View
+                key={tag.id}
+                style={{
+                  minHeight: 56,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 16,
+                  borderBottomWidth: index === tagsQuery.data.length - 1 ? 0 : 1,
+                  borderBottomColor: colors.border,
+                }}
+              >
+                <Text style={{ flex: 1, color: colors.text, fontWeight: "500" }}>
+                  {tag.name}
+                </Text>
+                <Switch
+                  value={preferences?.tagIds.includes(tag.id) ?? false}
+                  onValueChange={(value) => void changeTag(tag, value)}
+                  disabled={!preferences || updatePreferences.isPending}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  accessibilityLabel={`Powiadomienia dla tagu ${tag.name}`}
+                />
+              </View>
+            ))
+          ) : (
+            <Text style={{ padding: 16, color: colors.mutedForeground, fontSize: 13 }}>
+              Nie ma jeszcze żadnych tagów.
+            </Text>
+          )}
+        </View>
+      </View>
 
       {updatePreferences.isPending && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 }}>
@@ -329,6 +428,6 @@ export default function NotificationSettingsScreen() {
       >
         <Text style={{ color: colors.primary }}>Wróć do aktywności</Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 }

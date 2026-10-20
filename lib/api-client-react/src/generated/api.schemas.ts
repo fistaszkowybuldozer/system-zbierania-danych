@@ -429,12 +429,14 @@ export interface NotificationPreferences {
   created: boolean;
   updated: boolean;
   deleted: boolean;
+  tagIds: number[];
 }
 
 export interface NotificationPreferencesUpdate {
   created?: boolean;
   updated?: boolean;
   deleted?: boolean;
+  tagIds?: number[];
 }
 
 export interface NotificationPushSettings {

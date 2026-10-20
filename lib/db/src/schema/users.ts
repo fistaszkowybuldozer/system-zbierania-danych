@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { pgTable, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -32,6 +33,10 @@ export const usersTable = pgTable("users", {
   notificationsOnDeleted: boolean("notifications_on_deleted")
     .notNull()
     .default(true),
+  notificationsTagIds: integer("notifications_tag_ids")
+    .array()
+    .notNull()
+    .default(sql`'{}'::integer[]`),
   expoPushToken: text("expo_push_token"),
 });
 

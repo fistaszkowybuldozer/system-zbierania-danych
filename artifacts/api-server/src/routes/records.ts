@@ -316,6 +316,7 @@ export async function createRecordWithHistory(
         recordId: record.id,
         recordTitle: record.title,
         action: "created",
+        tagIds,
         userId: userId ?? null,
         createdAt: sql`clock_timestamp()`,
       });
@@ -386,18 +387,15 @@ export async function updateRecordWithHistory(
       return { status: "invalid-tags" };
     }
 
-    const previousTags =
-      tagIds === undefined
-        ? []
-        : await tx
-            .select({
-              id: tagsTable.id,
-              name: tagsTable.name,
-              color: tagsTable.color,
-            })
-            .from(recordTagsTable)
-            .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
-            .where(eq(recordTagsTable.recordId, id));
+    const previousTags = await tx
+      .select({
+        id: tagsTable.id,
+        name: tagsTable.name,
+        color: tagsTable.color,
+      })
+      .from(recordTagsTable)
+      .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+      .where(eq(recordTagsTable.recordId, id));
 
     const changes: RecordChangeSet = {};
     if (input.title !== undefined && input.title !== existing.title) {
@@ -449,6 +447,13 @@ export async function updateRecordWithHistory(
         recordTitle: record.title,
         action: "updated",
         changes,
+        tagIds: [
+          ...new Set(
+            (tagIds === undefined
+              ? previousTags.map((tag) => tag.id)
+              : [...previousTags, ...nextTags].map((tag) => tag.id)),
+          ),
+        ],
         userId: userId ?? null,
         createdAt: sql`clock_timestamp()`,
       });
@@ -488,11 +493,16 @@ export async function deleteRecordWithHistory(
       .limit(1);
     if (!record) return false;
 
+    const tagRows = await tx
+      .select({ tagId: recordTagsTable.tagId })
+      .from(recordTagsTable)
+      .where(eq(recordTagsTable.recordId, id));
     await tx.delete(recordsTable).where(eq(recordsTable.id, id));
     await tx.insert(recordHistoryTable).values({
       recordId: id,
       recordTitle: record.title,
       action: "deleted",
+      tagIds: tagRows.map((tag) => tag.tagId),
       userId: userId ?? null,
       createdAt: sql`clock_timestamp()`,
     });
@@ -676,6 +686,7 @@ router.post(
           recordId: record.id,
           recordTitle: record.title,
           action: "created",
+          tagIds,
           userId: req.userId ?? null,
           createdAt: sql`clock_timestamp()`,
         });
@@ -741,12 +752,7 @@ router.post(
             tagId: recordTagsTable.tagId,
           })
           .from(recordTagsTable)
-          .where(
-            and(
-              inArray(recordTagsTable.recordId, ids),
-              inArray(recordTagsTable.tagId, tagIds),
-            ),
-          );
+          .where(inArray(recordTagsTable.recordId, ids));
         const linkedTagIdsByRecord = new Map<number, Set<number>>();
         for (const row of linkedRows) {
           const linkedTagIds = linkedTagIdsByRecord.get(row.recordId) ?? new Set<number>();
@@ -823,6 +829,12 @@ router.post(
                 removed: changesByRecord.get(record.id)!.removed,
               },
             },
+            tagIds: [
+              ...new Set([
+                ...(linkedTagIdsByRecord.get(record.id) ?? []),
+                ...changesByRecord.get(record.id)!.addedIds,
+              ]),
+            ],
             userId: req.userId,
             createdAt: sql`clock_timestamp()`,
           })),

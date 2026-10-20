@@ -64,6 +64,7 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
       .where(eq(recordHistoryTable.recordId, recordId));
     assert.equal(historyAfterCreate.length, 1);
     assert.equal(historyAfterCreate[0].action, "created");
+    assert.deepEqual(historyAfterCreate[0].tagIds, [firstTagId]);
 
     const noOp = await updateRecordWithHistory(
       recordId,
@@ -104,6 +105,7 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
       added: [tagNames[1]],
       removed: [tagNames[0]],
     });
+    assert.deepEqual(afterTagChange[0].tagIds?.sort(), [firstTagId, secondTagId].sort());
 
     const beforeInvalidCreate = await db
       .select({ id: recordsTable.id })
@@ -211,6 +213,7 @@ test("record CRUD history is atomic, diffs tags accurately, and rejects invalid 
       .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id));
     assert.equal(afterDelete[0].action, "deleted");
     assert.equal(afterDelete[0].recordTitle, afterConcurrentUpdates.title);
+    assert.deepEqual(afterDelete[0].tagIds, [secondTagId]);
   } finally {
     if (recordId !== undefined) {
       await db

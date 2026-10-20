@@ -1,6 +1,11 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { recordHistoryTable, usersTable } from "@workspace/db/schema";
+import {
+  recordHistoryTable,
+  recordTagsTable,
+  tagsTable,
+  usersTable,
+} from "@workspace/db/schema";
 import {
   and,
   desc,
@@ -47,11 +52,13 @@ function serializePreferences(preferences: {
   notificationsOnCreated: boolean;
   notificationsOnUpdated: boolean;
   notificationsOnDeleted: boolean;
+  notificationsTagIds: number[];
 }) {
   return GetNotificationPreferencesResponse.parse({
     created: preferences.notificationsOnCreated,
     updated: preferences.notificationsOnUpdated,
     deleted: preferences.notificationsOnDeleted,
+    tagIds: preferences.notificationsTagIds,
   });
 }
 
@@ -83,6 +90,7 @@ export async function captureNotificationCutoff(userId: string) {
           notificationsOnCreated: usersTable.notificationsOnCreated,
           notificationsOnUpdated: usersTable.notificationsOnUpdated,
           notificationsOnDeleted: usersTable.notificationsOnDeleted,
+          notificationsTagIds: usersTable.notificationsTagIds,
         })
         .from(usersTable)
         .where(eq(usersTable.id, userId))
@@ -125,6 +133,25 @@ export async function readNotificationFeedAtCutoff(
         : sql`false`;
       const atOrBeforeCutoff = sql`${recordHistoryTable.createdAt} <= ${readThrough}::timestamptz`;
       const unreadSinceCursor = sql`${recordHistoryTable.createdAt} > ${readAt}::timestamptz`;
+      const matchingTags = preferences.tagIds.length > 0
+        ? (() => {
+            const selectedTagIds = sql`ARRAY[${sql.join(
+              preferences.tagIds.map((tagId) => sql`${tagId}`),
+              sql`, `,
+            )}]::integer[]`;
+            return sql`(
+              ${recordHistoryTable.tagIds} && ${selectedTagIds}
+              OR (
+                ${recordHistoryTable.tagIds} IS NULL
+                AND EXISTS (
+                  SELECT 1 FROM ${recordTagsTable}
+                  WHERE ${recordTagsTable.recordId} = ${recordHistoryTable.recordId}
+                    AND ${recordTagsTable.tagId} = ANY(${selectedTagIds})
+                )
+              )
+            )`;
+          })()
+        : sql`true`;
 
       const [entries, [unreadRow]] = await Promise.all([
         tx
@@ -142,13 +169,19 @@ export async function readNotificationFeedAtCutoff(
           })
           .from(recordHistoryTable)
           .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
-          .where(and(fromOthers, allowedActions, atOrBeforeCutoff))
+          .where(and(fromOthers, allowedActions, matchingTags, atOrBeforeCutoff))
           .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id))
           .limit(FEED_LIMIT),
         tx
           .select({ count: sql<number>`count(*)::int` })
           .from(recordHistoryTable)
-          .where(and(fromOthers, allowedActions, unreadSinceCursor, atOrBeforeCutoff)),
+          .where(and(
+            fromOthers,
+            allowedActions,
+            matchingTags,
+            unreadSinceCursor,
+            atOrBeforeCutoff,
+          )),
       ]);
 
       return {
@@ -172,6 +205,7 @@ export async function getNotificationPreferences(userId: string) {
       notificationsOnCreated: usersTable.notificationsOnCreated,
       notificationsOnUpdated: usersTable.notificationsOnUpdated,
       notificationsOnDeleted: usersTable.notificationsOnDeleted,
+      notificationsTagIds: usersTable.notificationsTagIds,
     })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
@@ -194,6 +228,9 @@ export async function updateNotificationPreferences(
     ...(update.deleted === undefined
       ? {}
       : { notificationsOnDeleted: update.deleted }),
+    ...(update.tagIds === undefined
+      ? {}
+      : { notificationsTagIds: update.tagIds }),
   };
   const [user] = await db
     .update(usersTable)
@@ -203,6 +240,7 @@ export async function updateNotificationPreferences(
       notificationsOnCreated: usersTable.notificationsOnCreated,
       notificationsOnUpdated: usersTable.notificationsOnUpdated,
       notificationsOnDeleted: usersTable.notificationsOnDeleted,
+      notificationsTagIds: usersTable.notificationsTagIds,
     });
   if (!user) return null;
   return serializePreferences(user);
@@ -289,6 +327,16 @@ router.patch("/notifications/preferences", requireAuth, async (req, res) => {
   if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
     res.status(400).json({ error: "At least one preference must be provided" });
     return;
+  }
+  if (parsed.data.tagIds && parsed.data.tagIds.length > 0) {
+    const validTags = await db
+      .select({ id: tagsTable.id })
+      .from(tagsTable)
+      .where(inArray(tagsTable.id, parsed.data.tagIds));
+    if (validTags.length !== parsed.data.tagIds.length) {
+      res.status(400).json({ error: "One or more selected tags do not exist" });
+      return;
+    }
   }
   const preferences = await updateNotificationPreferences(
     req.userId!,

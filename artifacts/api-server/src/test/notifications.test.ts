@@ -6,6 +6,7 @@ import { db, pool } from "@workspace/db";
 import {
   recordHistoryTable,
   rolesTable,
+  tagsTable,
   usersTable,
 } from "@workspace/db/schema";
 import notificationsRouter, {
@@ -189,6 +190,7 @@ test("notification preferences default on, stay account-scoped, filter activity,
       created: true,
       updated: true,
       deleted: true,
+      tagIds: [],
     });
     assert.deepEqual(
       notificationPreferencesUpdateSchema.safeParse({}).success,
@@ -250,11 +252,13 @@ test("notification preferences default on, stay account-scoped, filter activity,
       created: true,
       updated: false,
       deleted: true,
+      tagIds: [],
     });
     assert.deepEqual(await getNotificationPreferences(actorId), {
       created: true,
       updated: true,
       deleted: true,
+      tagIds: [],
     }, "updating one account must not change another account's preferences");
 
     const filteredFeed = await getNotificationFeed(userId);
@@ -306,6 +310,142 @@ test("notification preferences default on, stay account-scoped, filter activity,
         .where(inArray(recordHistoryTable.id, historyIds));
     }
     await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+  }
+});
+
+test("notification tag preferences filter entries and unread counts without moving the read cursor", async () => {
+  const suffix = randomUUID();
+  const userId = `notification-tag-reader-${suffix}`;
+  const actorId = `notification-tag-actor-${suffix}`;
+  let historyIds: number[] = [];
+  let tagIds: number[] = [];
+
+  try {
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
+    assert.ok(role);
+    const initialReadAt = new Date(Date.now() - 120_000);
+    await db.insert(usersTable).values([
+      {
+        id: userId,
+        email: `${userId}@example.test`,
+        roleId: role.id,
+        notificationsReadAt: initialReadAt,
+      },
+      { id: actorId, email: `${actorId}@example.test`, roleId: role.id },
+    ]);
+    const baselineFeed = await getNotificationFeed(userId);
+    const insertedTags = await db
+      .insert(tagsTable)
+      .values([
+        { name: `notification-tag-a-${suffix}` },
+        { name: `notification-tag-b-${suffix}` },
+      ])
+      .returning({ id: tagsTable.id });
+    tagIds = insertedTags.map((tag) => tag.id);
+    const [tagA, tagB] = tagIds;
+
+    const eventTime = Date.now() - 60_000;
+    const insertedHistory = await db
+      .insert(recordHistoryTable)
+      .values([
+        {
+          recordId: 1_520_000_000,
+          recordTitle: `notification-tag-a-event-${suffix}`,
+          action: "created",
+          userId: actorId,
+          tagIds: [tagA],
+          createdAt: new Date(eventTime),
+        },
+        {
+          recordId: 1_520_000_001,
+          recordTitle: `notification-tag-b-event-${suffix}`,
+          action: "created",
+          userId: actorId,
+          tagIds: [tagB],
+          createdAt: new Date(eventTime + 1),
+        },
+        {
+          recordId: 1_520_000_002,
+          recordTitle: `notification-tag-both-event-${suffix}`,
+          action: "updated",
+          userId: actorId,
+          tagIds: [tagA, tagB],
+          createdAt: new Date(eventTime + 2),
+        },
+      ])
+      .returning({ id: recordHistoryTable.id });
+    historyIds = insertedHistory.map((entry) => entry.id);
+
+    const cursorQuery = () =>
+      db
+        .select({
+          cursor: sql<string>`to_char(
+            ${usersTable.notificationsReadAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )`,
+        })
+        .from(usersTable)
+        .where(eq(usersTable.id, userId));
+    const [cursorBefore] = await cursorQuery();
+    const tagFilteredPreferences = await updateNotificationPreferences(userId, {
+      tagIds: [tagA],
+    });
+    assert.deepEqual(tagFilteredPreferences, {
+      created: true,
+      updated: true,
+      deleted: true,
+      tagIds: [tagA],
+    });
+    const [cursorAfter] = await cursorQuery();
+    assert.equal(cursorAfter.cursor, cursorBefore.cursor);
+
+    const filteredFeed = await getNotificationFeed(userId);
+    assert.deepEqual(
+      filteredFeed.entries
+        .filter((entry) => entry.recordTitle.startsWith("notification-tag-"))
+        .map((entry) => entry.recordTitle)
+        .sort(),
+      [
+        `notification-tag-a-event-${suffix}`,
+        `notification-tag-both-event-${suffix}`,
+      ].sort(),
+    );
+    assert.equal(filteredFeed.unreadCount, 2);
+
+    const clearedPreferences = await updateNotificationPreferences(userId, {
+      tagIds: [],
+    });
+    assert.ok(clearedPreferences);
+    assert.deepEqual(clearedPreferences.tagIds, []);
+    const unfilteredFeed = await getNotificationFeed(userId);
+    assert.equal(unfilteredFeed.unreadCount, baselineFeed.unreadCount + 3);
+    assert.deepEqual(
+      unfilteredFeed.entries
+        .filter((entry) => entry.recordTitle.startsWith("notification-tag-"))
+        .map((entry) => entry.recordTitle)
+        .sort(),
+      [
+        `notification-tag-a-event-${suffix}`,
+        `notification-tag-b-event-${suffix}`,
+        `notification-tag-both-event-${suffix}`,
+      ].sort(),
+    );
+    const [cursorAfterClear] = await cursorQuery();
+    assert.equal(cursorAfterClear.cursor, cursorBefore.cursor);
+  } finally {
+    if (historyIds.length > 0) {
+      await db
+        .delete(recordHistoryTable)
+        .where(inArray(recordHistoryTable.id, historyIds));
+    }
+    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+    if (tagIds.length > 0) {
+      await db.delete(tagsTable).where(inArray(tagsTable.id, tagIds));
+    }
   }
 });
 

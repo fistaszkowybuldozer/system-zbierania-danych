@@ -1878,7 +1878,12 @@ components:
           type: boolean
         deleted:
           type: boolean
-      required: [created, updated, deleted]
+        tagIds:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      required: [created, updated, deleted, tagIds]
 
     NotificationPreferencesUpdate:
       type: object
@@ -1890,6 +1895,12 @@ components:
           type: boolean
         deleted:
           type: boolean
+        tagIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
 
     NotificationPushSettings:
       type: object

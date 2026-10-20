@@ -684,25 +684,30 @@ export const ListNotificationsResponse = zod.object({
 /**
  * @summary Get the authenticated user's notification preferences
  */
+
 export const GetNotificationPreferencesResponse = zod.object({
   created: zod.boolean(),
   updated: zod.boolean(),
   deleted: zod.boolean(),
+  tagIds: zod.array(zod.number().min(1)),
 });
 
 /**
  * @summary Update the authenticated user's notification preferences
  */
+
 export const UpdateNotificationPreferencesBody = zod.object({
   created: zod.boolean().optional(),
   updated: zod.boolean().optional(),
   deleted: zod.boolean().optional(),
+  tagIds: zod.array(zod.number().min(1)).optional(),
 });
 
 export const UpdateNotificationPreferencesResponse = zod.object({
   created: zod.boolean(),
   updated: zod.boolean(),
   deleted: zod.boolean(),
+  tagIds: zod.array(zod.number().min(1)),
 });
 
 /**

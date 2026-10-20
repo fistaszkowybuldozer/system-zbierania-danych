@@ -37,6 +37,8 @@ export const recordHistoryTable = pgTable("record_history", {
   recordTitle: text("record_title").notNull(),
   action: recordHistoryActionEnum("action").notNull(),
   changes: jsonb("changes").$type<RecordChangeSet>(),
+  // Tag context at the time of this event; nullable only for legacy history.
+  tagIds: integer("tag_ids").array(),
   userId: text("user_id").references(() => usersTable.id),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
