@@ -185,7 +185,7 @@ async function recoverStaleJobs() {
   }
 }
 
-export function startOcrJobWorker() {
+export function startOcrJobWorker(): () => void {
   const tick = async () => {
     try {
       await recoverStaleJobs();
@@ -197,4 +197,5 @@ export function startOcrJobWorker() {
   void tick();
   const timer = setInterval(() => void tick(), 5_000);
   timer.unref();
+  return () => clearInterval(timer);
 }

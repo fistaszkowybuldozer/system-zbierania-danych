@@ -9,6 +9,7 @@ import { db } from "@workspace/db";
 import {
   recordCreationIdempotencyTable,
   recordHistoryTable,
+  ocrJobsTable,
   recordSourceAttachmentsTable,
   recordTagsTable,
   recordsTable,
@@ -20,6 +21,7 @@ import ocrRouter from "../routes/ocr";
 import recordsRouter from "../routes/records";
 import { createRequireAuth } from "../middlewares/auth";
 import { deletePrivateSourceImage } from "../lib/sourceAttachmentStorage";
+import { startOcrJobWorker } from "../lib/ocrJobWorker";
 
 /**
  * Development-database integration coverage only. The runner supplies
@@ -1091,6 +1093,69 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     );
     assert.equal(exhaustedAgain.status, 409, "the fixed attempt budget prevents repeated AI calls");
     assert.equal(providerCallCount, 7);
+
+    // Simulate an API restart after a previously successful job was claimed
+    // again but before the worker could finish. The durable row keeps its
+    // earlier result, source attachment, and consumed attempt count.
+    const interruptedAt = new Date(Date.now() - 11 * 60_000);
+    await db
+      .update(ocrJobsTable)
+      .set({
+        status: "processing",
+        updatedAt: interruptedAt,
+      })
+      .where(eq(ocrJobsTable.id, createdJob.id));
+
+    const stopRestartedWorker = startOcrJobWorker();
+    let recoveredJob: Awaited<ReturnType<typeof waitForOcrJob>>;
+    try {
+      recoveredJob = await waitForOcrJob(token, createdJob.id);
+    } finally {
+      stopRestartedWorker();
+    }
+    assert.equal(recoveredJob.status, "retry_needed");
+    assert.equal(
+      recoveredJob.attemptCount,
+      2,
+      "recovery does not consume another OCR attempt",
+    );
+    assert.deepEqual(
+      recoveredJob.result,
+      completedJob.result,
+      "recovery retains the result already stored on the durable job",
+    );
+    assert.match(recoveredJob.errorMessage ?? "", /przerwana/i);
+    const recoveredImage = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${createdJob.id}/image`,
+      { headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(recoveredImage.status, 200);
+    assert.deepEqual(
+      Buffer.from(await recoveredImage.arrayBuffer()),
+      imageBytes,
+      "recovery retains the original uploaded image",
+    );
+
+    const recoveredRetry = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${createdJob.id}/retry`,
+      { method: "POST", headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(recoveredRetry.status, 202);
+    const exhaustedRecoveredJob = await waitForOcrJob(token, createdJob.id);
+    assert.equal(exhaustedRecoveredJob.status, "retry_needed");
+    assert.equal(
+      exhaustedRecoveredJob.attemptCount,
+      3,
+      "retry after recovery consumes only the remaining allowed attempt",
+    );
+    assert.deepEqual(exhaustedRecoveredJob.result, completedJob.result);
+    const overLimitRecoveredRetry = await originalFetch(
+      `${runningHttpServer.baseUrl}/ocr/jobs/${createdJob.id}/retry`,
+      { method: "POST", headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(overLimitRecoveredRetry.status, 409);
+    assert.equal(providerCallCount, 8, "the exhausted retry is not sent to the provider");
+
     assert.equal(
       (await db
         .select({ id: recordSourceAttachmentsTable.id })
