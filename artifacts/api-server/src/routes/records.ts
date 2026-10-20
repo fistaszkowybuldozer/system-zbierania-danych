@@ -48,7 +48,10 @@ const recordSelectionSchema = z.union([
 ]);
 const recordBulkTagChangeSchema = z.object({
   selection: recordSelectionSchema,
-  tagId: tagIdSchema,
+  tagIds: z.array(tagIdSchema).min(1).max(50).refine(
+    (ids) => new Set(ids).size === ids.length,
+    "Tag IDs must be unique",
+  ),
   action: z.enum(["add", "remove"]),
 }).strict();
 
@@ -690,7 +693,7 @@ router.post(
   },
 );
 
-// POST /records/bulk-tags — atomically add or remove one existing tag
+// POST /records/bulk-tags — atomically add or remove multiple existing tags
 router.post(
   "/records/bulk-tags",
   requireAuth,
@@ -702,16 +705,16 @@ router.post(
       return;
     }
 
-    const { selection, tagId, action } = parsed.data;
+    const { selection, tagIds, action } = parsed.data;
     const result = await db.transaction(async (tx) => {
       await tx.execute(recordActivityWriteLock);
-      const [tag] = await tx
+      const tags = await tx
         .select({ id: tagsTable.id, name: tagsTable.name })
         .from(tagsTable)
-        .where(eq(tagsTable.id, tagId))
-        .for("key share")
-        .limit(1);
-      if (!tag) return { status: "invalid-tag" as const };
+        .where(inArray(tagsTable.id, tagIds))
+        .for("key share");
+      if (tags.length !== tagIds.length) return { status: "invalid-tag" as const };
+      const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
 
       let requestedCount = 0;
       let changedCount = 0;
@@ -720,18 +723,50 @@ router.post(
         requestedCount += records.length;
         const ids = records.map((record) => record.id);
         const linkedRows = await tx
-          .select({ recordId: recordTagsTable.recordId })
+          .select({
+            recordId: recordTagsTable.recordId,
+            tagId: recordTagsTable.tagId,
+          })
           .from(recordTagsTable)
           .where(
             and(
               inArray(recordTagsTable.recordId, ids),
-              eq(recordTagsTable.tagId, tagId),
+              inArray(recordTagsTable.tagId, tagIds),
             ),
           );
-        const linkedIds = new Set(linkedRows.map((row) => row.recordId));
-        const changedRecords = records.filter((record) =>
-          action === "add" ? !linkedIds.has(record.id) : linkedIds.has(record.id),
-        );
+        const linkedTagIdsByRecord = new Map<number, Set<number>>();
+        for (const row of linkedRows) {
+          const linkedTagIds = linkedTagIdsByRecord.get(row.recordId) ?? new Set<number>();
+          linkedTagIds.add(row.tagId);
+          linkedTagIdsByRecord.set(row.recordId, linkedTagIds);
+        }
+        const changesByRecord = new Map<
+          number,
+          {
+            addedIds: number[];
+            removedIds: number[];
+            added: string[];
+            removed: string[];
+          }
+        >();
+        for (const record of records) {
+          const linkedTagIds = linkedTagIdsByRecord.get(record.id) ?? new Set<number>();
+          const addedIds = action === "add"
+            ? tagIds.filter((tagId) => !linkedTagIds.has(tagId))
+            : [];
+          const removedIds = action === "remove"
+            ? tagIds.filter((tagId) => linkedTagIds.has(tagId))
+            : [];
+          if (addedIds.length > 0 || removedIds.length > 0) {
+            changesByRecord.set(record.id, {
+              addedIds,
+              removedIds,
+              added: addedIds.map((tagId) => tagNames.get(tagId)!),
+              removed: removedIds.map((tagId) => tagNames.get(tagId)!),
+            });
+          }
+        }
+        const changedRecords = records.filter((record) => changesByRecord.has(record.id));
         if (changedRecords.length === 0) return;
 
         changedCount += changedRecords.length;
@@ -739,14 +774,19 @@ router.post(
         if (action === "add") {
           await tx
             .insert(recordTagsTable)
-            .values(changedIds.map((recordId) => ({ recordId, tagId })));
+            .values(changedRecords.flatMap((record) =>
+              (changesByRecord.get(record.id)?.addedIds ?? []).map((tagId) => ({
+                recordId: record.id,
+                tagId,
+              })),
+            ));
         } else {
           await tx
             .delete(recordTagsTable)
             .where(
               and(
                 inArray(recordTagsTable.recordId, changedIds),
-                eq(recordTagsTable.tagId, tagId),
+                inArray(recordTagsTable.tagId, tagIds),
               ),
             );
         }
@@ -766,8 +806,8 @@ router.post(
             action: "updated" as const,
             changes: {
               tags: {
-                added: action === "add" ? [tag.name] : [],
-                removed: action === "remove" ? [tag.name] : [],
+                added: changesByRecord.get(record.id)!.added,
+                removed: changesByRecord.get(record.id)!.removed,
               },
             },
             userId: req.userId,

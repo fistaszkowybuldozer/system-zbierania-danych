@@ -302,10 +302,10 @@ export const RecordBulkTagChangeInputAction = {
 export interface RecordBulkTagChangeInput {
   selection: RecordBulkTagChangeInputSelection;
   /**
-   * @minimum 1
-   * @maximum 2147483647
+   * @minItems 1
+   * @maxItems 50
    */
-  tagId: number;
+  tagIds: number[];
   action: RecordBulkTagChangeInputAction;
 }
 

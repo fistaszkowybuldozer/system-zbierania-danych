@@ -32,8 +32,10 @@ import { Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useUser } from "@clerk/react";
 import { useToast } from "@/hooks/use-toast";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 const MAX_BULK_RECORDS = 200;
+const MAX_BULK_TAGS = 50;
 
 function sameViewFilters(left: RecordViewFilters, right: RecordViewFilters) {
   return (
@@ -58,7 +60,7 @@ export default function RecordsList() {
   const [selectedRecordIds, setSelectedRecordIds] = useState<number[]>([]);
   const [allMatchingSelected, setAllMatchingSelected] = useState(false);
   const [excludedRecordIds, setExcludedRecordIds] = useState<number[]>([]);
-  const [bulkTagId, setBulkTagId] = useState("none");
+  const [bulkTagIds, setBulkTagIds] = useState<number[]>([]);
   const limit = 20;
 
   const { user } = useUser();
@@ -282,14 +284,14 @@ export default function RecordsList() {
   };
 
   const changeSelectedTag = async (action: "add" | "remove") => {
-    if (bulkTagId === "none" || selectedCount === 0) return;
+    if (bulkTagIds.length === 0 || selectedCount === 0) return;
     const recordIds = selectedRecordIds;
     const selection = allMatchingSelected
       ? { filters: currentFilters(), excludedRecordIds }
       : { recordIds };
     try {
       const result = await bulkChangeTag.mutateAsync({
-        data: { selection, tagId: Number(bulkTagId), action },
+        data: { selection, tagIds: bulkTagIds, action },
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() }),
@@ -310,14 +312,14 @@ export default function RecordsList() {
         ]),
       ]);
       clearSelection();
-      setBulkTagId("none");
+      setBulkTagIds([]);
       toast({
-        title: action === "add" ? "Tag został dodany." : "Tag został usunięty.",
+        title: action === "add" ? "Tagi zostały dodane." : "Tagi zostały usunięte.",
         description: `Zmieniono ${result.changedCount} z ${result.requestedCount} rekordów. Bez zmian: ${result.unchangedCount}.`,
       });
     } catch {
       toast({
-        title: "Nie udało się zmienić tagu.",
+        title: "Nie udało się zmienić tagów.",
         description: "Nie udało się potwierdzić wyniku. Odśwież listę i sprawdź tagi przed ponowną próbą.",
         variant: "destructive",
       });
@@ -573,37 +575,75 @@ export default function RecordsList() {
                 )}
               </p>
               <div className="space-y-1">
-                <Label htmlFor="bulk-tag" className="text-xs text-muted-foreground">
-                  Tag
+                <Label id="bulk-tags-label" className="text-xs text-muted-foreground">
+                  Tagi
                 </Label>
-                <Select value={bulkTagId} onValueChange={setBulkTagId}>
-                  <SelectTrigger id="bulk-tag" className="w-[180px]">
-                    <SelectValue placeholder="Wybierz tag" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Wybierz tag</SelectItem>
-                    {tags?.map((tag) => (
-                      <SelectItem key={tag.id} value={tag.id.toString()}>
-                        {tag.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      id="bulk-tags"
+                      type="button"
+                      variant="outline"
+                      className="w-[220px] justify-between font-normal"
+                      aria-labelledby="bulk-tags-label"
+                      aria-label={`Wybierz tagi. Wybrano: ${bulkTagIds.length}`}
+                      disabled={bulkChangeTag.isPending}
+                    >
+                      {bulkTagIds.length === 0
+                        ? "Wybierz tagi"
+                        : `Wybrano tagów: ${bulkTagIds.length}`}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[260px] p-2">
+                    <div className="max-h-64 space-y-1 overflow-y-auto">
+                      {tags?.map((tag) => (
+                        <label
+                          key={tag.id}
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+                        >
+                          <Checkbox
+                            checked={bulkTagIds.includes(tag.id)}
+                            disabled={
+                              !bulkTagIds.includes(tag.id) &&
+                              bulkTagIds.length >= MAX_BULK_TAGS
+                            }
+                            onCheckedChange={(checked) =>
+                              setBulkTagIds((current) =>
+                                checked === true
+                                  ? [...current, tag.id]
+                                  : current.filter((id) => id !== tag.id),
+                              )
+                            }
+                          />
+                          <span className="truncate">{tag.name}</span>
+                        </label>
+                      ))}
+                      {(!tags || tags.length === 0) && (
+                        <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                          Brak dostępnych tagów.
+                        </p>
+                      )}
+                    </div>
+                    <p className="px-2 pt-2 text-xs text-muted-foreground">
+                      Można wybrać do {MAX_BULK_TAGS} tagów.
+                    </p>
+                  </PopoverContent>
+                </Popover>
               </div>
               <Button
                 variant="outline"
                 onClick={() => void changeSelectedTag("add")}
-                disabled={bulkTagId === "none" || bulkChangeTag.isPending}
+                disabled={bulkTagIds.length === 0 || bulkChangeTag.isPending}
               >
                 {bulkChangeTag.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Dodaj tag
+                Dodaj tagi
               </Button>
               <Button
                 variant="outline"
                 onClick={() => void changeSelectedTag("remove")}
-                disabled={bulkTagId === "none" || bulkChangeTag.isPending}
+                disabled={bulkTagIds.length === 0 || bulkChangeTag.isPending}
               >
-                Usuń tag
+                Usuń tagi
               </Button>
             </div>
           )}

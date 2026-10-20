@@ -166,12 +166,14 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   const concurrentCsvImportedTitle = `csv-concurrent-import-${suffix}`;
   const concurrentCsvImportedContent = "same content in concurrent imports";
   const csvTagName = `csv-tag-${suffix}`;
+  const secondBulkTagName = `bulk-tag-second-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
   const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
   const idempotencyKey = randomUUID();
   const secondIdempotencyKey = randomUUID();
   const savedRecordIds: number[] = [];
   let csvTagId: number | undefined;
+  let secondBulkTagId: number | undefined;
   const originalFetch = globalThis.fetch;
   let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
   let providerCallCount = 0;
@@ -207,6 +209,11 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .values({ name: csvTagName })
       .returning({ id: tagsTable.id });
     csvTagId = csvTag.id;
+    const [secondBulkTag] = await db
+      .insert(tagsTable)
+      .values({ name: secondBulkTagName })
+      .returning({ id: tagsTable.id });
+    secondBulkTagId = secondBulkTag.id;
 
     const testApp = createTestHttpApp(authByToken);
     const runningHttpServer = await startTestServer(testApp);
@@ -464,7 +471,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       });
     const bulkBody = {
       selection: { recordIds: bulkRecordIds },
-      tagId: csvTagId,
+      tagIds: [csvTagId, secondBulkTagId],
       action: "add",
     };
     assert.equal(
@@ -507,10 +514,34 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(
       (await bulkChangeTag(token, {
         ...bulkBody,
-        tagId: 2_147_483_647,
+        tagIds: [csvTagId, 2_147_483_647],
       })).status,
       400,
-      "unknown tag IDs are rejected",
+      "a batch with one unknown tag is rejected before changing any records",
+    );
+    assert.equal(
+      (await db
+        .select()
+        .from(recordTagsTable)
+        .where(eq(recordTagsTable.recordId, existingCsvRecordJson.id))).length,
+      0,
+      "invalid tag lists leave the entire selected record batch unchanged",
+    );
+    assert.equal(
+      (await db
+        .select()
+        .from(recordHistoryTable)
+        .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))).length,
+      historyCountBeforeInvalidBulk,
+      "invalid tag lists do not create partial history",
+    );
+    assert.equal(
+      (await bulkChangeTag(token, {
+        ...bulkBody,
+        tagIds: [csvTagId, csvTagId],
+      })).status,
+      400,
+      "duplicate tag IDs are rejected",
     );
     assert.equal(
       (await bulkChangeTag(token, {
@@ -527,8 +558,8 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(bulkAddResponse.status, 200);
     assert.deepEqual(await bulkAddResponse.json(), {
       requestedCount: 2,
-      changedCount: 1,
-      unchangedCount: 1,
+      changedCount: 2,
+      unchangedCount: 0,
     });
     const bulkHistory = await db
       .select()
@@ -538,22 +569,43 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(bulkHistory.length, 2);
     assert.equal(bulkHistory[1].action, "updated");
     assert.deepEqual(bulkHistory[1].changes?.tags, {
-      added: [csvTagName],
+      added: [csvTagName, secondBulkTagName],
       removed: [],
     });
     assert.equal(bulkHistory[1].userId, userId);
+    const importedBulkHistory = await db
+      .select()
+      .from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, importedRecordId))
+      .orderBy(asc(recordHistoryTable.id));
+    assert.equal(
+      importedBulkHistory.length,
+      2,
+      "a record gets one history entry when at least one selected tag changes",
+    );
+    assert.deepEqual(importedBulkHistory[1].changes?.tags, {
+      added: [secondBulkTagName],
+      removed: [],
+    }, "history lists only the tag that was actually added to this record");
+    const repeatedBulkAddResponse = await bulkChangeTag(token, bulkBody);
+    assert.equal(repeatedBulkAddResponse.status, 200);
+    assert.deepEqual(await repeatedBulkAddResponse.json(), {
+      requestedCount: 2,
+      changedCount: 0,
+      unchangedCount: 2,
+    }, "repeating a completed tag change reports all records as unchanged");
     assert.equal(
       (await db
         .select()
         .from(recordHistoryTable)
         .where(eq(recordHistoryTable.recordId, importedRecordId))).length,
-      1,
-      "records already carrying the requested tag do not get another history entry",
+      2,
+      "unchanged records do not get duplicate history entries",
     );
 
     const filterBulkResponse = await bulkChangeTag(token, {
       selection: { filters: { tagId: csvTagId } },
-      tagId: csvTagId,
+      tagIds: [csvTagId, secondBulkTagId],
       action: "add",
     });
     assert.equal(filterBulkResponse.status, 200);
@@ -567,7 +619,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         filters: { tagId: csvTagId },
         excludedRecordIds: [importedRecordId],
       },
-      tagId: csvTagId,
+      tagIds: [csvTagId, secondBulkTagId],
       action: "add",
     });
     assert.equal(excludedFilterBulkResponse.status, 200);
@@ -594,7 +646,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .orderBy(asc(recordHistoryTable.id));
     assert.deepEqual(adminBulkHistory[2].changes?.tags, {
       added: [],
-      removed: [csvTagName],
+      removed: [csvTagName, secondBulkTagName],
     });
     assert.equal(adminBulkHistory[2].userId, administratorUserId);
 
@@ -1296,8 +1348,11 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         .where(inArray(recordHistoryTable.recordId, recordIds));
       await db.delete(recordsTable).where(inArray(recordsTable.id, recordIds));
     }
-    if (csvTagId !== undefined) {
-      await db.delete(tagsTable).where(eq(tagsTable.id, csvTagId));
+    const testTagIds = [csvTagId, secondBulkTagId].filter(
+      (tagId): tagId is number => tagId !== undefined,
+    );
+    if (testTagIds.length > 0) {
+      await db.delete(tagsTable).where(inArray(tagsTable.id, testTagIds));
     }
     await db
       .delete(recordCreationIdempotencyTable)

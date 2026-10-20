@@ -1329,7 +1329,7 @@ export const useImportRecords = <
 };
 
 /**
- * @summary Add or remove one existing tag on multiple records
+ * @summary Add or remove multiple existing tags on multiple records
  */
 export const getBulkChangeRecordTagUrl = () => {
   return `/api/records/bulk-tags`;
@@ -1395,7 +1395,7 @@ export type BulkChangeRecordTagMutationError = ErrorType<
 >;
 
 /**
- * @summary Add or remove one existing tag on multiple records
+ * @summary Add or remove multiple existing tags on multiple records
  */
 export const useBulkChangeRecordTag = <
   TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,

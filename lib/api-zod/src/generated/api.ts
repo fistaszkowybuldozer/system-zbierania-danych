@@ -421,7 +421,7 @@ export const ImportRecordsResponse = zod.object({
 });
 
 /**
- * @summary Add or remove one existing tag on multiple records
+ * @summary Add or remove multiple existing tags on multiple records
  */
 export const bulkChangeRecordTagBodySelectionOneRecordIdsItemMax = 2147483647;
 
@@ -431,7 +431,9 @@ export const bulkChangeRecordTagBodySelectionTwoExcludedRecordIdsItemMax = 21474
 
 export const bulkChangeRecordTagBodySelectionTwoExcludedRecordIdsMax = 200;
 
-export const bulkChangeRecordTagBodyTagIdMax = 2147483647;
+export const bulkChangeRecordTagBodyTagIdsItemMax = 2147483647;
+
+export const bulkChangeRecordTagBodyTagIdsMax = 50;
 
 export const BulkChangeRecordTagBody = zod.object({
   selection: zod.union([
@@ -464,7 +466,10 @@ export const BulkChangeRecordTagBody = zod.object({
         .optional(),
     }),
   ]),
-  tagId: zod.number().min(1).max(bulkChangeRecordTagBodyTagIdMax),
+  tagIds: zod
+    .array(zod.number().min(1).max(bulkChangeRecordTagBodyTagIdsItemMax))
+    .min(1)
+    .max(bulkChangeRecordTagBodyTagIdsMax),
   action: zod.enum(["add", "remove"]),
 });
 

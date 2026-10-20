@@ -403,7 +403,7 @@ paths:
     post:
       operationId: bulkChangeRecordTag
       tags: [records]
-      summary: Add or remove one existing tag on multiple records
+      summary: Add or remove multiple existing tags on multiple records
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1609,14 +1609,19 @@ components:
                     maximum: 2147483647
               required: [filters]
               additionalProperties: false
-        tagId:
-          type: integer
-          minimum: 1
-          maximum: 2147483647
+        tagIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
         action:
           type: string
           enum: [add, remove]
-      required: [selection, tagId, action]
+      required: [selection, tagIds, action]
 
     RecordBulkTagChangeResult:
       type: object
