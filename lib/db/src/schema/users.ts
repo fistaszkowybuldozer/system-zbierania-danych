@@ -32,6 +32,7 @@ export const usersTable = pgTable("users", {
   notificationsOnDeleted: boolean("notifications_on_deleted")
     .notNull()
     .default(true),
+  expoPushToken: text("expo_push_token"),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable);

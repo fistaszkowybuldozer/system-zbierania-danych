@@ -13,12 +13,16 @@ import notificationsRouter, {
   captureNotificationCutoff,
   getNotificationFeed,
   getNotificationPreferences,
+  getNotificationPushSettings,
   notificationReadCursorSchema,
   notificationPreferencesUpdateSchema,
+  notificationPushTokenUpdateSchema,
   readNotificationFeedAtCutoff,
   updateNotificationPreferences,
+  updateNotificationPushToken,
 } from "../routes/notifications";
 import recordsRouter from "../routes/records";
+import { getPushRecipientsForActivity } from "../lib/record-push-notifications";
 import { requireAuth } from "../middlewares/auth";
 import {
   recordActivityWriteLock,
@@ -61,6 +65,99 @@ test("history and notification reads are authentication-only for all signed-in r
     notificationsRouter,
     "/notifications/preferences",
   );
+  assertAuthenticationOnlyGetRoute(
+    notificationsRouter,
+    "/notifications/push-settings",
+  );
+});
+
+test("push registration is account-scoped and recipients follow event preferences", async () => {
+  const suffix = randomUUID();
+  const ids = {
+    actor: `notification-push-actor-${suffix}`,
+    recipient: `notification-push-recipient-${suffix}`,
+    createdOnly: `notification-push-created-${suffix}`,
+    updatedOnly: `notification-push-updated-${suffix}`,
+    disabled: `notification-push-disabled-${suffix}`,
+    withoutToken: `notification-push-no-token-${suffix}`,
+    oldOwner: `notification-push-old-owner-${suffix}`,
+  };
+  const token = `ExpoPushToken[${suffix}]`;
+  try {
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
+    assert.ok(role);
+    await db.insert(usersTable).values([
+      { id: ids.actor, email: `${ids.actor}@example.test`, roleId: role.id, expoPushToken: `ExpoPushToken[actor-${suffix}]` },
+      { id: ids.recipient, email: `${ids.recipient}@example.test`, roleId: role.id },
+      { id: ids.createdOnly, email: `${ids.createdOnly}@example.test`, roleId: role.id, notificationsOnUpdated: false, notificationsOnDeleted: false, expoPushToken: `ExpoPushToken[created-${suffix}]` },
+      { id: ids.updatedOnly, email: `${ids.updatedOnly}@example.test`, roleId: role.id, notificationsOnCreated: false, notificationsOnDeleted: false, expoPushToken: `ExpoPushToken[updated-${suffix}]` },
+      { id: ids.disabled, email: `${ids.disabled}@example.test`, roleId: role.id, notificationsOnCreated: false, notificationsOnUpdated: false, notificationsOnDeleted: false, expoPushToken: `ExpoPushToken[disabled-${suffix}]` },
+      { id: ids.withoutToken, email: `${ids.withoutToken}@example.test`, roleId: role.id },
+      { id: ids.oldOwner, email: `${ids.oldOwner}@example.test`, roleId: role.id, expoPushToken: token },
+    ]);
+
+    assert.equal(
+      notificationPushTokenUpdateSchema.safeParse({ token }).success,
+      true,
+    );
+    assert.equal(
+      notificationPushTokenUpdateSchema.safeParse({ token: null }).success,
+      true,
+    );
+    assert.equal(
+      notificationPushTokenUpdateSchema.safeParse({ token: "not-a-push-token" }).success,
+      false,
+    );
+
+    assert.deepEqual(
+      await updateNotificationPushToken(ids.recipient, token),
+      { enabled: true },
+    );
+    assert.deepEqual(await getNotificationPushSettings(ids.recipient), {
+      enabled: true,
+    });
+    assert.deepEqual(await getNotificationPushSettings(ids.oldOwner), {
+      enabled: false,
+    });
+
+    const updatedRecipients = await getPushRecipientsForActivity(
+      ["updated"],
+      ids.actor,
+    );
+    assert.deepEqual(
+      updatedRecipients.map((recipient) => recipient.userId).sort(),
+      [ids.recipient, ids.updatedOnly].sort(),
+    );
+    const createdRecipients = await getPushRecipientsForActivity(
+      ["created"],
+      ids.actor,
+    );
+    assert.deepEqual(
+      createdRecipients.map((recipient) => recipient.userId).sort(),
+      [ids.createdOnly, ids.recipient].sort(),
+    );
+    assert.equal(
+      updatedRecipients.some((recipient) => recipient.userId === ids.actor),
+      false,
+      "the actor must never receive an alert for their own change",
+    );
+    assert.equal(
+      updatedRecipients.some((recipient) => recipient.userId === ids.withoutToken),
+      false,
+      "users without a registered device remain eligible for the in-app feed only",
+    );
+    assert.equal(
+      updatedRecipients.some((recipient) => recipient.userId === ids.disabled),
+      false,
+      "disabled event types must not receive push alerts",
+    );
+  } finally {
+    await db.delete(usersTable).where(inArray(usersTable.id, Object.values(ids)));
+  }
 });
 
 test("notification preferences default on, stay account-scoped, filter activity, and preserve the read cursor", async () => {

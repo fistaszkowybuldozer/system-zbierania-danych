@@ -3,6 +3,7 @@
 - [API database test bundling](api-database-test-bundling.md) — bundled API tests need the Pino transport plugin and CommonJS output; use the pg client for direct constraint probes.
 - [API test database isolation](api-db-test-environment.md) — when environment flags conflict, verify the actual database target before running mutating API integration tests.
 - [Notification cursor precision](notification-cursor-precision.md) — acknowledge the exact server snapshot string; JavaScript Date loses PostgreSQL microseconds.
+- [Push token ownership](push-token-ownership.md) — device tokens are account-owned and must be cleared on sign-out or reassigned on account switch.
 - [Offline auth and retries](offline-auth-and-retries.md) — native cold starts need cached auth resources; uncertain writes must retain their original retry identifiers.
 - [Mobile device test scheduling](mobile-device-test-scheduling.md) — queue device tests and run them only after the user says they are ready.
 - [Expo preview verification](expo-preview-verification.md) — HTTP 200 can come from the sibling web app; verify Metro status, native manifest, and rendered mobile content.

@@ -225,6 +225,7 @@ function makeHarness() {
         "@workspace/api-client-react": {
           useListRecords: () => ({ data: undefined, isLoading: false, isError: false, refetch: async () => {} }),
           useListNotifications: () => ({ data: undefined, refetch: async () => {} }),
+          useUpdateNotificationPushToken: () => ({ mutateAsync: async () => ({ enabled: false }) }),
         },
       }).default;
       return { home, calls, provider };

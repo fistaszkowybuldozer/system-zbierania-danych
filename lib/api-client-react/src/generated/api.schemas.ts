@@ -437,6 +437,15 @@ export interface NotificationPreferencesUpdate {
   deleted?: boolean;
 }
 
+export interface NotificationPushSettings {
+  enabled: boolean;
+}
+
+export interface NotificationPushTokenUpdate {
+  /** @maxLength 255 */
+  token: string | null;
+}
+
 export interface NotificationReadCursor {
   /** Exact cursor returned by the notification feed. */
   readThrough: string;

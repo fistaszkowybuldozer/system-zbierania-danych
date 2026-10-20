@@ -706,6 +706,26 @@ export const UpdateNotificationPreferencesResponse = zod.object({
 });
 
 /**
+ * @summary Get whether push alerts are enabled for the authenticated user
+ */
+export const GetNotificationPushSettingsResponse = zod.object({
+  enabled: zod.boolean(),
+});
+
+/**
+ * @summary Enable or disable push alerts on the current device
+ */
+export const updateNotificationPushTokenBodyTokenMax = 255;
+
+export const UpdateNotificationPushTokenBody = zod.object({
+  token: zod.string().max(updateNotificationPushTokenBodyTokenMax).nullable(),
+});
+
+export const UpdateNotificationPushTokenResponse = zod.object({
+  enabled: zod.boolean(),
+});
+
+/**
  * @summary Mark activity through the fetched feed cursor as read
  */
 export const MarkNotificationsReadBody = zod.object({

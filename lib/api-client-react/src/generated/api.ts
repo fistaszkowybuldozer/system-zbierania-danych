@@ -35,6 +35,8 @@ import type {
   NotFoundResponse,
   NotificationPreferences,
   NotificationPreferencesUpdate,
+  NotificationPushSettings,
+  NotificationPushTokenUpdate,
   NotificationReadCursor,
   NotificationsResponse,
   OcrJobDetail,
@@ -2170,6 +2172,176 @@ export const useUpdateNotificationPreferences = <
   TContext
 > => {
   return useMutation(getUpdateNotificationPreferencesMutationOptions(options));
+};
+
+/**
+ * @summary Get whether push alerts are enabled for the authenticated user
+ */
+export const getGetNotificationPushSettingsUrl = () => {
+  return `/api/notifications/push-settings`;
+};
+
+export const getNotificationPushSettings = async (
+  options?: RequestInit,
+): Promise<NotificationPushSettings> => {
+  return customFetch<NotificationPushSettings>(
+    getGetNotificationPushSettingsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetNotificationPushSettingsQueryKey = () => {
+  return [`/api/notifications/push-settings`] as const;
+};
+
+export const getGetNotificationPushSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getNotificationPushSettings>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getNotificationPushSettings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetNotificationPushSettingsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getNotificationPushSettings>>
+  > = ({ signal }) =>
+    getNotificationPushSettings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getNotificationPushSettings>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetNotificationPushSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getNotificationPushSettings>>
+>;
+export type GetNotificationPushSettingsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get whether push alerts are enabled for the authenticated user
+ */
+
+export function useGetNotificationPushSettings<
+  TData = Awaited<ReturnType<typeof getNotificationPushSettings>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getNotificationPushSettings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetNotificationPushSettingsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Enable or disable push alerts on the current device
+ */
+export const getUpdateNotificationPushTokenUrl = () => {
+  return `/api/notifications/push-token`;
+};
+
+export const updateNotificationPushToken = async (
+  notificationPushTokenUpdate: NotificationPushTokenUpdate,
+  options?: RequestInit,
+): Promise<NotificationPushSettings> => {
+  return customFetch<NotificationPushSettings>(
+    getUpdateNotificationPushTokenUrl(),
+    {
+      ...options,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(notificationPushTokenUpdate),
+    },
+  );
+};
+
+export const getUpdateNotificationPushTokenMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateNotificationPushToken>>,
+    TError,
+    { data: BodyType<NotificationPushTokenUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateNotificationPushToken>>,
+  TError,
+  { data: BodyType<NotificationPushTokenUpdate> },
+  TContext
+> => {
+  const mutationKey = ["updateNotificationPushToken"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateNotificationPushToken>>,
+    { data: BodyType<NotificationPushTokenUpdate> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return updateNotificationPushToken(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateNotificationPushTokenMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateNotificationPushToken>>
+>;
+export type UpdateNotificationPushTokenMutationBody =
+  BodyType<NotificationPushTokenUpdate>;
+export type UpdateNotificationPushTokenMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Enable or disable push alerts on the current device
+ */
+export const useUpdateNotificationPushToken = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateNotificationPushToken>>,
+    TError,
+    { data: BodyType<NotificationPushTokenUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateNotificationPushToken>>,
+  TError,
+  { data: BodyType<NotificationPushTokenUpdate> },
+  TContext
+> => {
+  return useMutation(getUpdateNotificationPushTokenMutationOptions(options));
 };
 
 /**

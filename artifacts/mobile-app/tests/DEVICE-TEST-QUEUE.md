@@ -6,6 +6,19 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 
 ## Oczekujące
 
+### Alerty push dla aktywności rekordów
+
+- **Status:** oczekuje na gotowość użytkownika; niezweryfikowany na urządzeniu.
+- **Zakres:** włączyć alerty na fizycznym urządzeniu iOS oraz Android, sprawdzić
+  prośbę i zmianę zgody systemowej, wysłanie tokenu, alerty dla włączonych typów
+  zdarzeń, pominięcie własnych zmian oraz działanie aktywności bez tokenu.
+- **Platformy:** fizyczne iOS i Android; wersja aplikacji musi mieć dostępny
+  identyfikator projektu Expo.
+- **Instrukcja i kryteria akceptacji:** alert dociera po zmianie rekordu z innego
+  konta; wyłączone typy i własne zmiany nie generują alertów; po odmowie zgody
+  lub wyłączeniu push aktywność w aplikacji nadal działa.
+- **Wynik:** oczekuje na zgodę użytkownika na rozpoczęcie testów.
+
 ### Odzyskiwanie offline po zmianach uwierzytelniania
 
 - **Status:** oczekuje na gotowość użytkownika; niezweryfikowany na urządzeniu.

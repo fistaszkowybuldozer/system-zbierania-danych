@@ -1,7 +1,17 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { recordHistoryTable, usersTable } from "@workspace/db/schema";
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { recordActivityReadLock } from "../lib/record-activity-lock";
 import { z } from "zod";
@@ -23,6 +33,15 @@ export const notificationPreferencesUpdateSchema =
     (preferences) => Object.keys(preferences).length > 0,
     { message: "At least one preference must be provided" },
   );
+
+export const notificationPushTokenUpdateSchema = z.object({
+  token: z
+    .string()
+    .min(1)
+    .max(255)
+    .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/)
+    .nullable(),
+}).strict();
 
 function serializePreferences(preferences: {
   notificationsOnCreated: boolean;
@@ -189,6 +208,43 @@ export async function updateNotificationPreferences(
   return serializePreferences(user);
 }
 
+export async function getNotificationPushSettings(userId: string) {
+  const [user] = await db
+    .select({ enabled: isNotNull(usersTable.expoPushToken) })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId))
+    .limit(1);
+  return user ?? null;
+}
+
+export async function updateNotificationPushToken(
+  userId: string,
+  token: string | null,
+) {
+  return db.transaction(async (tx) => {
+    if (token) {
+      // A device token belongs to the account currently using this device.
+      // Clear stale ownership when a different account signs in on the device.
+      await tx
+        .update(usersTable)
+        .set({ expoPushToken: null })
+        .where(
+          and(
+            eq(usersTable.expoPushToken, token),
+            ne(usersTable.id, userId),
+          ),
+        );
+    }
+
+    const [user] = await tx
+      .update(usersTable)
+      .set({ expoPushToken: token })
+      .where(eq(usersTable.id, userId))
+      .returning({ enabled: isNotNull(usersTable.expoPushToken) });
+    return user ?? null;
+  });
+}
+
 export async function advanceNotificationsReadCursor(
   userId: string,
   readThrough: string,
@@ -243,6 +299,32 @@ router.patch("/notifications/preferences", requireAuth, async (req, res) => {
     return;
   }
   res.json(preferences);
+});
+
+router.get("/notifications/push-settings", requireAuth, async (req, res) => {
+  const settings = await getNotificationPushSettings(req.userId!);
+  if (!settings) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json(settings);
+});
+
+router.put("/notifications/push-token", requireAuth, async (req, res) => {
+  const parsed = notificationPushTokenUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const settings = await updateNotificationPushToken(
+    req.userId!,
+    parsed.data.token,
+  );
+  if (!settings) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json(settings);
 });
 
 // POST /notifications/mark-read — advance the user's read cursor to the

@@ -8,8 +8,9 @@ import {
 import { ClerkLoaded, ClerkProvider, useAuth } from "@clerk/expo";
 import { resourceCache } from "@clerk/expo/resource-cache";
 import * as SecureStore from "expo-secure-store";
+import * as Notifications from "expo-notifications";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
@@ -23,6 +24,17 @@ import { OfflineRecordsProvider } from "@/lib/OfflineRecordsProvider";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
+
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
 SplashScreen.preventAutoHideAsync();
 
@@ -50,6 +62,7 @@ function TokenSync() {
 
 function RootLayoutNav() {
   const { isSignedIn, isLoaded, userId } = useAuth();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const authCacheScope = `${isSignedIn ? "signed-in" : "signed-out"}:${userId ?? ""}`;
   const [cacheReadyForScope, setCacheReadyForScope] = useState<string | null>(
@@ -61,6 +74,28 @@ function RootLayoutNav() {
     queryClient.clear();
     setCacheReadyForScope(authCacheScope);
   }, [authCacheScope, isLoaded, queryClient]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || !isSignedIn) return;
+    let active = true;
+    const openActivity = () => {
+      if (active) router.push("/activity");
+    };
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (
+        response?.notification.request.content.data.screen === "activity"
+      ) {
+        openActivity();
+        void Notifications.clearLastNotificationResponseAsync();
+      }
+    });
+    const subscription =
+      Notifications.addNotificationResponseReceivedListener(openActivity);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [isSignedIn, router]);
 
   if (!isLoaded || cacheReadyForScope !== authCacheScope) {
     return (

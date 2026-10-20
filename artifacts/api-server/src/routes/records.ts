@@ -20,6 +20,7 @@ import {
   streamPrivateSourceImage,
 } from "../lib/sourceAttachmentStorage";
 import { logger } from "../lib/logger";
+import { dispatchRecordActivityPush } from "../lib/record-push-notifications";
 
 const router: IRouter = Router();
 
@@ -97,7 +98,12 @@ type RecordMutationResult =
       record: typeof recordsTable.$inferSelect;
       tags: TagRef[];
     }
-  | { status: "ok"; record: typeof recordsTable.$inferSelect; tags: TagRef[] };
+  | {
+      status: "ok";
+      record: typeof recordsTable.$inferSelect;
+      tags: TagRef[];
+      changed: boolean;
+    };
 type CreateRecordResult =
   | { status: "invalid-tags" }
   | { status: "invalid-attachment" }
@@ -322,7 +328,7 @@ export async function createRecordWithHistory(
           .where(eq(recordCreationIdempotencyTable.id, receiptId));
       }
 
-      return { status: "ok", record, tags: tagRows, response };
+      return { status: "ok", record, tags: tagRows, response, changed: true };
     });
   } catch (error) {
     if (error instanceof InvalidRecordTagsError) {
@@ -451,6 +457,7 @@ export async function updateRecordWithHistory(
     return {
       status: "ok",
       record,
+      changed: hasChanges,
       tags:
         tagIds === undefined
           ? await tx
@@ -684,6 +691,12 @@ router.post(
       return itemResults;
     });
 
+    dispatchRecordActivityPush(
+      results
+        .filter((row) => row.status === "created")
+        .map(() => ({ action: "created" as const })),
+      req.userId,
+    );
     res.json({
       created: results.filter((row) => row.status === "created").length,
       skipped: results.filter((row) => row.status === "skipped_duplicate").length,
@@ -864,6 +877,14 @@ router.post(
     if (result.status === "missing-records") {
       res.status(404).json({ error: "One or more records were not found" });
       return;
+    }
+    if (result.changedCount > 0) {
+      dispatchRecordActivityPush(
+        Array.from({ length: result.changedCount }, () => ({
+          action: "updated" as const,
+        })),
+        req.userId,
+      );
     }
     res.json({
       requestedCount: result.requestedCount,
@@ -1125,6 +1146,7 @@ router.post(
       res.status(201).json(result.response);
       return;
     }
+    dispatchRecordActivityPush([{ action: "created" }], req.userId);
     res.status(201).json(result.response);
   },
 );
@@ -1178,6 +1200,9 @@ router.put(
       res.status(400).json({ error: "One or more tag IDs are invalid" });
       return;
     }
+    if (result.changed) {
+      dispatchRecordActivityPush([{ action: "updated" }], req.userId);
+    }
     const [source] = await db
       .select({ id: recordSourceAttachmentsTable.id })
       .from(recordSourceAttachmentsTable)
@@ -1208,6 +1233,7 @@ router.delete(
       res.status(404).json({ error: "Record not found" });
       return;
     }
+    dispatchRecordActivityPush([{ action: "deleted" }], req.userId);
 
     // The record deletion cascades attachment metadata, so fetch and remove the
     // private object after the database cascade. If file deletion fails, the

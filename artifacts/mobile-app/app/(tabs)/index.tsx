@@ -23,12 +23,14 @@ import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 import {
   useListRecords,
   useListNotifications,
+  useUpdateNotificationPushToken,
 } from "@workspace/api-client-react";
 
 export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
+  const updatePushToken = useUpdateNotificationPushToken();
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState<OfflineRecord | null>(null);
   const offlineRecords = useOfflineRecords();
@@ -116,6 +118,10 @@ export default function HomeScreen() {
 
   const handleSignOut = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const completeSignOut = async () => {
+      await updatePushToken.mutateAsync({ data: { token: null } }).catch(() => {});
+      await signOut();
+    };
     if (offlineItems.length > 0) {
       const pendingCount = offlineItems.length;
       const pendingLabel = `${pendingCount} ${
@@ -133,13 +139,13 @@ export default function HomeScreen() {
           {
             text: "Wyloguj się",
             style: "destructive",
-            onPress: () => { void signOut(); },
+            onPress: () => { void completeSignOut(); },
           },
         ],
       );
       return;
     }
-    await signOut();
+    await completeSignOut();
   };
 
   const listItems = [
