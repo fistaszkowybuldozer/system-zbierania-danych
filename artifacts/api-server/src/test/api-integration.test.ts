@@ -21,7 +21,11 @@ import ocrRouter from "../routes/ocr";
 import recordsRouter from "../routes/records";
 import { createRequireAuth } from "../middlewares/auth";
 import { deletePrivateSourceImage } from "../lib/sourceAttachmentStorage";
-import { startOcrJobWorker } from "../lib/ocrJobWorker";
+import {
+  createOcrQueuePump,
+  OCR_CONCURRENCY,
+  startOcrJobWorker,
+} from "../lib/ocrJobWorker";
 
 /**
  * Development-database integration coverage only. The runner supplies
@@ -180,6 +184,9 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
   let providerCallCount = 0;
   let sentImageDataUrl: string | undefined;
+  let holdConcurrentProviderResponses = false;
+  let concurrentProviderActive = 0;
+  let peakConcurrentProviderCalls = 0;
 
   try {
     const [operatorRole] = await db
@@ -836,6 +843,15 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       }
 
       providerCallCount += 1;
+      if (holdConcurrentProviderResponses) {
+        concurrentProviderActive += 1;
+        peakConcurrentProviderCalls = Math.max(
+          peakConcurrentProviderCalls,
+          concurrentProviderActive,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        concurrentProviderActive -= 1;
+      }
       const requestBody =
         typeof init?.body === "string"
           ? JSON.parse(init.body)
@@ -1156,12 +1172,50 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(overLimitRecoveredRetry.status, 409);
     assert.equal(providerCallCount, 8, "the exhausted retry is not sent to the provider");
 
+    const concurrentProviderCallStart = providerCallCount;
+    peakConcurrentProviderCalls = 0;
+    holdConcurrentProviderResponses = true;
+    let concurrentJobIds: string[] = [];
+    try {
+      const concurrentJobResponses = await Promise.all(
+        Array.from({ length: 4 }, () => uploadImage()),
+      );
+      const concurrentJobs = await Promise.all(
+        concurrentJobResponses.map(async (response) => {
+          assert.equal(response.status, 202);
+          return (await response.json()) as { id: string };
+        }),
+      );
+      concurrentJobIds = concurrentJobs.map((job) => job.id);
+      const independentWorkerPumps = [createOcrQueuePump(), createOcrQueuePump()];
+      await Promise.all(independentWorkerPumps.map((pump) => pump()));
+      const concurrentResults = await Promise.all(
+        concurrentJobIds.map((jobId) => waitForOcrJob(token, jobId)),
+      );
+      assert.ok(
+        concurrentResults.every((job) => job.attemptCount === 1),
+        "independent workers must not claim the same queued job twice",
+      );
+    } finally {
+      holdConcurrentProviderResponses = false;
+    }
+    assert.equal(
+      providerCallCount - concurrentProviderCallStart,
+      concurrentJobIds.length,
+      "each queued job is sent to the provider exactly once",
+    );
+    assert.equal(
+      peakConcurrentProviderCalls,
+      OCR_CONCURRENCY,
+      `multiple workers must saturate, but never exceed, the shared limit of ${OCR_CONCURRENCY}`,
+    );
+
     assert.equal(
       (await db
         .select({ id: recordSourceAttachmentsTable.id })
         .from(recordSourceAttachmentsTable)
         .where(eq(recordSourceAttachmentsTable.ownerId, userId))).length,
-      3,
+      7,
       "each durable job retains exactly one staged source image",
     );
     const saveBody: {

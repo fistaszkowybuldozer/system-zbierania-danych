@@ -11,8 +11,10 @@ import { readPrivateSourceImage } from "./sourceAttachmentStorage";
 import { z } from "zod";
 
 export const OCR_MAX_ATTEMPTS = 3;
-const OCR_CONCURRENCY = 2;
+export const OCR_CONCURRENCY = 2;
 const STALE_JOB_AFTER_MS = 10 * 60 * 1000;
+const OCR_CLAIM_LOCK_NAMESPACE = 0x4f4352;
+const OCR_CLAIM_LOCK_KEY = 1;
 const OCR_SYSTEM_PROMPT = `Jesteś asystentem OCR i klasyfikacji dokumentów. Przeanalizuj obraz i zwróć:
 - title: krótki proponowany tytuł dokumentu (max 100 znaków)
 - content: pełna rozpoznana treść tekstowa z obrazu
@@ -111,57 +113,86 @@ async function processClaimedJob(job: typeof ocrJobsTable.$inferSelect) {
   }
 }
 
-let pumping = false;
-const activeJobs = new Set<string>();
+export function createOcrQueuePump(): () => Promise<void> {
+  let pumping = false;
+  const activeJobs = new Set<string>();
 
-export async function pumpOcrQueue(): Promise<void> {
-  if (pumping || activeJobs.size >= OCR_CONCURRENCY) return;
-  pumping = true;
-  try {
-    const slots = OCR_CONCURRENCY - activeJobs.size;
-    const pending = await db
-      .select({ id: ocrJobsTable.id })
-      .from(ocrJobsTable)
-      .where(eq(ocrJobsTable.status, "pending"))
-      .orderBy(ocrJobsTable.createdAt)
-      .limit(slots);
+  return async function pump(): Promise<void> {
+    if (pumping || activeJobs.size >= OCR_CONCURRENCY) return;
+    pumping = true;
+    try {
+      const claimedJobs = await db.transaction(async (tx) => {
+        // Serialize claims across API instances. The transaction lock is
+        // released only after the selected rows have changed to processing.
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(${OCR_CLAIM_LOCK_NAMESPACE}, ${OCR_CLAIM_LOCK_KEY})`,
+        );
 
-    for (const { id } of pending) {
-      const [claimed] = await db
-        .update(ocrJobsTable)
-        .set({
-          status: "processing",
-          attemptCount: sql`${ocrJobsTable.attemptCount} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(ocrJobsTable.id, id),
-            eq(ocrJobsTable.status, "pending"),
-            lt(ocrJobsTable.attemptCount, OCR_MAX_ATTEMPTS),
-          ),
-        )
-        .returning();
-      if (!claimed) continue;
-      activeJobs.add(id);
-      void processClaimedJob(claimed)
-        .catch((error) => {
-          logger.error({ err: error, jobId: id }, "OCR job state could not be updated");
-        })
-        .finally(() => {
-          activeJobs.delete(id);
-          void pumpOcrQueue().catch((error) => {
+        const [processing] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(ocrJobsTable)
+          .where(eq(ocrJobsTable.status, "processing"));
+        const availableSlots = Math.min(
+          OCR_CONCURRENCY - activeJobs.size,
+          OCR_CONCURRENCY - processing.count,
+        );
+        if (availableSlots <= 0) return [];
+
+        const pending = await tx
+          .select({ id: ocrJobsTable.id })
+          .from(ocrJobsTable)
+          .where(eq(ocrJobsTable.status, "pending"))
+          .orderBy(ocrJobsTable.createdAt)
+          .limit(availableSlots);
+        const claimed = [];
+
+        for (const { id } of pending) {
+          const [job] = await tx
+            .update(ocrJobsTable)
+            .set({
+              status: "processing",
+              attemptCount: sql`${ocrJobsTable.attemptCount} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(ocrJobsTable.id, id),
+                eq(ocrJobsTable.status, "pending"),
+                lt(ocrJobsTable.attemptCount, OCR_MAX_ATTEMPTS),
+              ),
+            )
+            .returning();
+          if (job) claimed.push(job);
+        }
+        return claimed;
+      });
+
+      for (const job of claimedJobs) {
+        activeJobs.add(job.id);
+        void processClaimedJob(job)
+          .catch((error) => {
             logger.error(
-              { err: error, jobId: id },
-              "OCR queue pump failed after job completion",
+              { err: error, jobId: job.id },
+              "OCR job state could not be updated",
             );
+          })
+          .finally(() => {
+            activeJobs.delete(job.id);
+            void pump().catch((error) => {
+              logger.error(
+                { err: error, jobId: job.id },
+                "OCR queue pump failed after job completion",
+              );
+            });
           });
-        });
+      }
+    } finally {
+      pumping = false;
     }
-  } finally {
-    pumping = false;
-  }
+  };
 }
+
+export const pumpOcrQueue = createOcrQueuePump();
 
 async function recoverStaleJobs() {
   const cutoff = new Date(Date.now() - STALE_JOB_AFTER_MS);
