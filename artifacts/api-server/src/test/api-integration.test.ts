@@ -173,13 +173,16 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   const concurrentCsvImportedContent = "same content in concurrent imports";
   const csvTagName = `csv-tag-${suffix}`;
   const secondBulkTagName = `bulk-tag-second-${suffix}`;
+  const largeBulkFilterTagName = `bulk-filter-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
   const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
   const idempotencyKey = randomUUID();
   const secondIdempotencyKey = randomUUID();
   const savedRecordIds: number[] = [];
+  const largeBulkRecordIds: number[] = [];
   let csvTagId: number | undefined;
   let secondBulkTagId: number | undefined;
+  let largeBulkFilterTagId: number | undefined;
   const originalFetch = globalThis.fetch;
   let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
   let providerCallCount = 0;
@@ -223,6 +226,11 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .values({ name: secondBulkTagName })
       .returning({ id: tagsTable.id });
     secondBulkTagId = secondBulkTag.id;
+    const [largeBulkFilterTag] = await db
+      .insert(tagsTable)
+      .values({ name: largeBulkFilterTagName })
+      .returning({ id: tagsTable.id });
+    largeBulkFilterTagId = largeBulkFilterTag.id;
 
     const testApp = createTestHttpApp(authByToken);
     const runningHttpServer = await startTestServer(testApp);
@@ -665,6 +673,96 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       changedCount: 0,
       unchangedCount: 1,
     }, "filter selection can exclude a bounded set of records");
+
+    const largeBulkRecords = await db
+      .insert(recordsTable)
+      .values(
+        Array.from({ length: 503 }, (_, index) => ({
+          title: `bulk-large-${suffix}-${index}`,
+          content: "",
+          source: "web_form" as const,
+          createdBy: userId,
+        })),
+      )
+      .returning({ id: recordsTable.id });
+    largeBulkRecordIds.push(...largeBulkRecords.map(({ id }) => id));
+    await db.insert(recordTagsTable).values(
+      largeBulkRecordIds.map((recordId) => ({
+        recordId,
+        tagId: largeBulkFilterTagId!,
+      })),
+    );
+    const excludedLargeRecordId = largeBulkRecordIds[largeBulkRecordIds.length - 1];
+    const largeFilteredBulkBody = {
+      selection: {
+        filters: { tagId: largeBulkFilterTagId },
+        excludedRecordIds: [excludedLargeRecordId],
+      },
+      tagIds: [secondBulkTagId],
+      action: "add",
+    };
+    const largeFilteredBulkResponse = await bulkChangeTag(token, largeFilteredBulkBody);
+    assert.equal(largeFilteredBulkResponse.status, 200);
+    assert.deepEqual(await largeFilteredBulkResponse.json(), {
+      requestedCount: 502,
+      changedCount: 502,
+      unchangedCount: 0,
+    }, "a filtered selection spanning multiple 500-record batches reports exact totals");
+
+    const largeBulkTagLinks = await db
+      .select({
+        recordId: recordTagsTable.recordId,
+        tagId: recordTagsTable.tagId,
+      })
+      .from(recordTagsTable)
+      .where(inArray(recordTagsTable.recordId, largeBulkRecordIds));
+    assert.equal(largeBulkTagLinks.length, 1005);
+    assert.equal(
+      largeBulkTagLinks.filter(({ tagId }) => tagId === largeBulkFilterTagId).length,
+      503,
+      "all fixture records remain in the shared filter selection",
+    );
+    assert.equal(
+      largeBulkTagLinks.filter(({ tagId }) => tagId === secondBulkTagId).length,
+      502,
+      "every included record receives the tag exactly once",
+    );
+    assert.equal(
+      largeBulkTagLinks.filter(
+        ({ recordId, tagId }) =>
+          recordId === excludedLargeRecordId && tagId === secondBulkTagId,
+      ).length,
+      0,
+      "the explicitly excluded record remains unchanged",
+    );
+    const largeBulkHistory = await db
+      .select({ recordId: recordHistoryTable.recordId })
+      .from(recordHistoryTable)
+      .where(inArray(recordHistoryTable.recordId, largeBulkRecordIds));
+    assert.equal(largeBulkHistory.length, 502);
+    assert.equal(
+      new Set(largeBulkHistory.map(({ recordId }) => recordId)).size,
+      502,
+      "each changed record gets exactly one history entry",
+    );
+    const repeatedLargeFilteredBulkResponse = await bulkChangeTag(
+      token,
+      largeFilteredBulkBody,
+    );
+    assert.equal(repeatedLargeFilteredBulkResponse.status, 200);
+    assert.deepEqual(await repeatedLargeFilteredBulkResponse.json(), {
+      requestedCount: 502,
+      changedCount: 0,
+      unchangedCount: 502,
+    }, "repeating the large selection does not count or change records twice");
+    assert.equal(
+      (await db
+        .select({ recordId: recordHistoryTable.recordId })
+        .from(recordHistoryTable)
+        .where(inArray(recordHistoryTable.recordId, largeBulkRecordIds))).length,
+      502,
+      "repeating the change does not create duplicate history",
+    );
 
     const bulkRemoveResponse = await bulkChangeTag(administratorToken, {
       ...bulkBody,
@@ -1487,7 +1585,11 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         ),
       );
     const recordIds = [
-      ...new Set([...savedRecordIds, ...titleRows.map((row) => row.id)]),
+      ...new Set([
+        ...savedRecordIds,
+        ...largeBulkRecordIds,
+        ...titleRows.map((row) => row.id),
+      ]),
     ];
     if (recordIds.length > 0) {
       await db
@@ -1495,7 +1597,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         .where(inArray(recordHistoryTable.recordId, recordIds));
       await db.delete(recordsTable).where(inArray(recordsTable.id, recordIds));
     }
-    const testTagIds = [csvTagId, secondBulkTagId].filter(
+    const testTagIds = [csvTagId, secondBulkTagId, largeBulkFilterTagId].filter(
       (tagId): tagId is number => tagId !== undefined,
     );
     if (testTagIds.length > 0) {
