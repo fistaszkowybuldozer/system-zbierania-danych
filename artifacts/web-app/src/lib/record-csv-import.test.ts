@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   asImportRows,
+  detectCsvDelimiter,
   getDefaultMapping,
   parseCsv,
 } from "./record-csv-import.ts";
@@ -83,4 +84,43 @@ test("automatic mapping stays limited to recognized unique header names", () => 
     content: 1,
     tags: 2,
   });
+});
+
+test("detects semicolon-separated files and parses quoted commas", () => {
+  const parsed = parseCsv(
+    'Tytuł;Treść;Tagi\r\n"Raport, roczny";"Opis; szczegółowy";projekt|pilne',
+    detectCsvDelimiter('Tytuł;Treść;Tagi\r\n"Raport, roczny";"Opis; szczegółowy";projekt|pilne'),
+  );
+
+  assert.equal(parsed.delimiter, ";");
+  assert.deepEqual(parsed.headers, ["Tytuł", "Treść", "Tagi"]);
+  assert.deepEqual(parsed.rows[0].values, [
+    "Raport, roczny",
+    "Opis; szczegółowy",
+    "projekt|pilne",
+  ]);
+});
+
+test("detects tab-separated files and preserves quoted multiline values", () => {
+  const text = 'Tytuł\tTreść\tTagi\nWpis\t"Pierwsza linia\nDruga linia"\tprojekt';
+  const parsed = parseCsv(text, detectCsvDelimiter(text));
+  const mapped = asImportRows(parsed, { title: 0, content: 1, tags: 2 });
+
+  assert.equal(parsed.delimiter, "\t");
+  assert.equal(parsed.rows[0].rowNumber, 2);
+  assert.equal(mapped[0].content, "Pierwsza linia\nDruga linia");
+  assert.equal(mapped[0].status, "ready");
+});
+
+test("an explicit separator keeps preview and import values aligned", () => {
+  const parsed = parseCsv(
+    'Tytuł;Treść\n"Wpis";"Tekst\nwieloliniowy"',
+    ";",
+  );
+  const [row] = asImportRows(parsed, { title: 0, content: 1, tags: null });
+
+  assert.equal(parsed.delimiter, ";");
+  assert.equal(row.title, "Wpis");
+  assert.equal(row.content, "Tekst\nwieloliniowy");
+  assert.equal(row.status, "ready");
 });

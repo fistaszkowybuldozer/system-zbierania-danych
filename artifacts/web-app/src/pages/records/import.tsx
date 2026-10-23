@@ -20,9 +20,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   asImportRows,
+  detectCsvDelimiter,
   getDefaultMapping,
   parseCsv,
   type CsvField,
+  type CsvDelimiter,
   type CsvMapping,
   type CsvParseResult,
 } from "@/lib/record-csv-import";
@@ -46,6 +48,8 @@ export default function RecordImport() {
   const [previewRows, setPreviewRows] = useState<ImportPreviewRow[]>([]);
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
   const [csvData, setCsvData] = useState<CsvParseResult | null>(null);
+  const [csvText, setCsvText] = useState<string | null>(null);
+  const [delimiter, setDelimiter] = useState<CsvDelimiter>(",");
   const [columnMapping, setColumnMapping] = useState<CsvMapping>({
     title: null,
     content: null,
@@ -66,6 +70,8 @@ export default function RecordImport() {
     setPreviewRows([]);
     setSelectedRows(new Set());
     setCsvData(null);
+    setCsvText(null);
+    setDelimiter(",");
     setColumnMapping({ title: null, content: null, tags: null });
     setFileName(file?.name ?? "");
     if (!file) return;
@@ -80,11 +86,14 @@ export default function RecordImport() {
 
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      const parsed = parseCsv(text);
+      const detectedDelimiter = detectCsvDelimiter(text);
+      const parsed = parseCsv(text, detectedDelimiter);
       if (parsed.rows.length === 0) throw new Error("Plik nie zawiera wierszy z danymi.");
       if (parsed.rows.length > MAX_DATA_ROWS) {
         throw new Error("Plik może zawierać maksymalnie 500 wierszy danych.");
       }
+      setCsvText(text);
+      setDelimiter(detectedDelimiter);
       setCsvData(parsed);
       setColumnMapping(getDefaultMapping(parsed.headers));
     } catch (error) {
@@ -94,6 +103,34 @@ export default function RecordImport() {
           : error instanceof Error
             ? error.message
             : "Nie udało się odczytać pliku CSV.",
+      );
+    }
+  };
+
+  const handleDelimiterChange = (value: string) => {
+    const nextDelimiter = value as CsvDelimiter;
+    setDelimiter(nextDelimiter);
+    setPreviewRows([]);
+    setSelectedRows(new Set());
+    setImportResult(null);
+    setFileError("");
+    if (!csvText) return;
+
+    try {
+      const parsed = parseCsv(csvText, nextDelimiter);
+      if (parsed.rows.length === 0) throw new Error("Plik nie zawiera wierszy z danymi.");
+      if (parsed.rows.length > MAX_DATA_ROWS) {
+        throw new Error("Plik może zawierać maksymalnie 500 wierszy danych.");
+      }
+      setCsvData(parsed);
+      setColumnMapping(getDefaultMapping(parsed.headers));
+    } catch (error) {
+      setCsvData(null);
+      setColumnMapping({ title: null, content: null, tags: null });
+      setFileError(
+        error instanceof Error
+          ? error.message
+          : "Nie udało się odczytać pliku CSV.",
       );
     }
   };
@@ -251,6 +288,29 @@ export default function RecordImport() {
             />
           </div>
           {fileName && <p className="text-sm text-muted-foreground">{fileName}</p>}
+          {csvText !== null && (
+            <div className="max-w-sm space-y-2">
+              <Label htmlFor="csv-delimiter">Separator kolumn</Label>
+              <Select
+                value={delimiter}
+                onValueChange={handleDelimiterChange}
+                disabled={previewMutation.isPending || importMutation.isPending}
+              >
+                <SelectTrigger id="csv-delimiter" data-testid="select-csv-delimiter">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value=",">Przecinek (,)</SelectItem>
+                  <SelectItem value=";">Średnik (;)</SelectItem>
+                  <SelectItem value={"\t"}>Tabulator</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-sm text-muted-foreground">
+                Wykryty separator: {delimiter === "\t" ? "tabulator" : delimiter}.
+                Możesz go zmienić przed dopasowaniem kolumn.
+              </p>
+            </div>
+          )}
           {csvData && (
             <div className="space-y-4 rounded-md border p-4">
               <div>

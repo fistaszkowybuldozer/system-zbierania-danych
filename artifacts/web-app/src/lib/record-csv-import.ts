@@ -4,12 +4,14 @@ const MAX_TAGS_PER_ROW = 50;
 const MAX_TAG_NAME_LENGTH = 100;
 
 export type CsvField = "title" | "content" | "tags";
+export type CsvDelimiter = "," | ";" | "\t";
 export type CsvMapping = Record<CsvField, number | null>;
 export type CsvRow = {
   rowNumber: number;
   values: string[];
 };
 export type CsvParseResult = {
+  delimiter: CsvDelimiter;
   headers: string[];
   rows: CsvRow[];
 };
@@ -24,7 +26,7 @@ export type MappedImportRow = {
   duplicateOfRow: null;
 };
 
-export function parseCsv(text: string): CsvParseResult {
+export function parseCsv(text: string, delimiter: CsvDelimiter = ","): CsvParseResult {
   const rows: CsvRow[] = [];
   let fields: string[] = [];
   let field = "";
@@ -71,7 +73,7 @@ export function parseCsv(text: string): CsvParseResult {
     }
 
     if (quoteClosed) {
-      if (character === ",") {
+      if (character === delimiter) {
         finishField();
         quoteClosed = false;
       } else if (character === "\n") {
@@ -92,7 +94,7 @@ export function parseCsv(text: string): CsvParseResult {
     if (character === '"') {
       if (field.length > 0) throw new Error("Nieprawidłowy cudzysłów w pliku CSV.");
       quoted = true;
-    } else if (character === ",") {
+    } else if (character === delimiter) {
       finishField();
     } else if (character === "\n") {
       finishRow();
@@ -112,9 +114,39 @@ export function parseCsv(text: string): CsvParseResult {
   if (rows.length === 0) throw new Error("Plik CSV nie zawiera wiersza nagłówków.");
   const headerRow = rows.shift()!;
   return {
+    delimiter,
     headers: headerRow.values.map((header) => header.trim().replace(/^\uFEFF/, "")),
     rows: rows.map((row) => ({ ...row, values: [...row.values] })),
   };
+}
+
+export function detectCsvDelimiter(text: string): CsvDelimiter {
+  const candidates: CsvDelimiter[] = [",", ";", "\t"];
+  let detected: CsvDelimiter = ",";
+  let highestScore = Number.NEGATIVE_INFINITY;
+
+  for (const delimiter of candidates) {
+    try {
+      const parsed = parseCsv(text, delimiter);
+      const matchingRows = parsed.rows.filter(
+        (row) => row.values.length === parsed.headers.length,
+      ).length;
+      const mismatchingRows = parsed.rows.length - matchingRows;
+      const score =
+        parsed.headers.length * 100 +
+        matchingRows * 10 -
+        mismatchingRows * 10;
+      if (score > highestScore) {
+        highestScore = score;
+        detected = delimiter;
+      }
+    } catch {
+      // Ignore candidates that cannot parse; the selected delimiter is parsed
+      // again by the caller so the user receives the parser's useful error.
+    }
+  }
+
+  return detected;
 }
 
 function normalizeHeader(header: string) {
