@@ -61,6 +61,11 @@ export default function RecordsList() {
   const [allMatchingSelected, setAllMatchingSelected] = useState(false);
   const [excludedRecordIds, setExcludedRecordIds] = useState<number[]>([]);
   const [bulkTagIds, setBulkTagIds] = useState<number[]>([]);
+  const [bulkProgress, setBulkProgress] = useState<{
+    action: "add" | "remove";
+    targetCount: number;
+    selectionDescription: string;
+  } | null>(null);
   const limit = 20;
 
   const { user } = useUser();
@@ -286,9 +291,14 @@ export default function RecordsList() {
   const changeSelectedTag = async (action: "add" | "remove") => {
     if (bulkTagIds.length === 0 || selectedCount === 0) return;
     const recordIds = selectedRecordIds;
+    const targetCount = selectedCount;
+    const selectionDescription = allMatchingSelected
+      ? "całego wyniku filtrowania"
+      : "ręcznie zaznaczonych rekordów";
     const selection = allMatchingSelected
       ? { filters: currentFilters(), excludedRecordIds }
       : { recordIds };
+    setBulkProgress({ action, targetCount, selectionDescription });
     try {
       const result = await bulkChangeTag.mutateAsync({
         data: { selection, tagIds: bulkTagIds, action },
@@ -313,11 +323,13 @@ export default function RecordsList() {
       ]);
       clearSelection();
       setBulkTagIds([]);
+      setBulkProgress(null);
       toast({
         title: action === "add" ? "Tagi zostały dodane." : "Tagi zostały usunięte.",
-        description: `Zmieniono ${result.changedCount} z ${result.requestedCount} rekordów. Bez zmian: ${result.unchangedCount}.`,
+        description: `Serwer przetworzył ${result.requestedCount} rekordów: zmieniono ${result.changedCount}, bez zmian ${result.unchangedCount}.`,
       });
     } catch {
+      setBulkProgress(null);
       toast({
         title: "Nie udało się zmienić tagów.",
         description: "Nie udało się potwierdzić wyniku. Odśwież listę i sprawdź tagi przed ponowną próbą.",
@@ -645,6 +657,36 @@ export default function RecordsList() {
               >
                 Usuń tagi
               </Button>
+            </div>
+          )}
+          {bulkProgress && (
+            <div
+              className="mb-4 space-y-2 rounded-md border bg-muted/30 p-3"
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+            >
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                <span>
+                  {bulkProgress.action === "add" ? "Dodawanie" : "Usuwanie"} tagów dla{" "}
+                  {bulkProgress.selectionDescription} ({bulkProgress.targetCount}{" "}
+                  {bulkProgress.targetCount === 1 ? "rekord" : "rekordów"}).
+                </span>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-primary/20"
+                role="progressbar"
+                aria-label="Postęp zmiany tagów"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuetext="Operacja trwa; końcowe wyniki poda serwer po zakończeniu."
+              >
+                <div className="h-full w-1/3 rounded-full bg-primary motion-safe:animate-pulse" />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Podsumowanie liczby zmienionych i niezmienionych rekordów pojawi się po zakończeniu.
+              </p>
             </div>
           )}
           {isLoading ? (
