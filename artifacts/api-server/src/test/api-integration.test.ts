@@ -282,13 +282,14 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       403,
       "viewers cannot preview imports",
     );
+    const mappedCsvImportRow = {
+      rowNumber: 2,
+      title: csvImportedTitle,
+      content: "new import content",
+      tags: [csvTagName],
+    };
     const csvPreviewResponse = await previewCsvImport(token, [
-      {
-        rowNumber: 2,
-        title: csvImportedTitle,
-        content: "new import content",
-        tags: [csvTagName],
-      },
+      mappedCsvImportRow,
       {
         rowNumber: 3,
         title: csvExistingTitle,
@@ -313,6 +314,8 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     const csvPreview = (await csvPreviewResponse.json()) as {
       rows: {
         rowNumber: number;
+        title: string;
+        content: string;
         status: string;
         errors: string[];
         tagIds: number[];
@@ -323,6 +326,17 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       csvPreview.rows.map(({ rowNumber, status }) => [rowNumber, status]),
       [[2, "ready"], [3, "duplicate"], [4, "duplicate"], [5, "error"], [6, "error"]],
     );
+    assert.deepEqual(
+      {
+        title: csvPreview.rows[0].title,
+        content: csvPreview.rows[0].content,
+      },
+      {
+        title: mappedCsvImportRow.title,
+        content: mappedCsvImportRow.content,
+      },
+      "the preview preserves the mapped CSV title and content",
+    );
     assert.equal(csvPreview.rows[0].tagIds[0], csvTagId);
     assert.equal(csvPreview.rows[2].duplicateOfRow, 2);
     assert.match(csvPreview.rows[3].errors.join(" "), /Nie znaleziono tagu/);
@@ -330,9 +344,9 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     const csvImportResponse = await commitCsvImport(token, [
       {
         rowNumber: 2,
-        title: csvImportedTitle,
-        content: "new import content",
-        tagIds: [csvTagId],
+        title: csvPreview.rows[0].title,
+        content: csvPreview.rows[0].content,
+        tagIds: csvPreview.rows[0].tagIds,
       },
       {
         rowNumber: 3,
@@ -378,6 +392,20 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .where(eq(recordsTable.id, importedRecordId));
     assert.equal(importedRecord.createdBy, userId);
     assert.equal(importedRecord.title, csvImportedTitle);
+    assert.equal(importedRecord.content, "new import content");
+    assert.deepEqual(
+      (await db
+        .select({ tagId: tagsTable.id })
+        .from(recordTagsTable)
+        .innerJoin(
+          tagsTable,
+          eq(recordTagsTable.tagId, tagsTable.id),
+        )
+        .where(eq(recordTagsTable.recordId, importedRecordId)))
+        .map(({ tagId }) => tagId),
+      csvPreview.rows[0].tagIds,
+      "the saved tags match the tag mapping shown by the preview",
+    );
     assert.equal(
       (await db
         .select({ tagId: tagsTable.id })
