@@ -2,10 +2,58 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   asImportRows,
+  decodeCsvBytes,
   detectCsvDelimiter,
   getDefaultMapping,
   parseCsv,
 } from "./record-csv-import.ts";
+
+function encodeUtf16(text: string, byteOrder: "le" | "be"): ArrayBuffer {
+  const buffer = new ArrayBuffer(2 + text.length * 2);
+  const bytes = new Uint8Array(buffer);
+  bytes.set(byteOrder === "le" ? [0xff, 0xfe] : [0xfe, 0xff]);
+  const view = new DataView(buffer);
+  for (let index = 0; index < text.length; index += 1) {
+    view.setUint16(2 + index * 2, text.charCodeAt(index), byteOrder === "le");
+  }
+  return buffer;
+}
+
+test("decodes UTF-16LE and UTF-16BE CSV exports with Polish characters", () => {
+  const csv = "Tytuł;Treść;Tagi\r\nZażółć gęślą jaźń;Późniejsza treść;ważne";
+
+  for (const byteOrder of ["le", "be"] as const) {
+    const decoded = decodeCsvBytes(encodeUtf16(csv, byteOrder));
+    const parsed = parseCsv(decoded, ";");
+    const [row] = asImportRows(parsed, { title: 0, content: 1, tags: 2 });
+
+    assert.deepEqual(parsed.headers, ["Tytuł", "Treść", "Tagi"]);
+    assert.equal(row.title, "Zażółć gęślą jaźń");
+    assert.equal(row.content, "Późniejsza treść");
+    assert.deepEqual(row.tags, ["ważne"]);
+  }
+});
+
+test("decodes UTF-8 with a BOM and reports unsupported or malformed encodings", () => {
+  const utf8 = new Uint8Array([
+    0xef, 0xbb, 0xbf,
+    ...new TextEncoder().encode("Tytuł\nZażółć"),
+  ]);
+  assert.equal(decodeCsvBytes(utf8.buffer), "Tytuł\nZażółć");
+
+  assert.throws(
+    () => decodeCsvBytes(new Uint8Array([0xff, 0xfe, 0x00, 0x00]).buffer),
+    /Nieobsługiwane kodowanie/,
+  );
+  assert.throws(
+    () => decodeCsvBytes(new Uint8Array([0xff, 0xfe, 0x41]).buffer),
+    /uszkodzone lub nieobsługiwane kodowanie/,
+  );
+  assert.throws(
+    () => decodeCsvBytes(new Uint8Array([0xc3, 0x28]).buffer),
+    /uszkodzone lub nieobsługiwane kodowanie/,
+  );
+});
 
 test("custom CSV headers map to the selected title, content, and tag fields", () => {
   const parsed = parseCsv(

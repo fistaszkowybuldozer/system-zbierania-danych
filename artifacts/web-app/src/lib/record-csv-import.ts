@@ -26,6 +26,39 @@ export type MappedImportRow = {
   duplicateOfRow: null;
 };
 
+export function decodeCsvBytes(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const hasPrefix = (...prefix: number[]) =>
+    prefix.every((byte, index) => bytes[index] === byte);
+
+  if (
+    hasPrefix(0x00, 0x00, 0xfe, 0xff) ||
+    hasPrefix(0xff, 0xfe, 0x00, 0x00)
+  ) {
+    throw new Error(
+      "Nieobsługiwane kodowanie pliku CSV. Zapisz plik jako UTF-8 lub UTF-16.",
+    );
+  }
+
+  let encoding = "utf-8";
+  let payload = bytes;
+  if (hasPrefix(0xff, 0xfe)) {
+    encoding = "utf-16le";
+    payload = bytes.subarray(2);
+  } else if (hasPrefix(0xfe, 0xff)) {
+    encoding = "utf-16be";
+    payload = bytes.subarray(2);
+  }
+
+  try {
+    return new TextDecoder(encoding, { fatal: true }).decode(payload);
+  } catch {
+    throw new Error(
+      "Plik CSV zawiera uszkodzone lub nieobsługiwane kodowanie. Zapisz go jako UTF-8 lub UTF-16 z BOM.",
+    );
+  }
+}
+
 export function parseCsv(text: string, delimiter: CsvDelimiter = ","): CsvParseResult {
   const rows: CsvRow[] = [];
   let fields: string[] = [];

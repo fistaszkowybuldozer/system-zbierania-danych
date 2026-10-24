@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   asImportRows,
+  decodeCsvBytes,
   detectCsvDelimiter,
   getDefaultMapping,
   parseCsv,
@@ -85,7 +86,7 @@ export default function RecordImport() {
     }
 
     try {
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const text = decodeCsvBytes(await file.arrayBuffer());
       const detectedDelimiter = detectCsvDelimiter(text);
       const parsed = parseCsv(text, detectedDelimiter);
       if (parsed.rows.length === 0) throw new Error("Plik nie zawiera wierszy z danymi.");
@@ -98,11 +99,9 @@ export default function RecordImport() {
       setColumnMapping(getDefaultMapping(parsed.headers));
     } catch (error) {
       setFileError(
-        error instanceof TypeError
-          ? "Plik nie jest poprawnym tekstem UTF-8."
-          : error instanceof Error
-            ? error.message
-            : "Nie udało się odczytać pliku CSV.",
+        error instanceof Error
+          ? error.message
+          : "Nie udało się odczytać pliku CSV.",
       );
     }
   };
@@ -278,7 +277,7 @@ export default function RecordImport() {
             Limit: 256 KiB i 500 wierszy danych.
           </p>
           <div className="space-y-2">
-            <Label htmlFor="csv-file">Plik CSV (UTF-8)</Label>
+            <Label htmlFor="csv-file">Plik CSV (UTF-8 lub UTF-16 z BOM)</Label>
             <Input
               id="csv-file"
               type="file"
