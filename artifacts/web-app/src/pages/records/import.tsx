@@ -405,6 +405,7 @@ export default function RecordImport() {
                     <TableHead>Wiersz</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Tytuł</TableHead>
+                    <TableHead>Treść</TableHead>
                     <TableHead>Tagi</TableHead>
                     <TableHead>Szczegóły</TableHead>
                   </TableRow>
@@ -427,6 +428,18 @@ export default function RecordImport() {
                         </Badge>
                       </TableCell>
                       <TableCell className="max-w-60 truncate">{row.title || "—"}</TableCell>
+                      <TableCell className="w-64 max-w-64 align-top">
+                        {row.content ? (
+                          <div
+                            aria-label={`Treść wiersza ${row.rowNumber}`}
+                            className="max-h-28 w-64 max-w-64 overflow-y-auto whitespace-pre-wrap break-words text-sm"
+                          >
+                            {row.content}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
                       <TableCell>{row.tagIds.length}</TableCell>
                       <TableCell className="max-w-80 text-sm text-muted-foreground">
                         {row.errors.join(" ") || (row.duplicateOfRow ? `Powtórzenie wiersza ${row.duplicateOfRow}.` : "—")}
