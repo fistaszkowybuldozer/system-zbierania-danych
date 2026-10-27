@@ -880,7 +880,7 @@ router.post(
         changedCount,
         unchangedCount: requestedCount - changedCount,
       };
-    }, { isolationLevel: "repeatable read" });
+    }, { isolationLevel: "read committed" });
 
     if (result.status === "invalid-tag") {
       res.status(400).json({ error: "One or more tag IDs are invalid" });

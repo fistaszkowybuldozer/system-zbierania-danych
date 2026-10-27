@@ -174,6 +174,8 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   const csvTagName = `csv-tag-${suffix}`;
   const secondBulkTagName = `bulk-tag-second-${suffix}`;
   const largeBulkFilterTagName = `bulk-filter-${suffix}`;
+  const concurrentBulkFilterTagName = `bulk-concurrent-filter-${suffix}`;
+  const concurrentBulkTagName = `bulk-concurrent-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
   const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
   const idempotencyKey = randomUUID();
@@ -183,6 +185,8 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   let csvTagId: number | undefined;
   let secondBulkTagId: number | undefined;
   let largeBulkFilterTagId: number | undefined;
+  let concurrentBulkFilterTagId: number | undefined;
+  let concurrentBulkTagId: number | undefined;
   const originalFetch = globalThis.fetch;
   let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
   let providerCallCount = 0;
@@ -231,6 +235,16 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .values({ name: largeBulkFilterTagName })
       .returning({ id: tagsTable.id });
     largeBulkFilterTagId = largeBulkFilterTag.id;
+    const [concurrentBulkFilterTag] = await db
+      .insert(tagsTable)
+      .values({ name: concurrentBulkFilterTagName })
+      .returning({ id: tagsTable.id });
+    concurrentBulkFilterTagId = concurrentBulkFilterTag.id;
+    const [concurrentBulkTag] = await db
+      .insert(tagsTable)
+      .values({ name: concurrentBulkTagName })
+      .returning({ id: tagsTable.id });
+    concurrentBulkTagId = concurrentBulkTag.id;
 
     const testApp = createTestHttpApp(authByToken);
     const runningHttpServer = await startTestServer(testApp);
@@ -648,6 +662,112 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "unchanged records do not get duplicate history entries",
     );
 
+    const concurrentFilteredBulkBody = {
+      selection: { filters: { tagId: concurrentBulkFilterTagId } },
+      tagIds: [concurrentBulkTagId],
+      action: "add",
+    };
+    const concurrentBulkRecords = await db
+      .insert(recordsTable)
+      .values(
+        Array.from({ length: 2 }, (_, index) => ({
+          title: `bulk-concurrent-record-${suffix}-${index}`,
+          content: "",
+          source: "web_form" as const,
+          createdBy: userId,
+        })),
+      )
+      .returning({ id: recordsTable.id });
+    const concurrentBulkRecordIds = concurrentBulkRecords.map(({ id }) => id);
+    savedRecordIds.push(...concurrentBulkRecordIds);
+    await db.insert(recordTagsTable).values(
+      concurrentBulkRecordIds.map((recordId) => ({
+        recordId,
+        tagId: concurrentBulkFilterTagId!,
+      })),
+    );
+    const concurrentBulkHistoryBefore = await db
+      .select({
+        recordId: recordHistoryTable.recordId,
+        id: recordHistoryTable.id,
+      })
+      .from(recordHistoryTable)
+      .where(inArray(recordHistoryTable.recordId, concurrentBulkRecordIds));
+    const concurrentBulkResponses = await Promise.all([
+      bulkChangeTag(token, concurrentFilteredBulkBody),
+      bulkChangeTag(otherOperatorToken, concurrentFilteredBulkBody),
+    ]);
+    assert.deepEqual(
+      concurrentBulkResponses.map(({ status }) => status),
+      [200, 200],
+      "overlapping filtered tag changes both complete successfully",
+    );
+    const concurrentBulkResults = await Promise.all(
+      concurrentBulkResponses.map(async (response) =>
+        await response.json() as {
+          requestedCount: number;
+          changedCount: number;
+          unchangedCount: number;
+        },
+      ),
+    );
+    assert.deepEqual(
+      concurrentBulkResults.reduce(
+        (totals, result) => ({
+          requestedCount: totals.requestedCount + result.requestedCount,
+          changedCount: totals.changedCount + result.changedCount,
+          unchangedCount: totals.unchangedCount + result.unchangedCount,
+        }),
+        { requestedCount: 0, changedCount: 0, unchangedCount: 0 },
+      ),
+      { requestedCount: 4, changedCount: 2, unchangedCount: 2 },
+      "overlapping requests count each filtered record as changed only once",
+    );
+    assert.deepEqual(
+      concurrentBulkResults.map(({ changedCount, unchangedCount }) => [
+        changedCount,
+        unchangedCount,
+      ]).sort((left, right) => left[0] - right[0]),
+      [[0, 2], [2, 0]],
+      "one request makes the changes and the other reports both records unchanged",
+    );
+    const concurrentBulkTagLinks = await db
+      .select({
+        recordId: recordTagsTable.recordId,
+        tagId: recordTagsTable.tagId,
+      })
+      .from(recordTagsTable)
+      .where(and(
+        inArray(recordTagsTable.recordId, concurrentBulkRecordIds),
+        eq(recordTagsTable.tagId, concurrentBulkTagId!),
+      ));
+    assert.deepEqual(
+      concurrentBulkTagLinks.map(({ recordId }) => recordId).sort((a, b) => a - b),
+      [...concurrentBulkRecordIds].sort((a, b) => a - b),
+      "every matching record ends with the requested tag exactly once",
+    );
+    const concurrentBulkHistoryAfter = await db
+      .select({
+        recordId: recordHistoryTable.recordId,
+        changes: recordHistoryTable.changes,
+      })
+      .from(recordHistoryTable)
+      .where(inArray(recordHistoryTable.recordId, concurrentBulkRecordIds));
+    const concurrentBulkHistory = concurrentBulkHistoryAfter.filter(
+      (entry) =>
+        entry.changes?.tags?.added.includes(concurrentBulkTagName),
+    );
+    assert.deepEqual(
+      concurrentBulkHistory.map(({ recordId }) => recordId).sort((a, b) => a - b),
+      [...concurrentBulkRecordIds].sort((a, b) => a - b),
+      "each record gets one history entry for the concurrent tag change",
+    );
+    assert.equal(
+      concurrentBulkHistoryAfter.length,
+      concurrentBulkHistoryBefore.length + concurrentBulkRecordIds.length,
+      "the losing request does not create duplicate history",
+    );
+
     const filterBulkResponse = await bulkChangeTag(token, {
       selection: { filters: { tagId: csvTagId } },
       tagIds: [csvTagId, secondBulkTagId],
@@ -779,11 +899,14 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .from(recordHistoryTable)
       .where(eq(recordHistoryTable.recordId, existingCsvRecordJson.id))
       .orderBy(asc(recordHistoryTable.id));
-    assert.deepEqual(adminBulkHistory[2].changes?.tags, {
+    const adminBulkRemovalHistory = adminBulkHistory.find((entry) =>
+      entry.changes?.tags?.removed.includes(csvTagName),
+    );
+    assert.deepEqual(adminBulkRemovalHistory?.changes?.tags, {
       added: [],
       removed: [csvTagName, secondBulkTagName],
     });
-    assert.equal(adminBulkHistory[2].userId, administratorUserId);
+    assert.equal(adminBulkRemovalHistory?.userId, administratorUserId);
 
     const getRecord = (recordId: number) =>
       originalFetch(`${runningHttpServer.baseUrl}/records/${recordId}`, {
@@ -1597,7 +1720,13 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         .where(inArray(recordHistoryTable.recordId, recordIds));
       await db.delete(recordsTable).where(inArray(recordsTable.id, recordIds));
     }
-    const testTagIds = [csvTagId, secondBulkTagId, largeBulkFilterTagId].filter(
+    const testTagIds = [
+      csvTagId,
+      secondBulkTagId,
+      largeBulkFilterTagId,
+      concurrentBulkFilterTagId,
+      concurrentBulkTagId,
+    ].filter(
       (tagId): tagId is number => tagId !== undefined,
     );
     if (testTagIds.length > 0) {
