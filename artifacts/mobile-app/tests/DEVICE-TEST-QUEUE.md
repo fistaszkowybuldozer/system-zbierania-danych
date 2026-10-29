@@ -22,6 +22,10 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 ### Odzyskiwanie offline po zmianach uwierzytelniania
 
 - **Status:** oczekuje na gotowość użytkownika; niezweryfikowany na urządzeniu.
+- **Decyzja użytkownika (2026-10-29):** test izolacji kont A → B → A odłożony
+  na później. Nie kontynuować bez ponownej, wyraźnej decyzji użytkownika.
+  Nie wykonano testu na iPhonie ani Androidzie i nie sporządzono raportów
+  wynikowych; zamknięcie bieżącego zadania nie oznacza zaliczenia testów.
 - **Zakres:** rzeczywiste logowanie online, zapis zasobów Clerk, wymuszone
   zamknięcie i start w trybie samolotowym, zapis wielu rekordów, ponowne
   uruchomienie i synchronizacja dokładnie jednego rekordu na zapis; unieważnienie
