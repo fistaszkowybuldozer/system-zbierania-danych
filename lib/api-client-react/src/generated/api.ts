@@ -43,7 +43,7 @@ import type {
   OcrJobSummary,
   PreviewReportDefinitionBody,
   RecordBulkTagChangeInput,
-  RecordBulkTagChangeResult,
+  RecordBulkTagJob,
   RecordConflictResponse,
   RecordHistoryResponse,
   RecordImportInput,
@@ -1331,6 +1331,8 @@ export const useImportRecords = <
 };
 
 /**
+ * The selected records are snapshotted when accepted and processed in atomic batches. If a job fails, previously committed batches remain applied and the final status reports their exact counts.
+
  * @summary Add or remove multiple existing tags on multiple records
  */
 export const getBulkChangeRecordTagUrl = () => {
@@ -1340,8 +1342,8 @@ export const getBulkChangeRecordTagUrl = () => {
 export const bulkChangeRecordTag = async (
   recordBulkTagChangeInput: RecordBulkTagChangeInput,
   options?: RequestInit,
-): Promise<RecordBulkTagChangeResult> => {
-  return customFetch<RecordBulkTagChangeResult>(getBulkChangeRecordTagUrl(), {
+): Promise<RecordBulkTagJob> => {
+  return customFetch<RecordBulkTagJob>(getBulkChangeRecordTagUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -1418,6 +1420,171 @@ export const useBulkChangeRecordTag = <
 > => {
   return useMutation(getBulkChangeRecordTagMutationOptions(options));
 };
+
+/**
+ * @summary List recent bulk tag change jobs for the current user
+ */
+export const getListBulkTagChangeJobsUrl = () => {
+  return `/api/records/bulk-tags/jobs`;
+};
+
+export const listBulkTagChangeJobs = async (
+  options?: RequestInit,
+): Promise<RecordBulkTagJob[]> => {
+  return customFetch<RecordBulkTagJob[]>(getListBulkTagChangeJobsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListBulkTagChangeJobsQueryKey = () => {
+  return [`/api/records/bulk-tags/jobs`] as const;
+};
+
+export const getListBulkTagChangeJobsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listBulkTagChangeJobs>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listBulkTagChangeJobs>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListBulkTagChangeJobsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listBulkTagChangeJobs>>
+  > = ({ signal }) => listBulkTagChangeJobs({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listBulkTagChangeJobs>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListBulkTagChangeJobsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listBulkTagChangeJobs>>
+>;
+export type ListBulkTagChangeJobsQueryError = ErrorType<ForbiddenResponse>;
+
+/**
+ * @summary List recent bulk tag change jobs for the current user
+ */
+
+export function useListBulkTagChangeJobs<
+  TData = Awaited<ReturnType<typeof listBulkTagChangeJobs>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listBulkTagChangeJobs>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListBulkTagChangeJobsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get the status and result of a bulk tag change job
+ */
+export const getGetBulkTagChangeJobUrl = (jobId: string) => {
+  return `/api/records/bulk-tags/jobs/${jobId}`;
+};
+
+export const getBulkTagChangeJob = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<RecordBulkTagJob> => {
+  return customFetch<RecordBulkTagJob>(getGetBulkTagChangeJobUrl(jobId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetBulkTagChangeJobQueryKey = (jobId: string) => {
+  return [`/api/records/bulk-tags/jobs/${jobId}`] as const;
+};
+
+export const getGetBulkTagChangeJobQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBulkTagChangeJob>>,
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBulkTagChangeJob>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetBulkTagChangeJobQueryKey(jobId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getBulkTagChangeJob>>
+  > = ({ signal }) => getBulkTagChangeJob(jobId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!jobId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getBulkTagChangeJob>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetBulkTagChangeJobQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBulkTagChangeJob>>
+>;
+export type GetBulkTagChangeJobQueryError = ErrorType<
+  BadRequestResponse | ForbiddenResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Get the status and result of a bulk tag change job
+ */
+
+export function useGetBulkTagChangeJob<
+  TData = Awaited<ReturnType<typeof getBulkTagChangeJob>>,
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBulkTagChangeJob>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBulkTagChangeJobQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get aggregate summary of records

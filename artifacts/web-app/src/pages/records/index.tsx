@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  getGetRecordHistoryQueryKey,
-  getGetRecordQueryKey,
   getGetRecordsSummaryQueryKey,
+  getListBulkTagChangeJobsQueryKey,
   getListNotificationsQueryKey,
   getListRecordsQueryKey,
   getGetMeQueryKey,
@@ -13,6 +12,7 @@ import {
   useGetMe,
   useListRecordViews,
   useListRecords,
+  useListBulkTagChangeJobs,
   useListTags,
   useUpdateRecordView,
 } from "@workspace/api-client-react";
@@ -61,20 +61,70 @@ export default function RecordsList() {
   const [allMatchingSelected, setAllMatchingSelected] = useState(false);
   const [excludedRecordIds, setExcludedRecordIds] = useState<number[]>([]);
   const [bulkTagIds, setBulkTagIds] = useState<number[]>([]);
-  const [bulkProgress, setBulkProgress] = useState<{
-    action: "add" | "remove";
-    targetCount: number;
-    selectionDescription: string;
-  } | null>(null);
+  const handledBulkJobIds = useRef(new Set<string>());
+  const bulkJobsInitialized = useRef(false);
   const limit = 20;
 
   const { user } = useUser();
   const { data: me } = useGetMe({ query: { enabled: !!user, queryKey: getGetMeQueryKey() } });
   const { data: tags } = useListTags();
   const bulkChangeTag = useBulkChangeRecordTag();
+  const bulkJobsQuery = useListBulkTagChangeJobs({
+    query: {
+      enabled: !!user,
+      queryKey: [...getListBulkTagChangeJobsQueryKey(), user?.id ?? "anonymous"],
+      refetchInterval: (query) =>
+        query.state.data?.some((job) =>
+          job.status === "pending" || job.status === "processing"
+        )
+          ? 1000
+          : false,
+    },
+  });
+  const bulkJobs = bulkJobsQuery.data ?? [];
+  const latestBulkJob = bulkJobs[0];
+  const hasActiveBulkJob = bulkJobs.some((job) =>
+    job.status === "pending" || job.status === "processing"
+  );
+  const busyBulkTags = bulkChangeTag.isPending || hasActiveBulkJob;
   const { data: savedViews = [], isLoading: viewsLoading } = useListRecordViews({
     query: { enabled: !!user, queryKey: getListRecordViewsQueryKey() },
   });
+
+  useEffect(() => {
+    if (!bulkJobsQuery.data) return;
+    const terminalStatuses = new Set(["completed", "partial_failure"]);
+    if (!bulkJobsInitialized.current) {
+      for (const job of bulkJobsQuery.data) {
+        if (terminalStatuses.has(job.status)) handledBulkJobIds.current.add(job.id);
+      }
+      bulkJobsInitialized.current = true;
+      return;
+    }
+    for (const job of bulkJobsQuery.data) {
+      if (!terminalStatuses.has(job.status) || handledBulkJobIds.current.has(job.id)) continue;
+      handledBulkJobIds.current.add(job.id);
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() }),
+        queryClient.invalidateQueries({
+          predicate: (query) =>
+            typeof query.queryKey[0] === "string" &&
+            query.queryKey[0].startsWith("/api/records/"),
+        }),
+      ]);
+      toast({
+        title: job.status === "completed"
+          ? (job.action === "add" ? "Tagi zostały dodane." : "Tagi zostały usunięte.")
+          : "Zmiana tagów została przerwana.",
+        description: job.status === "completed"
+          ? `Serwer przetworzył ${job.requestedCount} rekordów: zmieniono ${job.changedCount}, bez zmian ${job.unchangedCount}.`
+          : `Przetworzono ${job.requestedCount} z ${job.targetCount} rekordów; zmieniono ${job.changedCount}, bez zmian ${job.unchangedCount}. ${job.errorMessage ?? ""}`,
+        variant: job.status === "completed" ? undefined : "destructive",
+      });
+    }
+  }, [bulkJobsQuery.data, queryClient, toast]);
 
   const refreshSavedViews = () =>
     queryClient.invalidateQueries({ queryKey: getListRecordViewsQueryKey() });
@@ -291,45 +341,21 @@ export default function RecordsList() {
   const changeSelectedTag = async (action: "add" | "remove") => {
     if (bulkTagIds.length === 0 || selectedCount === 0) return;
     const recordIds = selectedRecordIds;
-    const targetCount = selectedCount;
-    const selectionDescription = allMatchingSelected
-      ? "całego wyniku filtrowania"
-      : "ręcznie zaznaczonych rekordów";
     const selection = allMatchingSelected
       ? { filters: currentFilters(), excludedRecordIds }
       : { recordIds };
-    setBulkProgress({ action, targetCount, selectionDescription });
     try {
-      const result = await bulkChangeTag.mutateAsync({
+      await bulkChangeTag.mutateAsync({
         data: { selection, tagIds: bulkTagIds, action },
       });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() }),
-        ...(allMatchingSelected
-          ? [
-              queryClient.invalidateQueries({
-                predicate: (query) =>
-                  typeof query.queryKey[0] === "string" &&
-                  query.queryKey[0].startsWith("/api/records/"),
-              }),
-            ]
-          : []),
-        ...recordIds.flatMap((id) => [
-          queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) }),
-          queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) }),
-        ]),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: getListBulkTagChangeJobsQueryKey() });
       clearSelection();
       setBulkTagIds([]);
-      setBulkProgress(null);
       toast({
-        title: action === "add" ? "Tagi zostały dodane." : "Tagi zostały usunięte.",
-        description: `Serwer przetworzył ${result.requestedCount} rekordów: zmieniono ${result.changedCount}, bez zmian ${result.unchangedCount}.`,
+        title: "Zmiana tagów została dodana do kolejki.",
+        description: "Postęp i końcowe liczniki pojawią się tutaj. Każda porcja jest atomowa; po błędzie wcześniej zakończone porcje pozostają zapisane.",
       });
     } catch {
-      setBulkProgress(null);
       toast({
         title: "Nie udało się zmienić tagów.",
         description: "Nie udało się potwierdzić wyniku. Odśwież listę i sprawdź tagi przed ponowną próbą.",
@@ -356,6 +382,79 @@ export default function RecordsList() {
           </div>
         )}
       </div>
+
+      {latestBulkJob && (
+        <Card>
+          <CardContent
+            className="space-y-2 p-4"
+            role="status"
+            aria-live="polite"
+            aria-busy={hasActiveBulkJob}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                {hasActiveBulkJob && (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                )}
+                {latestBulkJob.action === "add" ? "Dodawanie tagów" : "Usuwanie tagów"}
+                {" · "}
+                {latestBulkJob.status === "pending"
+                  ? "oczekuje"
+                  : latestBulkJob.status === "processing"
+                    ? "w trakcie"
+                    : latestBulkJob.status === "completed"
+                      ? "zakończono"
+                      : "częściowo wykonano"}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Przetworzono {latestBulkJob.requestedCount} z {latestBulkJob.targetCount}
+              </p>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-primary/20"
+              role="progressbar"
+              aria-label="Postęp zmiany tagów"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={
+                latestBulkJob.status === "completed"
+                  ? 100
+                  : latestBulkJob.targetCount === 0
+                    ? 0
+                    : Math.min(
+                        100,
+                        Math.floor(
+                          (latestBulkJob.requestedCount / latestBulkJob.targetCount) * 100,
+                        ),
+                      )
+              }
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width]"
+                style={{
+                  width: `${
+                    latestBulkJob.status === "completed"
+                      ? 100
+                      : latestBulkJob.targetCount === 0
+                        ? 0
+                        : Math.min(
+                            100,
+                            (latestBulkJob.requestedCount / latestBulkJob.targetCount) * 100,
+                          )
+                  }%`,
+                }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Zmieniono {latestBulkJob.changedCount}; bez zmian {latestBulkJob.unchangedCount}.
+              {" "}Każda porcja jest atomowa. Jeśli zadanie zostanie przerwane, wcześniej zapisane porcje pozostają wykonane.
+            </p>
+            {latestBulkJob.errorMessage && (
+              <p className="text-sm text-destructive">{latestBulkJob.errorMessage}</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -553,7 +652,7 @@ export default function RecordsList() {
                   variant="outline"
                   size="sm"
                   onClick={clearSelection}
-                  disabled={bulkChangeTag.isPending}
+                  disabled={busyBulkTags}
                 >
                   Odznacz cały zestaw
                 </Button>
@@ -562,7 +661,7 @@ export default function RecordsList() {
                   variant="outline"
                   size="sm"
                   onClick={selectAllMatching}
-                  disabled={bulkChangeTag.isPending}
+                  disabled={busyBulkTags}
                 >
                   Zaznacz wszystkie {data?.total ?? 0} pasujące rekordy
                 </Button>
@@ -599,7 +698,7 @@ export default function RecordsList() {
                       className="w-[220px] justify-between font-normal"
                       aria-labelledby="bulk-tags-label"
                       aria-label={`Wybierz tagi. Wybrano: ${bulkTagIds.length}`}
-                      disabled={bulkChangeTag.isPending}
+                      disabled={busyBulkTags}
                     >
                       {bulkTagIds.length === 0
                         ? "Wybierz tagi"
@@ -645,48 +744,18 @@ export default function RecordsList() {
               <Button
                 variant="outline"
                 onClick={() => void changeSelectedTag("add")}
-                disabled={bulkTagIds.length === 0 || bulkChangeTag.isPending}
+                disabled={bulkTagIds.length === 0 || busyBulkTags}
               >
-                {bulkChangeTag.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {busyBulkTags && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Dodaj tagi
               </Button>
               <Button
                 variant="outline"
                 onClick={() => void changeSelectedTag("remove")}
-                disabled={bulkTagIds.length === 0 || bulkChangeTag.isPending}
+                disabled={bulkTagIds.length === 0 || busyBulkTags}
               >
                 Usuń tagi
               </Button>
-            </div>
-          )}
-          {bulkProgress && (
-            <div
-              className="mb-4 space-y-2 rounded-md border bg-muted/30 p-3"
-              role="status"
-              aria-live="polite"
-              aria-busy="true"
-            >
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                <span>
-                  {bulkProgress.action === "add" ? "Dodawanie" : "Usuwanie"} tagów dla{" "}
-                  {bulkProgress.selectionDescription} ({bulkProgress.targetCount}{" "}
-                  {bulkProgress.targetCount === 1 ? "rekord" : "rekordów"}).
-                </span>
-              </div>
-              <div
-                className="h-2 overflow-hidden rounded-full bg-primary/20"
-                role="progressbar"
-                aria-label="Postęp zmiany tagów"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuetext="Operacja trwa; końcowe wyniki poda serwer po zakończeniu."
-              >
-                <div className="h-full w-1/3 rounded-full bg-primary motion-safe:animate-pulse" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Podsumowanie liczby zmienionych i niezmienionych rekordów pojawi się po zakończeniu.
-              </p>
             </div>
           )}
           {isLoading ? (
@@ -714,7 +783,7 @@ export default function RecordsList() {
                           onCheckedChange={toggleVisibleRecords}
                           disabled={
                             visibleRecords.length === 0 ||
-                            bulkChangeTag.isPending ||
+                            busyBulkTags ||
                             (allMatchingSelected &&
                               excludedRecordIds.length + visibleRecords.filter(
                                 (record) => !excludedRecordIds.includes(record.id),
@@ -754,7 +823,7 @@ export default function RecordsList() {
                                 toggleRecordSelection(record.id, checked)
                               }
                               disabled={
-                                bulkChangeTag.isPending ||
+                                busyBulkTags ||
                                 (allMatchingSelected
                                   ? !excludedRecordIds.includes(record.id) &&
                                     excludedRecordIds.length >= MAX_BULK_RECORDS

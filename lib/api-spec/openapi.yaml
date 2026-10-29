@@ -404,6 +404,10 @@ paths:
       operationId: bulkChangeRecordTag
       tags: [records]
       summary: Add or remove multiple existing tags on multiple records
+      description: >
+        The selected records are snapshotted when accepted and processed in atomic batches.
+        If a job fails, previously committed batches remain applied and the final status
+        reports their exact counts.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -412,12 +416,57 @@ paths:
             schema:
               $ref: "#/components/schemas/RecordBulkTagChangeInput"
       responses:
-        "200":
-          description: Tag change result
+        "202":
+          description: Accepted bulk tag change job
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/RecordBulkTagChangeResult"
+                $ref: "#/components/schemas/RecordBulkTagJob"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /records/bulk-tags/jobs:
+    get:
+      operationId: listBulkTagChangeJobs
+      tags: [records]
+      summary: List recent bulk tag change jobs for the current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Recent bulk tag change jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecordBulkTagJob"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /records/bulk-tags/jobs/{jobId}:
+    get:
+      operationId: getBulkTagChangeJob
+      tags: [records]
+      summary: Get the status and result of a bulk tag change job
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Bulk tag change job status and result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordBulkTagJob"
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
@@ -1667,6 +1716,46 @@ components:
         unchangedCount:
           type: integer
       required: [requestedCount, changedCount, unchangedCount]
+
+    RecordBulkTagJob:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [add, remove]
+        status:
+          type: string
+          enum: [pending, processing, completed, partial_failure]
+        targetCount:
+          type: integer
+        requestedCount:
+          type: integer
+        changedCount:
+          type: integer
+        unchangedCount:
+          type: integer
+        errorMessage:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - action
+        - status
+        - targetCount
+        - requestedCount
+        - changedCount
+        - unchangedCount
+        - errorMessage
+        - createdAt
+        - updatedAt
 
     UpdateRecordBody:
       type: object

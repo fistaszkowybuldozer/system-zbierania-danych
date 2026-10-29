@@ -421,6 +421,8 @@ export const ImportRecordsResponse = zod.object({
 });
 
 /**
+ * The selected records are snapshotted when accepted and processed in atomic batches. If a job fails, previously committed batches remain applied and the final status reports their exact counts.
+
  * @summary Add or remove multiple existing tags on multiple records
  */
 export const bulkChangeRecordTagBodySelectionOneRecordIdsItemMax = 2147483647;
@@ -473,10 +475,43 @@ export const BulkChangeRecordTagBody = zod.object({
   action: zod.enum(["add", "remove"]),
 });
 
-export const BulkChangeRecordTagResponse = zod.object({
+/**
+ * @summary List recent bulk tag change jobs for the current user
+ */
+export const ListBulkTagChangeJobsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  action: zod.enum(["add", "remove"]),
+  status: zod.enum(["pending", "processing", "completed", "partial_failure"]),
+  targetCount: zod.number(),
   requestedCount: zod.number(),
   changedCount: zod.number(),
   unchangedCount: zod.number(),
+  errorMessage: zod.string().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListBulkTagChangeJobsResponse = zod.array(
+  ListBulkTagChangeJobsResponseItem,
+);
+
+/**
+ * @summary Get the status and result of a bulk tag change job
+ */
+export const GetBulkTagChangeJobParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const GetBulkTagChangeJobResponse = zod.object({
+  id: zod.string().uuid(),
+  action: zod.enum(["add", "remove"]),
+  status: zod.enum(["pending", "processing", "completed", "partial_failure"]),
+  targetCount: zod.number(),
+  requestedCount: zod.number(),
+  changedCount: zod.number(),
+  unchangedCount: zod.number(),
+  errorMessage: zod.string().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
 });
 
 /**

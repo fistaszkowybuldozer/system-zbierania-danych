@@ -20,12 +20,14 @@ import {
 import ocrRouter from "../routes/ocr";
 import recordsRouter from "../routes/records";
 import { createRequireAuth } from "../middlewares/auth";
+import { recordActivityReadLock } from "../lib/record-activity-lock";
 import { deletePrivateSourceImage } from "../lib/sourceAttachmentStorage";
 import {
   createOcrQueuePump,
   OCR_CONCURRENCY,
   startOcrJobWorker,
 } from "../lib/ocrJobWorker";
+import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
 
 /**
  * Development-database integration coverage only. The runner supplies
@@ -98,6 +100,14 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "put", "/records/:id", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/bulk-tags", testAuth);
+  mountRouteWithTestAuth(recordsRouter, apiRoutes, "get", "/records/bulk-tags/jobs", testAuth);
+  mountRouteWithTestAuth(
+    recordsRouter,
+    apiRoutes,
+    "get",
+    "/records/bulk-tags/jobs/:jobId",
+    testAuth,
+  );
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import/preview", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "post", "/records/import", testAuth);
   mountRouteWithTestAuth(recordsRouter, apiRoutes, "delete", "/records/:id", testAuth);
@@ -127,6 +137,38 @@ async function startTestServer(app: Express): Promise<{
       });
     },
   };
+}
+
+type BulkTagJobResult = {
+  id: string;
+  status: "pending" | "processing" | "completed" | "partial_failure";
+  targetCount: number;
+  requestedCount: number;
+  changedCount: number;
+  unchangedCount: number;
+  errorMessage: string | null;
+};
+
+async function waitForBulkTagJob(
+  baseUrl: string,
+  token: string,
+  jobId: string,
+  fetchImpl: typeof fetch,
+): Promise<BulkTagJobResult> {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    const response = await fetchImpl(
+      `${baseUrl}/records/bulk-tags/jobs/${jobId}`,
+      { headers: { "x-api-test-auth": token } },
+    );
+    assert.equal(response.status, 200);
+    const job = await response.json() as BulkTagJobResult;
+    if (job.status === "completed" || job.status === "partial_failure") {
+      return job;
+    }
+    await processNextBulkTagJob();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail(`Bulk tag job ${jobId} did not finish before the test timeout`);
 }
 
 function mockChatCompletion(content: string): Response {
@@ -176,6 +218,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   const largeBulkFilterTagName = `bulk-filter-${suffix}`;
   const concurrentBulkFilterTagName = `bulk-concurrent-filter-${suffix}`;
   const concurrentBulkTagName = `bulk-concurrent-${suffix}`;
+  const snapshotFilterTagName = `bulk-snapshot-filter-${suffix}`;
   const viewerDeniedTitle = `api-integration-viewer-denied-${suffix}`;
   const foreignOwnerTitle = `api-integration-foreign-owner-${suffix}`;
   const idempotencyKey = randomUUID();
@@ -187,6 +230,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
   let largeBulkFilterTagId: number | undefined;
   let concurrentBulkFilterTagId: number | undefined;
   let concurrentBulkTagId: number | undefined;
+  let snapshotFilterTagId: number | undefined;
   const originalFetch = globalThis.fetch;
   let http: Awaited<ReturnType<typeof startTestServer>> | undefined;
   let providerCallCount = 0;
@@ -245,6 +289,11 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       .values({ name: concurrentBulkTagName })
       .returning({ id: tagsTable.id });
     concurrentBulkTagId = concurrentBulkTag.id;
+    const [snapshotFilterTag] = await db
+      .insert(tagsTable)
+      .values({ name: snapshotFilterTagName })
+      .returning({ id: tagsTable.id });
+    snapshotFilterTagId = snapshotFilterTag.id;
 
     const testApp = createTestHttpApp(authByToken);
     const runningHttpServer = await startTestServer(testApp);
@@ -519,7 +568,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     );
 
     const bulkRecordIds = [existingCsvRecordJson.id, importedRecordId];
-    const bulkChangeTag = (authToken: string, body: unknown) =>
+    const enqueueBulkChangeTag = (authToken: string, body: unknown) =>
       originalFetch(`${runningHttpServer.baseUrl}/records/bulk-tags`, {
         method: "POST",
         headers: {
@@ -528,6 +577,26 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         },
         body: JSON.stringify(body),
       });
+    const bulkChangeTag = async (authToken: string, body: unknown) => {
+      const response = await enqueueBulkChangeTag(authToken, body);
+      if (response.status !== 202) return response;
+      const accepted = await response.json() as { id: string };
+      const job = await waitForBulkTagJob(
+        runningHttpServer.baseUrl,
+        authToken,
+        accepted.id,
+        originalFetch,
+      );
+      assert.equal(job.status, "completed", job.errorMessage ?? "Bulk tag job failed");
+      return Response.json(
+        {
+          requestedCount: job.requestedCount,
+          changedCount: job.changedCount,
+          unchangedCount: job.unchangedCount,
+        },
+        { status: 200 },
+      );
+    };
     const bulkBody = {
       selection: { recordIds: bulkRecordIds },
       tagIds: [csvTagId, secondBulkTagId],
@@ -613,13 +682,51 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "duplicate record IDs are rejected",
     );
 
-    const bulkAddResponse = await bulkChangeTag(token, bulkBody);
-    assert.equal(bulkAddResponse.status, 200);
-    assert.deepEqual(await bulkAddResponse.json(), {
+    const bulkAddResponse = await enqueueBulkChangeTag(token, bulkBody);
+    assert.equal(bulkAddResponse.status, 202);
+    const bulkAddJob = await bulkAddResponse.json() as { id: string };
+    const completedBulkAddJob = await waitForBulkTagJob(
+      runningHttpServer.baseUrl,
+      token,
+      bulkAddJob.id,
+      originalFetch,
+    );
+    assert.equal(completedBulkAddJob.status, "completed");
+    assert.deepEqual(
+      {
+        requestedCount: completedBulkAddJob.requestedCount,
+        changedCount: completedBulkAddJob.changedCount,
+        unchangedCount: completedBulkAddJob.unchangedCount,
+      },
+      {
       requestedCount: 2,
       changedCount: 2,
       unchangedCount: 0,
-    });
+      },
+    );
+    assert.equal(
+      (await originalFetch(
+        `${runningHttpServer.baseUrl}/records/bulk-tags/jobs`,
+      )).status,
+      401,
+      "bulk job history requires authentication",
+    );
+    assert.equal(
+      (await originalFetch(
+        `${runningHttpServer.baseUrl}/records/bulk-tags/jobs`,
+        { headers: { "x-api-test-auth": viewerToken } },
+      )).status,
+      403,
+      "viewers cannot inspect bulk tag jobs",
+    );
+    assert.equal(
+      (await originalFetch(
+        `${runningHttpServer.baseUrl}/records/bulk-tags/jobs/${bulkAddJob.id}`,
+        { headers: { "x-api-test-auth": otherOperatorToken } },
+      )).status,
+      404,
+      "operators cannot inspect another user's bulk tag job",
+    );
     const bulkHistory = await db
       .select()
       .from(recordHistoryTable)
@@ -766,6 +873,94 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       concurrentBulkHistoryAfter.length,
       concurrentBulkHistoryBefore.length + concurrentBulkRecordIds.length,
       "the losing request does not create duplicate history",
+    );
+
+    const snapshotRecords = await db
+      .insert(recordsTable)
+      .values(
+        Array.from({ length: 2 }, (_, index) => ({
+          title: `bulk-snapshot-record-${suffix}-${index}`,
+          content: "",
+          source: "web_form" as const,
+          createdBy: userId,
+        })),
+      )
+      .returning({ id: recordsTable.id });
+    const snapshotRecordIds = snapshotRecords.map(({ id }) => id);
+    savedRecordIds.push(...snapshotRecordIds);
+    await db.insert(recordTagsTable).values(
+      snapshotRecordIds.map((recordId) => ({
+        recordId,
+        tagId: snapshotFilterTagId!,
+      })),
+    );
+    let lateMatchingRecordId: number | undefined;
+    let snapshotJobId: string | undefined;
+    await db.transaction(async (tx) => {
+      // Hold the worker's activity lock until after changing filter membership.
+      await tx.execute(recordActivityReadLock);
+      const acceptedSnapshotJob = await enqueueBulkChangeTag(token, {
+        selection: { filters: { tagId: snapshotFilterTagId } },
+        tagIds: [secondBulkTagId],
+        action: "add",
+      });
+      assert.equal(acceptedSnapshotJob.status, 202);
+      snapshotJobId = (await acceptedSnapshotJob.json() as { id: string }).id;
+
+      await tx
+        .delete(recordTagsTable)
+        .where(and(
+          eq(recordTagsTable.recordId, snapshotRecordIds[0]),
+          eq(recordTagsTable.tagId, snapshotFilterTagId!),
+        ));
+      const [lateRecord] = await tx
+        .insert(recordsTable)
+        .values({
+          title: `bulk-snapshot-late-${suffix}`,
+          content: "",
+          source: "web_form",
+          createdBy: userId,
+        })
+        .returning({ id: recordsTable.id });
+      lateMatchingRecordId = lateRecord.id;
+      await tx.insert(recordTagsTable).values({
+        recordId: lateRecord.id,
+        tagId: snapshotFilterTagId!,
+      });
+    });
+    assert.ok(snapshotJobId);
+    assert.ok(lateMatchingRecordId);
+    savedRecordIds.push(lateMatchingRecordId);
+    const snapshotJobResult = await waitForBulkTagJob(
+      runningHttpServer.baseUrl,
+      token,
+      snapshotJobId,
+      originalFetch,
+    );
+    assert.equal(snapshotJobResult.status, "completed");
+    assert.deepEqual(
+      {
+        targetCount: snapshotJobResult.targetCount,
+        requestedCount: snapshotJobResult.requestedCount,
+        changedCount: snapshotJobResult.changedCount,
+      },
+      { targetCount: 2, requestedCount: 2, changedCount: 2 },
+      "the job processes exactly the immutable selection captured when it was accepted",
+    );
+    const snapshotResultTagLinks = await db
+      .select({ recordId: recordTagsTable.recordId })
+      .from(recordTagsTable)
+      .where(and(
+        inArray(recordTagsTable.recordId, [
+          ...snapshotRecordIds,
+          lateMatchingRecordId,
+        ]),
+        eq(recordTagsTable.tagId, secondBulkTagId!),
+      ));
+    assert.deepEqual(
+      snapshotResultTagLinks.map(({ recordId }) => recordId).sort((a, b) => a - b),
+      [...snapshotRecordIds].sort((a, b) => a - b),
+      "records leaving the filter remain selected, while new matches are excluded",
     );
 
     const filterBulkResponse = await bulkChangeTag(token, {
@@ -1726,6 +1921,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       largeBulkFilterTagId,
       concurrentBulkFilterTagId,
       concurrentBulkTagId,
+      snapshotFilterTagId,
     ].filter(
       (tagId): tagId is number => tagId !== undefined,
     );

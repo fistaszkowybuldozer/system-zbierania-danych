@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { db } from "@workspace/db";
 import {
   recordsTable,
@@ -10,6 +10,8 @@ import {
   recordSourceAttachmentsTable,
   usersTable,
   type RecordChangeSet,
+  bulkTagJobsTable,
+  bulkTagJobRecordsTable,
 } from "@workspace/db/schema";
 import { eq, and, inArray, notInArray, gt, sql, desc, gte, lte, isNull, asc, type SQL } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
@@ -21,6 +23,7 @@ import {
 } from "../lib/sourceAttachmentStorage";
 import { logger } from "../lib/logger";
 import { dispatchRecordActivityPush } from "../lib/record-push-notifications";
+import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
 
 const router: IRouter = Router();
 
@@ -717,7 +720,22 @@ router.post(
   },
 );
 
-// POST /records/bulk-tags — atomically add or remove multiple existing tags
+function publicBulkTagJob(job: typeof bulkTagJobsTable.$inferSelect) {
+  return {
+    id: job.id,
+    action: job.action,
+    status: job.status,
+    targetCount: job.targetCount,
+    requestedCount: job.requestedCount,
+    changedCount: job.changedCount,
+    unchangedCount: job.requestedCount - job.changedCount,
+    errorMessage: job.errorMessage,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  };
+}
+
+// POST /records/bulk-tags — enqueue a durable, chunked tag change
 router.post(
   "/records/bulk-tags",
   requireAuth,
@@ -731,155 +749,64 @@ router.post(
 
     const { selection, tagIds, action } = parsed.data;
     const result = await db.transaction(async (tx) => {
-      await tx.execute(recordActivityWriteLock);
       const tags = await tx
-        .select({ id: tagsTable.id, name: tagsTable.name })
+        .select({ id: tagsTable.id })
         .from(tagsTable)
         .where(inArray(tagsTable.id, tagIds))
         .for("key share");
       if (tags.length !== tagIds.length) return { status: "invalid-tag" as const };
-      const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
-
-      let requestedCount = 0;
-      let changedCount = 0;
-      const processBatch = async (records: { id: number; title: string }[]) => {
-        if (records.length === 0) return;
-        requestedCount += records.length;
-        const ids = records.map((record) => record.id);
-        const linkedRows = await tx
-          .select({
-            recordId: recordTagsTable.recordId,
-            tagId: recordTagsTable.tagId,
-          })
-          .from(recordTagsTable)
-          .where(inArray(recordTagsTable.recordId, ids));
-        const linkedTagIdsByRecord = new Map<number, Set<number>>();
-        for (const row of linkedRows) {
-          const linkedTagIds = linkedTagIdsByRecord.get(row.recordId) ?? new Set<number>();
-          linkedTagIds.add(row.tagId);
-          linkedTagIdsByRecord.set(row.recordId, linkedTagIds);
-        }
-        const changesByRecord = new Map<
-          number,
-          {
-            addedIds: number[];
-            removedIds: number[];
-            added: string[];
-            removed: string[];
-          }
-        >();
-        for (const record of records) {
-          const linkedTagIds = linkedTagIdsByRecord.get(record.id) ?? new Set<number>();
-          const addedIds = action === "add"
-            ? tagIds.filter((tagId) => !linkedTagIds.has(tagId))
-            : [];
-          const removedIds = action === "remove"
-            ? tagIds.filter((tagId) => linkedTagIds.has(tagId))
-            : [];
-          if (addedIds.length > 0 || removedIds.length > 0) {
-            changesByRecord.set(record.id, {
-              addedIds,
-              removedIds,
-              added: addedIds.map((tagId) => tagNames.get(tagId)!),
-              removed: removedIds.map((tagId) => tagNames.get(tagId)!),
-            });
-          }
-        }
-        const changedRecords = records.filter((record) => changesByRecord.has(record.id));
-        if (changedRecords.length === 0) return;
-
-        changedCount += changedRecords.length;
-        const changedIds = changedRecords.map((record) => record.id);
-        if (action === "add") {
-          await tx
-            .insert(recordTagsTable)
-            .values(changedRecords.flatMap((record) =>
-              (changesByRecord.get(record.id)?.addedIds ?? []).map((tagId) => ({
-                recordId: record.id,
-                tagId,
-              })),
-            ));
-        } else {
-          await tx
-            .delete(recordTagsTable)
-            .where(
-              and(
-                inArray(recordTagsTable.recordId, changedIds),
-                inArray(recordTagsTable.tagId, tagIds),
-              ),
-            );
-        }
-
-        await tx
-          .update(recordsTable)
-          .set({
-            updatedAt: new Date(),
-            version: sql`${recordsTable.version} + 1`,
-          })
-          .where(inArray(recordsTable.id, changedIds));
-
-        await tx.insert(recordHistoryTable).values(
-          changedRecords.map((record) => ({
-            recordId: record.id,
-            recordTitle: record.title,
-            action: "updated" as const,
-            changes: {
-              tags: {
-                added: changesByRecord.get(record.id)!.added,
-                removed: changesByRecord.get(record.id)!.removed,
-              },
-            },
-            tagIds: [
-              ...new Set([
-                ...(linkedTagIdsByRecord.get(record.id) ?? []),
-                ...changesByRecord.get(record.id)!.addedIds,
-              ]),
-            ],
-            userId: req.userId,
-            createdAt: sql`clock_timestamp()`,
-          })),
-        );
-      };
-
+      let explicitRecords: { id: number }[] | undefined;
       if ("recordIds" in selection) {
-        const records = await tx
-          .select({ id: recordsTable.id, title: recordsTable.title })
+        explicitRecords = await tx
+          .select({ id: recordsTable.id })
           .from(recordsTable)
           .where(inArray(recordsTable.id, selection.recordIds))
           .orderBy(asc(recordsTable.id))
-          .for("update");
-        if (records.length !== selection.recordIds.length) {
+          .for("key share");
+        if (explicitRecords.length !== selection.recordIds.length) {
           return { status: "missing-records" as const };
         }
-        await processBatch(records);
+      }
+      const jobId = randomUUID();
+      const [job] = await tx
+        .insert(bulkTagJobsTable)
+        .values({
+          id: jobId,
+          ownerId: req.userId!,
+          tagIds,
+          action,
+          targetCount: 0,
+        })
+        .returning();
+      if ("recordIds" in selection) {
+        await tx.insert(bulkTagJobRecordsTable).values(
+          explicitRecords!.map((record) => ({ jobId, recordId: record.id })),
+        );
       } else {
         const filters = buildRecordFilterConditions(selection.filters);
         const conditions = [...filters];
         if (selection.excludedRecordIds.length > 0) {
           conditions.push(notInArray(recordsTable.id, selection.excludedRecordIds));
         }
-
-        let lastRecordId = 0;
-        while (true) {
-          const records = await tx
-            .select({ id: recordsTable.id, title: recordsTable.title })
-            .from(recordsTable)
-            .where(and(...conditions, gt(recordsTable.id, lastRecordId)))
-            .orderBy(asc(recordsTable.id))
-            .limit(500)
-            .for("update");
-          if (records.length === 0) break;
-          await processBatch(records);
-          lastRecordId = records[records.length - 1].id;
-        }
+        const selectionQuery = tx
+          .select({
+            jobId: sql<string>`${jobId}::uuid`.as("jobId"),
+            recordId: recordsTable.id,
+          })
+          .from(recordsTable)
+          .where(and(...conditions));
+        await tx.insert(bulkTagJobRecordsTable).select(selectionQuery);
       }
-
-      return {
-        status: "ok" as const,
-        requestedCount,
-        changedCount,
-        unchangedCount: requestedCount - changedCount,
-      };
+      const [counts] = await tx
+        .select({ targetCount: sql<number>`count(*)::int` })
+        .from(bulkTagJobRecordsTable)
+        .where(eq(bulkTagJobRecordsTable.jobId, jobId));
+      const [updatedJob] = await tx
+        .update(bulkTagJobsTable)
+        .set({ targetCount: counts.targetCount, updatedAt: new Date() })
+        .where(eq(bulkTagJobsTable.id, job.id))
+        .returning();
+      return { status: "ok" as const, job: updatedJob };
     }, { isolationLevel: "read committed" });
 
     if (result.status === "invalid-tag") {
@@ -890,19 +817,53 @@ router.post(
       res.status(404).json({ error: "One or more records were not found" });
       return;
     }
-    if (result.changedCount > 0) {
-      dispatchRecordActivityPush(
-        Array.from({ length: result.changedCount }, () => ({
-          action: "updated" as const,
-        })),
-        req.userId,
-      );
-    }
-    res.json({
-      requestedCount: result.requestedCount,
-      changedCount: result.changedCount,
-      unchangedCount: result.unchangedCount,
+    void processNextBulkTagJob().catch((error) => {
+      req.log.error({ err: error, jobId: result.job.id }, "Bulk tag job could not be started");
     });
+    res.status(202).json(publicBulkTagJob(result.job));
+  },
+);
+
+router.get(
+  "/records/bulk-tags/jobs",
+  requireAuth,
+  requireRole(["administrator", "operator"]),
+  async (req, res): Promise<void> => {
+    const jobs = await db
+      .select()
+      .from(bulkTagJobsTable)
+      .where(eq(bulkTagJobsTable.ownerId, req.userId!))
+      .orderBy(desc(bulkTagJobsTable.createdAt), desc(bulkTagJobsTable.id))
+      .limit(10);
+    res.json(jobs.map(publicBulkTagJob));
+  },
+);
+
+router.get(
+  "/records/bulk-tags/jobs/:jobId",
+  requireAuth,
+  requireRole(["administrator", "operator"]),
+  async (req, res): Promise<void> => {
+    const parsedId = z.string().uuid().safeParse(req.params.jobId);
+    if (!parsedId.success) {
+      res.status(400).json({ error: "Nieprawidłowy identyfikator zadania." });
+      return;
+    }
+    const [job] = await db
+      .select()
+      .from(bulkTagJobsTable)
+      .where(
+        and(
+          eq(bulkTagJobsTable.id, parsedId.data),
+          eq(bulkTagJobsTable.ownerId, req.userId!),
+        ),
+      )
+      .limit(1);
+    if (!job) {
+      res.status(404).json({ error: "Nie znaleziono zadania zmiany tagów." });
+      return;
+    }
+    res.json(publicBulkTagJob(job));
   },
 );
 

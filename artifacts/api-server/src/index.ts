@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { bootstrap } from "./bootstrap";
 import { startSourceAttachmentCleanup } from "./lib/sourceAttachmentStorage";
 import { startOcrJobWorker } from "./lib/ocrJobWorker";
+import { startBulkTagJobWorker } from "./lib/bulkTagJobWorker";
 
 const rawPort = process.env["PORT"];
 
@@ -22,6 +23,7 @@ bootstrap()
   .then(() => {
     startSourceAttachmentCleanup();
     startOcrJobWorker();
+    startBulkTagJobWorker();
     app.listen(port, (err) => {
       if (err) {
         logger.error({ err }, "Error listening on port");

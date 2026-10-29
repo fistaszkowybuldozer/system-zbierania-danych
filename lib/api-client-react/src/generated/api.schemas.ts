@@ -315,6 +315,38 @@ export interface RecordBulkTagChangeResult {
   unchangedCount: number;
 }
 
+export type RecordBulkTagJobAction =
+  (typeof RecordBulkTagJobAction)[keyof typeof RecordBulkTagJobAction];
+
+export const RecordBulkTagJobAction = {
+  add: "add",
+  remove: "remove",
+} as const;
+
+export type RecordBulkTagJobStatus =
+  (typeof RecordBulkTagJobStatus)[keyof typeof RecordBulkTagJobStatus];
+
+export const RecordBulkTagJobStatus = {
+  pending: "pending",
+  processing: "processing",
+  completed: "completed",
+  partial_failure: "partial_failure",
+} as const;
+
+export interface RecordBulkTagJob {
+  id: string;
+  action: RecordBulkTagJobAction;
+  status: RecordBulkTagJobStatus;
+  targetCount: number;
+  requestedCount: number;
+  changedCount: number;
+  unchangedCount: number;
+  /** @nullable */
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UpdateRecordBody {
   /** @minimum 1 */
   expectedVersion: number;
