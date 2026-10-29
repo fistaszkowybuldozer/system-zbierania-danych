@@ -39,6 +39,7 @@ export const bulkTagJobsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // Frozen after completion/partial failure; starts the final-result retention.
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

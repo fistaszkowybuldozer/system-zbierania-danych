@@ -33,6 +33,7 @@ const testBundles = [
   "notifications.test",
   "reports.test",
   "record-views.test",
+  "bulk-tag-retention.test",
 ].map((name) => path.join(tempDir, `${name}.cjs`));
 
 try {
@@ -45,6 +46,7 @@ try {
       path.join(apiDir, "src/test/notifications.test.ts"),
       path.join(apiDir, "src/test/reports.test.ts"),
       path.join(apiDir, "src/test/record-views.test.ts"),
+      path.join(apiDir, "src/test/bulk-tag-retention.test.ts"),
     ],
     bundle: true,
     platform: "node",

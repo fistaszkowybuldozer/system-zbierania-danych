@@ -11,3 +11,4 @@
 - [Post-merge setup timeout](post-merge-setup-timeout.md) — allow enough time for frozen workspace installs; keep schema pushes scoped and non-destructive.
 - [Development database schema drift](dev-database-schema-drift.md) — API integration tests may be blocked when the dev cluster schema lags the shared Drizzle model; verify before any push.
 - [Bulk tag concurrency](bulk-tag-concurrency.md) — lock selected records before reading tag links, and use read committed so waiters observe prior committed tag changes.
+- [Bulk tag retention](bulk-tag-retention-policy.md) — operational results expire after completion; preserve immutable final timestamps and keep record audit history outside cleanup.

@@ -24,6 +24,7 @@ import {
 import { logger } from "../lib/logger";
 import { dispatchRecordActivityPush } from "../lib/record-push-notifications";
 import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
+import { retainedBulkTagJobs } from "../lib/bulkTagJobRetention";
 
 const router: IRouter = Router();
 
@@ -832,7 +833,7 @@ router.get(
     const jobs = await db
       .select()
       .from(bulkTagJobsTable)
-      .where(eq(bulkTagJobsTable.ownerId, req.userId!))
+      .where(and(eq(bulkTagJobsTable.ownerId, req.userId!), retainedBulkTagJobs()))
       .orderBy(desc(bulkTagJobsTable.createdAt), desc(bulkTagJobsTable.id))
       .limit(10);
     res.json(jobs.map(publicBulkTagJob));
@@ -856,6 +857,7 @@ router.get(
         and(
           eq(bulkTagJobsTable.id, parsedId.data),
           eq(bulkTagJobsTable.ownerId, req.userId!),
+          retainedBulkTagJobs(),
         ),
       )
       .limit(1);

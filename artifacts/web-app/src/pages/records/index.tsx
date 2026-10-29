@@ -452,6 +452,11 @@ export default function RecordsList() {
             {latestBulkJob.errorMessage && (
               <p className="text-sm text-destructive">{latestBulkJob.errorMessage}</p>
             )}
+            <p className="text-xs text-muted-foreground">
+              Wyniki zakończonych i częściowo wykonanych zadań są dostępne przez 30 dni
+              od zakończenia. Po tym czasie są automatycznie usuwane.
+              Rekordy i wprowadzone zmiany tagów pozostają bez zmian.
+            </p>
           </CardContent>
         </Card>
       )}

@@ -11,6 +11,10 @@ import {
 import { logger } from "./logger";
 import { recordActivityWriteLock } from "./record-activity-lock";
 import { dispatchRecordActivityPush } from "./record-push-notifications";
+import {
+  BULK_TAG_CLEANUP_INTERVAL_MS,
+  cleanupExpiredBulkTagJobs,
+} from "./bulkTagJobRetention";
 
 const BULK_TAG_BATCH_SIZE = 100;
 const INITIAL_POLL_DELAY_MS = 250;
@@ -249,6 +253,7 @@ export function startBulkTagJobWorker(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let nextDelay = INITIAL_POLL_DELAY_MS;
   let missingTableWarningSent = false;
+  let nextCleanupAt = 0;
   const tick = async () => {
     try {
       await processNextBulkTagJob();
@@ -267,6 +272,20 @@ export function startBulkTagJobWorker(): () => void {
       } else {
         logger.error({ err: error }, "Bulk tag job worker poll failed");
         nextDelay = Math.min(nextDelay * 2, MAX_POLL_DELAY_MS);
+      }
+    }
+    if (Date.now() >= nextCleanupAt) {
+      nextCleanupAt = Date.now() + BULK_TAG_CLEANUP_INTERVAL_MS;
+      try {
+        const removedCount = await cleanupExpiredBulkTagJobs();
+        if (removedCount > 0) {
+          logger.info({ removedCount }, "Expired bulk tag job results removed");
+        }
+      } catch (error) {
+        // Cleanup failures must not prevent active jobs from progressing.
+        if (!isMissingJobsTable(error)) {
+          logger.error({ err: error }, "Bulk tag job retention cleanup failed");
+        }
       }
     }
     if (!stopped) {
