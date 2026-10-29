@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import {
   recordHistoryTable,
   recordTagsTable,
+  pushDevicesTable,
   tagsTable,
   usersTable,
 } from "@workspace/db/schema";
@@ -39,14 +40,27 @@ export const notificationPreferencesUpdateSchema =
     { message: "At least one preference must be provided" },
   );
 
-export const notificationPushTokenUpdateSchema = z.object({
-  token: z
-    .string()
-    .min(1)
-    .max(255)
-    .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/)
-    .nullable(),
-}).strict();
+const expoPushTokenSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/);
+
+export const notificationPushTokenUpdateSchema = z.union([
+  z
+    .object({
+      token: expoPushTokenSchema,
+      enabled: z.boolean().optional(),
+    })
+    .strict(),
+  z.object({ token: z.null() }).strict(),
+]);
+
+export const notificationPushSettingsQuerySchema = z
+  .object({
+    token: expoPushTokenSchema.optional(),
+  })
+  .strict();
 
 function serializePreferences(preferences: {
   notificationsOnCreated: boolean;
@@ -126,20 +140,23 @@ export async function readNotificationFeedAtCutoff(
         isNull(recordHistoryTable.userId),
         ne(recordHistoryTable.userId, userId),
       );
-      const enabledActions = (["created", "updated", "deleted"] as const)
-        .filter((action) => preferences[action]);
-      const allowedActions = enabledActions.length > 0
-        ? inArray(recordHistoryTable.action, enabledActions)
-        : sql`false`;
+      const enabledActions = (
+        ["created", "updated", "deleted"] as const
+      ).filter((action) => preferences[action]);
+      const allowedActions =
+        enabledActions.length > 0
+          ? inArray(recordHistoryTable.action, enabledActions)
+          : sql`false`;
       const atOrBeforeCutoff = sql`${recordHistoryTable.createdAt} <= ${readThrough}::timestamptz`;
       const unreadSinceCursor = sql`${recordHistoryTable.createdAt} > ${readAt}::timestamptz`;
-      const matchingTags = preferences.tagIds.length > 0
-        ? (() => {
-            const selectedTagIds = sql`ARRAY[${sql.join(
-              preferences.tagIds.map((tagId) => sql`${tagId}`),
-              sql`, `,
-            )}]::integer[]`;
-            return sql`(
+      const matchingTags =
+        preferences.tagIds.length > 0
+          ? (() => {
+              const selectedTagIds = sql`ARRAY[${sql.join(
+                preferences.tagIds.map((tagId) => sql`${tagId}`),
+                sql`, `,
+              )}]::integer[]`;
+              return sql`(
               ${recordHistoryTable.tagIds} && ${selectedTagIds}
               OR (
                 ${recordHistoryTable.tagIds} IS NULL
@@ -150,8 +167,8 @@ export async function readNotificationFeedAtCutoff(
                 )
               )
             )`;
-          })()
-        : sql`true`;
+            })()
+          : sql`true`;
 
       const [entries, [unreadRow]] = await Promise.all([
         tx
@@ -169,19 +186,26 @@ export async function readNotificationFeedAtCutoff(
           })
           .from(recordHistoryTable)
           .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
-          .where(and(fromOthers, allowedActions, matchingTags, atOrBeforeCutoff))
-          .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id))
+          .where(
+            and(fromOthers, allowedActions, matchingTags, atOrBeforeCutoff),
+          )
+          .orderBy(
+            desc(recordHistoryTable.createdAt),
+            desc(recordHistoryTable.id),
+          )
           .limit(FEED_LIMIT),
         tx
           .select({ count: sql<number>`count(*)::int` })
           .from(recordHistoryTable)
-          .where(and(
-            fromOthers,
-            allowedActions,
-            matchingTags,
-            unreadSinceCursor,
-            atOrBeforeCutoff,
-          )),
+          .where(
+            and(
+              fromOthers,
+              allowedActions,
+              matchingTags,
+              unreadSinceCursor,
+              atOrBeforeCutoff,
+            ),
+          ),
       ]);
 
       return {
@@ -246,40 +270,95 @@ export async function updateNotificationPreferences(
   return serializePreferences(user);
 }
 
-export async function getNotificationPushSettings(userId: string) {
+export async function getNotificationPushSettings(
+  userId: string,
+  token?: string,
+) {
   const [user] = await db
-    .select({ enabled: isNotNull(usersTable.expoPushToken) })
+    .select({ legacyToken: usersTable.expoPushToken })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
     .limit(1);
-  return user ?? null;
+  if (!user) return null;
+
+  if (token === undefined) {
+    const [device] = await db
+      .select({ token: pushDevicesTable.token })
+      .from(pushDevicesTable)
+      .where(eq(pushDevicesTable.userId, userId))
+      .limit(1);
+    return { enabled: !!device || user.legacyToken !== null };
+  }
+
+  const [device] = await db
+    .select({ token: pushDevicesTable.token })
+    .from(pushDevicesTable)
+    .where(
+      and(
+        eq(pushDevicesTable.userId, userId),
+        eq(pushDevicesTable.token, token),
+      ),
+    )
+    .limit(1);
+  if (device) return { enabled: true };
+  // Continue to recognize registrations written by older app versions.
+  return { enabled: user.legacyToken === token };
 }
 
 export async function updateNotificationPushToken(
   userId: string,
   token: string | null,
+  enabled = true,
 ) {
   return db.transaction(async (tx) => {
-    if (token) {
-      // A device token belongs to the account currently using this device.
-      // Clear stale ownership when a different account signs in on the device.
+    if (token === null) {
+      // Older app versions sent an account-wide null token at sign-out. Clear
+      // all registrations for that account to prevent stale-device delivery.
+      await tx
+        .delete(pushDevicesTable)
+        .where(eq(pushDevicesTable.userId, userId));
+      await tx
+        .update(usersTable)
+        .set({ expoPushToken: null })
+        .where(eq(usersTable.id, userId));
+    } else if (enabled) {
+      // A push token identifies one installation. Updating its owner transfers
+      // this device to the account currently signed in on it.
+      await tx
+        .update(usersTable)
+        .set({ expoPushToken: null })
+        .where(eq(usersTable.expoPushToken, token));
+
+      await tx
+        .insert(pushDevicesTable)
+        .values({ token, userId })
+        .onConflictDoUpdate({
+          target: pushDevicesTable.token,
+          set: { userId, createdAt: sql`now()` },
+        });
+    } else {
+      await tx
+        .delete(pushDevicesTable)
+        .where(
+          and(
+            eq(pushDevicesTable.token, token),
+            eq(pushDevicesTable.userId, userId),
+          ),
+        );
       await tx
         .update(usersTable)
         .set({ expoPushToken: null })
         .where(
-          and(
-            eq(usersTable.expoPushToken, token),
-            ne(usersTable.id, userId),
-          ),
+          and(eq(usersTable.id, userId), eq(usersTable.expoPushToken, token)),
         );
     }
 
     const [user] = await tx
-      .update(usersTable)
-      .set({ expoPushToken: token })
+      .select({ id: usersTable.id })
+      .from(usersTable)
       .where(eq(usersTable.id, userId))
-      .returning({ enabled: isNotNull(usersTable.expoPushToken) });
-    return user ?? null;
+      .limit(1);
+    return user ? { enabled } : null;
   });
 }
 
@@ -350,7 +429,15 @@ router.patch("/notifications/preferences", requireAuth, async (req, res) => {
 });
 
 router.get("/notifications/push-settings", requireAuth, async (req, res) => {
-  const settings = await getNotificationPushSettings(req.userId!);
+  const parsed = notificationPushSettingsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const settings = await getNotificationPushSettings(
+    req.userId!,
+    parsed.data.token,
+  );
   if (!settings) {
     res.status(404).json({ error: "User not found" });
     return;
@@ -367,6 +454,7 @@ router.put("/notifications/push-token", requireAuth, async (req, res) => {
   const settings = await updateNotificationPushToken(
     req.userId!,
     parsed.data.token,
+    parsed.data.token === null ? false : (parsed.data.enabled ?? true),
   );
   if (!settings) {
     res.status(404).json({ error: "User not found" });

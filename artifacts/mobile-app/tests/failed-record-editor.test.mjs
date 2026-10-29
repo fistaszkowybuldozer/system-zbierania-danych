@@ -222,6 +222,11 @@ function makeHarness() {
         "@/components/RecordCard": { RecordCard: "RecordCard" },
         "@/components/FailedRecordEditor": { FailedRecordEditor: editor },
         "@/lib/OfflineRecordsProvider": { useOfflineRecords: () => provider },
+        "@/lib/push-device": {
+          getCurrentExpoPushToken: async () => null,
+          getExpoProjectId: () => null,
+          saveExpoPushToken: async () => {},
+        },
         "@workspace/api-client-react": {
           useListRecords: () => ({ data: undefined, isLoading: false, isError: false, refetch: async () => {} }),
           useListNotifications: () => ({ data: undefined, refetch: async () => {} }),

@@ -476,8 +476,13 @@ export interface NotificationPushSettings {
 }
 
 export interface NotificationPushTokenUpdate {
-  /** @maxLength 255 */
+  /**
+   * @maxLength 255
+   * @pattern ^(Expo|Exponent)PushToken\[[^\]]+\]$
+   */
   token: string | null;
+  /** Whether this device should receive push alerts */
+  enabled?: boolean;
 }
 
 export interface NotificationReadCursor {
@@ -617,6 +622,14 @@ export type ListRecordsParams = {
   to?: string;
   limit?: number;
   offset?: number;
+};
+
+export type GetNotificationPushSettingsParams = {
+  /**
+   * @maxLength 255
+   * @pattern ^(Expo|Exponent)PushToken\[[^\]]+\]$
+   */
+  token?: string;
 };
 
 export type ExtractTextFromImageBody = {

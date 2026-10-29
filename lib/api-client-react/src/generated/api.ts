@@ -26,6 +26,7 @@ import type {
   ErrorResponse,
   ExtractTextFromImageBody,
   ForbiddenResponse,
+  GetNotificationPushSettingsParams,
   GetReportDefinitionHistoryByIdParams,
   GetReportDefinitionHistoryParams,
   GetTagHistoryByIdParams,
@@ -2342,17 +2343,32 @@ export const useUpdateNotificationPreferences = <
 };
 
 /**
- * @summary Get whether push alerts are enabled for the authenticated user
+ * @summary Get whether push alerts are enabled on the current device
  */
-export const getGetNotificationPushSettingsUrl = () => {
-  return `/api/notifications/push-settings`;
+export const getGetNotificationPushSettingsUrl = (
+  params?: GetNotificationPushSettingsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/notifications/push-settings?${stringifiedParams}`
+    : `/api/notifications/push-settings`;
 };
 
 export const getNotificationPushSettings = async (
+  params?: GetNotificationPushSettingsParams,
   options?: RequestInit,
 ): Promise<NotificationPushSettings> => {
   return customFetch<NotificationPushSettings>(
-    getGetNotificationPushSettingsUrl(),
+    getGetNotificationPushSettingsUrl(params),
     {
       ...options,
       method: "GET",
@@ -2360,30 +2376,38 @@ export const getNotificationPushSettings = async (
   );
 };
 
-export const getGetNotificationPushSettingsQueryKey = () => {
-  return [`/api/notifications/push-settings`] as const;
+export const getGetNotificationPushSettingsQueryKey = (
+  params?: GetNotificationPushSettingsParams,
+) => {
+  return [
+    `/api/notifications/push-settings`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getGetNotificationPushSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getNotificationPushSettings>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getNotificationPushSettings>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: GetNotificationPushSettingsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getNotificationPushSettings>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getGetNotificationPushSettingsQueryKey();
+    queryOptions?.queryKey ?? getGetNotificationPushSettingsQueryKey(params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof getNotificationPushSettings>>
   > = ({ signal }) =>
-    getNotificationPushSettings({ signal, ...requestOptions });
+    getNotificationPushSettings(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof getNotificationPushSettings>>,
@@ -2398,21 +2422,27 @@ export type GetNotificationPushSettingsQueryResult = NonNullable<
 export type GetNotificationPushSettingsQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get whether push alerts are enabled for the authenticated user
+ * @summary Get whether push alerts are enabled on the current device
  */
 
 export function useGetNotificationPushSettings<
   TData = Awaited<ReturnType<typeof getNotificationPushSettings>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getNotificationPushSettings>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetNotificationPushSettingsQueryOptions(options);
+>(
+  params?: GetNotificationPushSettingsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getNotificationPushSettings>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetNotificationPushSettingsQueryOptions(
+    params,
+    options,
+  );
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

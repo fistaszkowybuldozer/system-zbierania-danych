@@ -21,6 +21,11 @@ import type { OfflineRecord } from "@/lib/offline-queue";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 import {
+  getCurrentExpoPushToken,
+  getExpoProjectId,
+  saveExpoPushToken,
+} from "@/lib/push-device";
+import {
   useListRecords,
   useListNotifications,
   useUpdateNotificationPushToken,
@@ -47,15 +52,17 @@ export default function HomeScreen() {
     tags,
   } = offlineRecords;
   const syncError =
-    "syncError" in offlineRecords && typeof offlineRecords.syncError === "string"
+    "syncError" in offlineRecords &&
+    typeof offlineRecords.syncError === "string"
       ? offlineRecords.syncError
       : null;
 
-  const { data, isLoading, isError, refetch } = useListRecords({ source: "mobile", limit: 50 });
-  const {
-    data: notificationData,
-    refetch: refetchNotifications,
-  } = useListNotifications();
+  const { data, isLoading, isError, refetch } = useListRecords({
+    source: "mobile",
+    limit: 50,
+  });
+  const { data: notificationData, refetch: refetchNotifications } =
+    useListNotifications();
 
   const records = data?.records ?? [];
   const unreadCount = notificationData?.unreadCount ?? 0;
@@ -89,7 +96,9 @@ export default function HomeScreen() {
     } catch (error) {
       Alert.alert(
         "Synchronizacja nie powiodła się",
-        error instanceof Error ? error.message : "Sprawdź połączenie i spróbuj ponownie.",
+        error instanceof Error
+          ? error.message
+          : "Sprawdź połączenie i spróbuj ponownie.",
       );
     }
   };
@@ -119,7 +128,13 @@ export default function HomeScreen() {
   const handleSignOut = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const completeSignOut = async () => {
-      await updatePushToken.mutateAsync({ data: { token: null } }).catch(() => {});
+      const token = await getCurrentExpoPushToken(getExpoProjectId());
+      if (token) {
+        await updatePushToken
+          .mutateAsync({ data: { token, enabled: false } })
+          .then(() => saveExpoPushToken(null))
+          .catch(() => {});
+      }
       await signOut();
     };
     if (offlineItems.length > 0) {
@@ -127,7 +142,9 @@ export default function HomeScreen() {
       const pendingLabel = `${pendingCount} ${
         pendingCount === 1
           ? "rekord oczekuje"
-          : pendingCount % 10 >= 2 && pendingCount % 10 <= 4 && (pendingCount % 100 < 12 || pendingCount % 100 > 14)
+          : pendingCount % 10 >= 2 &&
+              pendingCount % 10 <= 4 &&
+              (pendingCount % 100 < 12 || pendingCount % 100 > 14)
             ? "rekordy oczekują"
             : "rekordów oczekuje"
       }`;
@@ -139,7 +156,9 @@ export default function HomeScreen() {
           {
             text: "Wyloguj się",
             style: "destructive",
-            onPress: () => { void completeSignOut(); },
+            onPress: () => {
+              void completeSignOut();
+            },
           },
         ],
       );
@@ -158,7 +177,9 @@ export default function HomeScreen() {
       <FlatList
         data={listItems}
         keyExtractor={(entry) =>
-          entry.kind === "offline" ? `offline-${entry.item.id}` : `record-${entry.item.id}`
+          entry.kind === "offline"
+            ? `offline-${entry.item.id}`
+            : `record-${entry.item.id}`
         }
         contentContainerStyle={[
           styles.list,
@@ -178,22 +199,42 @@ export default function HomeScreen() {
                 <Text style={[styles.headerTitle, { color: colors.text }]}>
                   Moje rekordy
                 </Text>
-                <Text style={[styles.headerSub, { color: colors.mutedForeground }]}>
-                  {totalCount} rekord{totalCount === 1 ? "" : totalCount < 5 ? "y" : "ów"} w aplikacji mobilnej
+                <Text
+                  style={[styles.headerSub, { color: colors.mutedForeground }]}
+                >
+                  {totalCount} rekord
+                  {totalCount === 1 ? "" : totalCount < 5 ? "y" : "ów"} w
+                  aplikacji mobilnej
                 </Text>
               </View>
               <View style={styles.headerActions}>
                 <TouchableOpacity
                   onPress={() => router.push("/activity")}
-                  style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  style={[
+                    styles.iconBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                    },
+                  ]}
                   accessibilityRole="button"
                   accessibilityLabel="Otwórz aktywność"
                   testID="open-activity"
                 >
                   <Feather name="bell" size={18} color={colors.text} />
                   {unreadCount > 0 && (
-                    <View style={[styles.unreadBadge, { backgroundColor: colors.destructive }]}>
-                      <Text style={[styles.unreadBadgeText, { color: colors.destructiveForeground }]}>
+                    <View
+                      style={[
+                        styles.unreadBadge,
+                        { backgroundColor: colors.destructive },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.unreadBadgeText,
+                          { color: colors.destructiveForeground },
+                        ]}
+                      >
                         {unreadCount > 9 ? "9+" : unreadCount}
                       </Text>
                     </View>
@@ -201,12 +242,22 @@ export default function HomeScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleSignOut}
-                  style={[styles.signOutBtn, { backgroundColor: colors.muted, borderColor: colors.border }]}
+                  style={[
+                    styles.signOutBtn,
+                    {
+                      backgroundColor: colors.muted,
+                      borderColor: colors.border,
+                    },
+                  ]}
                   accessibilityRole="button"
                   accessibilityLabel="Wyloguj się"
                   testID="sign-out"
                 >
-                  <Feather name="log-out" size={16} color={colors.mutedForeground} />
+                  <Feather
+                    name="log-out"
+                    size={16}
+                    color={colors.mutedForeground}
+                  />
                 </TouchableOpacity>
               </View>
             </View>
@@ -214,18 +265,38 @@ export default function HomeScreen() {
             <View
               testID="offline-sync-status"
               accessibilityLiveRegion="polite"
-              style={[styles.syncStatus, { backgroundColor: colors.card, borderColor: colors.border }]}
+              style={[
+                styles.syncStatus,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
             >
               {isSyncing ? (
                 <ActivityIndicator size="small" color={colors.primary} />
               ) : (
                 <Feather
-                  name={isOnline === false ? "wifi-off" : offlineItems.length > 0 ? "upload-cloud" : "check-circle"}
+                  name={
+                    isOnline === false
+                      ? "wifi-off"
+                      : offlineItems.length > 0
+                        ? "upload-cloud"
+                        : "check-circle"
+                  }
                   size={16}
-                  color={storageError ? colors.destructive : isOnline === false ? colors.destructive : colors.primary}
+                  color={
+                    storageError
+                      ? colors.destructive
+                      : isOnline === false
+                        ? colors.destructive
+                        : colors.primary
+                  }
                 />
               )}
-              <Text style={[styles.syncLabel, { color: storageError ? colors.destructive : colors.text }]}>
+              <Text
+                style={[
+                  styles.syncLabel,
+                  { color: storageError ? colors.destructive : colors.text },
+                ]}
+              >
                 {syncLabel}
               </Text>
               <TouchableOpacity
@@ -241,7 +312,9 @@ export default function HomeScreen() {
                 onPress={handleManualSync}
                 disabled={!ready || isSyncing}
               >
-                <Text style={[styles.syncButtonText, { color: colors.text }]}>Ponów</Text>
+                <Text style={[styles.syncButtonText, { color: colors.text }]}>
+                  Ponów
+                </Text>
               </TouchableOpacity>
             </View>
             {storageError && (
@@ -250,7 +323,8 @@ export default function HomeScreen() {
                 accessibilityRole="alert"
                 style={[styles.storageError, { color: colors.destructive }]}
               >
-                Nie udało się odczytać lub zapisać danych offline: {storageError}
+                Nie udało się odczytać lub zapisać danych offline:{" "}
+                {storageError}
               </Text>
             )}
             {syncError && (
@@ -264,13 +338,16 @@ export default function HomeScreen() {
             )}
             {isError && (
               <Text style={[styles.remoteError, { color: colors.destructive }]}>
-                Nie udało się pobrać zsynchronizowanych rekordów. Sprawdź połączenie i ponów próbę.
+                Nie udało się pobrać zsynchronizowanych rekordów. Sprawdź
+                połączenie i ponów próbę.
               </Text>
             )}
             {isLoading && (
               <View style={styles.loadingRow}>
                 <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                <Text
+                  style={[styles.emptyText, { color: colors.mutedForeground }]}
+                >
                   Ładowanie zsynchronizowanych rekordów…
                 </Text>
               </View>
@@ -280,11 +357,17 @@ export default function HomeScreen() {
         ListEmptyComponent={
           !isLoading ? (
             <View style={styles.emptyState}>
-              <Feather name={isError ? "alert-circle" : "inbox"} size={40} color={isError ? colors.destructive : colors.mutedForeground} />
+              <Feather
+                name={isError ? "alert-circle" : "inbox"}
+                size={40}
+                color={isError ? colors.destructive : colors.mutedForeground}
+              />
               <Text style={[styles.emptyTitle, { color: colors.text }]}>
                 {isError ? "Brak zsynchronizowanych rekordów" : "Brak rekordów"}
               </Text>
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+              <Text
+                style={[styles.emptyText, { color: colors.mutedForeground }]}
+              >
                 {isError
                   ? "Oczekujące rekordy są zachowane. Spróbuj ponownie po przywróceniu połączenia."
                   : "Dodaj pierwszy rekord ręcznie lub zeskanuj dokument."}
@@ -294,9 +377,14 @@ export default function HomeScreen() {
                   testID="retry-records"
                   style={[
                     styles.retryBtn,
-                    { backgroundColor: colors.primary, borderRadius: colors.radius },
+                    {
+                      backgroundColor: colors.primary,
+                      borderRadius: colors.radius,
+                    },
                   ]}
-                  onPress={() => { void refetch(); }}
+                  onPress={() => {
+                    void refetch();
+                  }}
                 >
                   <Text style={styles.retryBtnText}>Spróbuj ponownie</Text>
                 </TouchableOpacity>
@@ -307,7 +395,9 @@ export default function HomeScreen() {
         renderItem={({ item: entry }) => {
           if (entry.kind === "offline") {
             const item = entry.item;
-            const itemTags = tags.filter((tag) => item.data.tagIds?.includes(tag.id));
+            const itemTags = tags.filter((tag) =>
+              item.data.tagIds?.includes(tag.id),
+            );
             return (
               <View testID={`offline-record-${item.id}`}>
                 <RecordCard
@@ -317,22 +407,50 @@ export default function HomeScreen() {
                   createdAt={item.createdAt}
                   tags={itemTags}
                 />
-                <View style={[styles.pendingMeta, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                <View
+                  style={[
+                    styles.pendingMeta,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.card,
+                    },
+                  ]}
+                >
                   <View style={styles.pendingStatus}>
                     <Feather
                       name={item.status === "error" ? "alert-circle" : "clock"}
                       size={14}
-                      color={item.status === "error" ? colors.destructive : colors.mutedForeground}
+                      color={
+                        item.status === "error"
+                          ? colors.destructive
+                          : colors.mutedForeground
+                      }
                     />
                     <Text
                       testID={`offline-record-status-${item.id}`}
-                      style={[styles.pendingText, { color: item.status === "error" ? colors.destructive : colors.mutedForeground }]}
+                      style={[
+                        styles.pendingText,
+                        {
+                          color:
+                            item.status === "error"
+                              ? colors.destructive
+                              : colors.mutedForeground,
+                        },
+                      ]}
                     >
-                      {item.status === "error" ? "Nie udało się zsynchronizować" : "Oczekuje na synchronizację"}
+                      {item.status === "error"
+                        ? "Nie udało się zsynchronizować"
+                        : "Oczekuje na synchronizację"}
                     </Text>
                   </View>
                   {item.error && (
-                    <Text style={[styles.pendingError, { color: colors.destructive }]} numberOfLines={2}>
+                    <Text
+                      style={[
+                        styles.pendingError,
+                        { color: colors.destructive },
+                      ]}
+                      numberOfLines={2}
+                    >
                       {item.error}
                     </Text>
                   )}
@@ -340,14 +458,25 @@ export default function HomeScreen() {
                     {item.status === "error" && (
                       <TouchableOpacity
                         testID={`offline-record-edit-${item.id}`}
-                        style={[styles.actionButton, { borderColor: colors.border, backgroundColor: colors.muted }, (!ready || isSyncing) && styles.disabled]}
+                        style={[
+                          styles.actionButton,
+                          {
+                            borderColor: colors.border,
+                            backgroundColor: colors.muted,
+                          },
+                          (!ready || isSyncing) && styles.disabled,
+                        ]}
                         onPress={() => setEditing(item)}
                         disabled={!ready || isSyncing}
                         accessibilityRole="button"
                         accessibilityLabel={`Popraw rekord: ${item.data.title}`}
                       >
                         <Feather name="edit-2" size={14} color={colors.text} />
-                        <Text style={[styles.actionText, { color: colors.text }]}>Popraw</Text>
+                        <Text
+                          style={[styles.actionText, { color: colors.text }]}
+                        >
+                          Popraw
+                        </Text>
                       </TouchableOpacity>
                     )}
                     {item.status === "error" && (
@@ -355,39 +484,76 @@ export default function HomeScreen() {
                         testID={`offline-record-retry-${item.id}`}
                         style={[
                           styles.actionButton,
-                          { borderColor: colors.border, backgroundColor: colors.muted },
-                          (!ready || !!storageError || isSyncing || isOnline === false) && styles.disabled,
+                          {
+                            borderColor: colors.border,
+                            backgroundColor: colors.muted,
+                          },
+                          (!ready ||
+                            !!storageError ||
+                            isSyncing ||
+                            isOnline === false) &&
+                            styles.disabled,
                         ]}
                         onPress={() => {
                           void retry(item.id).catch((error: unknown) => {
                             Alert.alert(
                               "Synchronizacja nie powiodła się",
-                              error instanceof Error ? error.message : "Sprawdź połączenie i spróbuj ponownie.",
+                              error instanceof Error
+                                ? error.message
+                                : "Sprawdź połączenie i spróbuj ponownie.",
                             );
                           });
                         }}
-                        disabled={!ready || !!storageError || isSyncing || isOnline === false}
+                        disabled={
+                          !ready ||
+                          !!storageError ||
+                          isSyncing ||
+                          isOnline === false
+                        }
                         accessibilityRole="button"
                         accessibilityLabel={`Ponów synchronizację: ${item.data.title}`}
                       >
-                        <Feather name="refresh-cw" size={14} color={colors.text} />
-                        <Text style={[styles.actionText, { color: colors.text }]}>Ponów</Text>
+                        <Feather
+                          name="refresh-cw"
+                          size={14}
+                          color={colors.text}
+                        />
+                        <Text
+                          style={[styles.actionText, { color: colors.text }]}
+                        >
+                          Ponów
+                        </Text>
                       </TouchableOpacity>
                     )}
                     <TouchableOpacity
                       testID={`offline-record-delete-${item.id}`}
                       style={[
                         styles.actionButton,
-                        { borderColor: colors.border, backgroundColor: colors.muted },
-                        (!ready || !!storageError || isSyncing) && styles.disabled,
+                        {
+                          borderColor: colors.border,
+                          backgroundColor: colors.muted,
+                        },
+                        (!ready || !!storageError || isSyncing) &&
+                          styles.disabled,
                       ]}
                       onPress={() => confirmRemove(item.id)}
                       disabled={!ready || !!storageError || isSyncing}
                       accessibilityRole="button"
                       accessibilityLabel={`Usuń oczekujący rekord: ${item.data.title}`}
                     >
-                      <Feather name="trash-2" size={14} color={colors.destructive} />
-                      <Text style={[styles.actionText, { color: colors.destructive }]}>Usuń</Text>
+                      <Feather
+                        name="trash-2"
+                        size={14}
+                        color={colors.destructive}
+                      />
+                      <Text
+                        style={[
+                          styles.actionText,
+                          { color: colors.destructive },
+                        ]}
+                      >
+                        Usuń
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -412,7 +578,11 @@ export default function HomeScreen() {
               />
               <View style={styles.syncedStatus}>
                 <Feather name="check-circle" size={13} color={colors.primary} />
-                <Text style={[styles.syncedText, { color: colors.mutedForeground }]}>Zsynchronizowano</Text>
+                <Text
+                  style={[styles.syncedText, { color: colors.mutedForeground }]}
+                >
+                  Zsynchronizowano
+                </Text>
               </View>
             </View>
           );
@@ -431,12 +601,7 @@ export default function HomeScreen() {
         />
       )}
 
-      <View
-        style={[
-          styles.fab,
-          { bottom: insets.bottom + 80 },
-        ]}
-      >
+      <View style={[styles.fab, { bottom: insets.bottom + 80 }]}>
         <TouchableOpacity
           style={[
             styles.fabBtn,
@@ -468,7 +633,9 @@ export default function HomeScreen() {
           activeOpacity={0.85}
         >
           <Feather name="camera" size={22} color={colors.text} />
-          <Text style={[styles.fabText, { color: colors.text }]}>Skanuj dokument</Text>
+          <Text style={[styles.fabText, { color: colors.text }]}>
+            Skanuj dokument
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -558,7 +725,12 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   storageError: { fontSize: 13, lineHeight: 18, marginBottom: 12 },
   remoteError: { fontSize: 13, lineHeight: 18, marginBottom: 12 },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 14,
+  },
   emptyState: {
     alignItems: "center",
     paddingTop: 42,
@@ -595,7 +767,12 @@ const styles = StyleSheet.create({
   pendingStatus: { flexDirection: "row", alignItems: "center", gap: 7 },
   pendingText: { fontSize: 12, fontWeight: "600" },
   pendingError: { fontSize: 12, lineHeight: 17 },
-  pendingActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  pendingActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
   actionButton: {
     minHeight: 38,
     borderWidth: 1,

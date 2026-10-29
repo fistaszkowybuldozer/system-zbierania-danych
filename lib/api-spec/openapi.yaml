@@ -667,8 +667,16 @@ paths:
     get:
       operationId: getNotificationPushSettings
       tags: [notifications]
-      summary: Get whether push alerts are enabled for the authenticated user
+      summary: Get whether push alerts are enabled on the current device
       security: [{ bearerAuth: [] }]
+      parameters:
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+            pattern: "^(Expo|Exponent)PushToken\\[[^\\]]+\\]$"
       responses:
         "200":
           description: Push-alert status
@@ -1160,7 +1168,7 @@ paths:
         content:
           application/json:
             schema:
-                $ref: "#/components/schemas/RecordViewUpdate"
+              $ref: "#/components/schemas/RecordViewUpdate"
       responses:
         "200":
           description: The updated view
@@ -1260,7 +1268,17 @@ components:
         updatedAt:
           type: string
           format: date-time
-      required: [id, status, attemptCount, maxAttempts, attachmentId, errorMessage, createdAt, updatedAt]
+      required:
+        [
+          id,
+          status,
+          attemptCount,
+          maxAttempts,
+          attachmentId,
+          errorMessage,
+          createdAt,
+          updatedAt,
+        ]
 
     OcrResult:
       type: object
@@ -1490,7 +1508,18 @@ components:
             $ref: "#/components/schemas/TagRef"
         hasSourceDocument:
           type: boolean
-      required: [id, title, content, source, createdAt, updatedAt, version, tags, hasSourceDocument]
+      required:
+        [
+          id,
+          title,
+          content,
+          source,
+          createdAt,
+          updatedAt,
+          version,
+          tags,
+          hasSourceDocument,
+        ]
 
     RecordConflictResponse:
       type: object
@@ -1587,7 +1616,8 @@ components:
             type: integer
         duplicateOfRow:
           type: ["integer", "null"]
-      required: [rowNumber, title, content, status, errors, tagIds, duplicateOfRow]
+      required:
+        [rowNumber, title, content, status, errors, tagIds, duplicateOfRow]
 
     RecordImportPreviewResponse:
       type: object
@@ -2004,7 +2034,11 @@ components:
         token:
           type: string
           maxLength: 255
+          pattern: "^(Expo|Exponent)PushToken\\[[^\\]]+\\]$"
           nullable: true
+        enabled:
+          type: boolean
+          description: Whether this device should receive push alerts
       required: [token]
 
     NotificationReadCursor:

@@ -746,8 +746,22 @@ export const UpdateNotificationPreferencesResponse = zod.object({
 });
 
 /**
- * @summary Get whether push alerts are enabled for the authenticated user
+ * @summary Get whether push alerts are enabled on the current device
  */
+export const getNotificationPushSettingsQueryTokenMax = 255;
+
+export const getNotificationPushSettingsQueryTokenRegExp = new RegExp(
+  "^(Expo|Exponent)PushToken\\[[^\\]]+\\]$",
+);
+
+export const GetNotificationPushSettingsQueryParams = zod.object({
+  token: zod.coerce
+    .string()
+    .max(getNotificationPushSettingsQueryTokenMax)
+    .regex(getNotificationPushSettingsQueryTokenRegExp)
+    .optional(),
+});
+
 export const GetNotificationPushSettingsResponse = zod.object({
   enabled: zod.boolean(),
 });
@@ -757,8 +771,20 @@ export const GetNotificationPushSettingsResponse = zod.object({
  */
 export const updateNotificationPushTokenBodyTokenMax = 255;
 
+export const updateNotificationPushTokenBodyTokenRegExp = new RegExp(
+  "^(Expo|Exponent)PushToken\\[[^\\]]+\\]$",
+);
+
 export const UpdateNotificationPushTokenBody = zod.object({
-  token: zod.string().max(updateNotificationPushTokenBodyTokenMax).nullable(),
+  token: zod
+    .string()
+    .max(updateNotificationPushTokenBodyTokenMax)
+    .regex(updateNotificationPushTokenBodyTokenRegExp)
+    .nullable(),
+  enabled: zod
+    .boolean()
+    .optional()
+    .describe("Whether this device should receive push alerts"),
 });
 
 export const UpdateNotificationPushTokenResponse = zod.object({

@@ -5,6 +5,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { db, pool } from "@workspace/db";
 import {
   recordHistoryTable,
+  pushDevicesTable,
   rolesTable,
   tagsTable,
   usersTable,
@@ -18,6 +19,7 @@ import notificationsRouter, {
   notificationReadCursorSchema,
   notificationPreferencesUpdateSchema,
   notificationPushTokenUpdateSchema,
+  notificationPushSettingsQuerySchema,
   readNotificationFeedAtCutoff,
   updateNotificationPreferences,
   updateNotificationPushToken,
@@ -57,10 +59,7 @@ function assertAuthenticationOnlyGetRoute(
 }
 
 test("history and notification reads are authentication-only for all signed-in roles", () => {
-  assertAuthenticationOnlyGetRoute(
-    recordsRouter,
-    "/records/:id/history",
-  );
+  assertAuthenticationOnlyGetRoute(recordsRouter, "/records/:id/history");
   assertAuthenticationOnlyGetRoute(notificationsRouter, "/notifications");
   assertAuthenticationOnlyGetRoute(
     notificationsRouter,
@@ -72,7 +71,7 @@ test("history and notification reads are authentication-only for all signed-in r
   );
 });
 
-test("push registration is account-scoped and recipients follow event preferences", async () => {
+test("push registration is device-scoped, transfers ownership, and follows account event preferences", async () => {
   const suffix = randomUUID();
   const ids = {
     actor: `notification-push-actor-${suffix}`,
@@ -82,8 +81,18 @@ test("push registration is account-scoped and recipients follow event preference
     disabled: `notification-push-disabled-${suffix}`,
     withoutToken: `notification-push-no-token-${suffix}`,
     oldOwner: `notification-push-old-owner-${suffix}`,
+    legacyRecipient: `notification-push-legacy-${suffix}`,
   };
-  const token = `ExpoPushToken[${suffix}]`;
+  const tokens = {
+    actor: `ExpoPushToken[actor-${suffix}]`,
+    recipientPhone: `ExpoPushToken[phone-${suffix}]`,
+    recipientTablet: `ExpoPushToken[tablet-${suffix}]`,
+    createdOnly: `ExpoPushToken[created-${suffix}]`,
+    updatedOnly: `ExpoPushToken[updated-${suffix}]`,
+    disabled: `ExpoPushToken[disabled-${suffix}]`,
+    transferred: `ExpoPushToken[${suffix}]`,
+    legacy: `ExponentPushToken[legacy-${suffix}]`,
+  };
   try {
     const [role] = await db
       .select({ id: rolesTable.id })
@@ -92,54 +101,182 @@ test("push registration is account-scoped and recipients follow event preference
       .limit(1);
     assert.ok(role);
     await db.insert(usersTable).values([
-      { id: ids.actor, email: `${ids.actor}@example.test`, roleId: role.id, expoPushToken: `ExpoPushToken[actor-${suffix}]` },
-      { id: ids.recipient, email: `${ids.recipient}@example.test`, roleId: role.id },
-      { id: ids.createdOnly, email: `${ids.createdOnly}@example.test`, roleId: role.id, notificationsOnUpdated: false, notificationsOnDeleted: false, expoPushToken: `ExpoPushToken[created-${suffix}]` },
-      { id: ids.updatedOnly, email: `${ids.updatedOnly}@example.test`, roleId: role.id, notificationsOnCreated: false, notificationsOnDeleted: false, expoPushToken: `ExpoPushToken[updated-${suffix}]` },
-      { id: ids.disabled, email: `${ids.disabled}@example.test`, roleId: role.id, notificationsOnCreated: false, notificationsOnUpdated: false, notificationsOnDeleted: false, expoPushToken: `ExpoPushToken[disabled-${suffix}]` },
-      { id: ids.withoutToken, email: `${ids.withoutToken}@example.test`, roleId: role.id },
-      { id: ids.oldOwner, email: `${ids.oldOwner}@example.test`, roleId: role.id, expoPushToken: token },
+      { id: ids.actor, email: `${ids.actor}@example.test`, roleId: role.id },
+      {
+        id: ids.recipient,
+        email: `${ids.recipient}@example.test`,
+        roleId: role.id,
+      },
+      {
+        id: ids.createdOnly,
+        email: `${ids.createdOnly}@example.test`,
+        roleId: role.id,
+        notificationsOnUpdated: false,
+        notificationsOnDeleted: false,
+      },
+      {
+        id: ids.updatedOnly,
+        email: `${ids.updatedOnly}@example.test`,
+        roleId: role.id,
+        notificationsOnCreated: false,
+        notificationsOnDeleted: false,
+      },
+      {
+        id: ids.disabled,
+        email: `${ids.disabled}@example.test`,
+        roleId: role.id,
+        notificationsOnCreated: false,
+        notificationsOnUpdated: false,
+        notificationsOnDeleted: false,
+      },
+      {
+        id: ids.withoutToken,
+        email: `${ids.withoutToken}@example.test`,
+        roleId: role.id,
+      },
+      {
+        id: ids.oldOwner,
+        email: `${ids.oldOwner}@example.test`,
+        roleId: role.id,
+        expoPushToken: tokens.transferred,
+      },
+      {
+        id: ids.legacyRecipient,
+        email: `${ids.legacyRecipient}@example.test`,
+        roleId: role.id,
+        expoPushToken: tokens.legacy,
+      },
     ]);
 
     assert.equal(
-      notificationPushTokenUpdateSchema.safeParse({ token }).success,
+      notificationPushTokenUpdateSchema.safeParse({
+        token: tokens.transferred,
+        enabled: true,
+      }).success,
       true,
+    );
+    assert.equal(
+      notificationPushTokenUpdateSchema.safeParse({
+        token: tokens.transferred,
+        enabled: false,
+      }).success,
+      true,
+    );
+    assert.equal(
+      notificationPushTokenUpdateSchema.safeParse({
+        token: "not-a-push-token",
+        enabled: true,
+      }).success,
+      false,
+    );
+    assert.equal(
+      notificationPushSettingsQuerySchema.safeParse({
+        token: tokens.recipientPhone,
+      }).success,
+      true,
+    );
+    assert.equal(
+      notificationPushTokenUpdateSchema.safeParse({
+        token: tokens.transferred,
+      }).success,
+      true,
+      "older clients enable a device by sending only its token",
     );
     assert.equal(
       notificationPushTokenUpdateSchema.safeParse({ token: null }).success,
       true,
+      "older clients clear registrations with a null token",
     );
     assert.equal(
-      notificationPushTokenUpdateSchema.safeParse({ token: "not-a-push-token" }).success,
-      false,
+      notificationPushSettingsQuerySchema.safeParse({}).success,
+      true,
+      "older clients read account-level status without a token query",
     );
 
+    await updateNotificationPushToken(ids.oldOwner, tokens.transferred, true);
     assert.deepEqual(
-      await updateNotificationPushToken(ids.recipient, token),
+      await updateNotificationPushToken(
+        ids.recipient,
+        tokens.transferred,
+        true,
+      ),
       { enabled: true },
     );
     assert.deepEqual(await getNotificationPushSettings(ids.recipient), {
       enabled: true,
     });
-    assert.deepEqual(await getNotificationPushSettings(ids.oldOwner), {
-      enabled: false,
-    });
+    assert.deepEqual(
+      await updateNotificationPushToken(
+        ids.recipient,
+        tokens.recipientPhone,
+        true,
+      ),
+      { enabled: true },
+    );
+    assert.deepEqual(
+      await updateNotificationPushToken(
+        ids.recipient,
+        tokens.recipientTablet,
+        true,
+      ),
+      { enabled: true },
+    );
+    await updateNotificationPushToken(ids.actor, tokens.actor, true);
+    await updateNotificationPushToken(
+      ids.createdOnly,
+      tokens.createdOnly,
+      true,
+    );
+    await updateNotificationPushToken(
+      ids.updatedOnly,
+      tokens.updatedOnly,
+      true,
+    );
+    await updateNotificationPushToken(ids.disabled, tokens.disabled, true);
+
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.recipient, tokens.recipientPhone),
+      {
+        enabled: true,
+      },
+    );
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.oldOwner, tokens.transferred),
+      {
+        enabled: false,
+      },
+    );
 
     const updatedRecipients = await getPushRecipientsForActivity(
       ["updated"],
       ids.actor,
     );
     assert.deepEqual(
-      updatedRecipients.map((recipient) => recipient.userId).sort(),
-      [ids.recipient, ids.updatedOnly].sort(),
+      [
+        ...new Set(updatedRecipients.map((recipient) => recipient.userId)),
+      ].sort(),
+      [ids.legacyRecipient, ids.recipient, ids.updatedOnly].sort(),
+    );
+    assert.ok(
+      updatedRecipients.some((recipient) => recipient.token === tokens.legacy),
+      "legacy registrations remain active until their app migrates",
+    );
+    assert.equal(
+      updatedRecipients.filter(
+        (recipient) => recipient.userId === ids.recipient,
+      ).length,
+      3,
+      "every enabled device receives an alert with the account's event preferences",
     );
     const createdRecipients = await getPushRecipientsForActivity(
       ["created"],
       ids.actor,
     );
     assert.deepEqual(
-      createdRecipients.map((recipient) => recipient.userId).sort(),
-      [ids.createdOnly, ids.recipient].sort(),
+      [
+        ...new Set(createdRecipients.map((recipient) => recipient.userId)),
+      ].sort(),
+      [ids.createdOnly, ids.legacyRecipient, ids.recipient].sort(),
     );
     assert.equal(
       updatedRecipients.some((recipient) => recipient.userId === ids.actor),
@@ -147,7 +284,9 @@ test("push registration is account-scoped and recipients follow event preference
       "the actor must never receive an alert for their own change",
     );
     assert.equal(
-      updatedRecipients.some((recipient) => recipient.userId === ids.withoutToken),
+      updatedRecipients.some(
+        (recipient) => recipient.userId === ids.withoutToken,
+      ),
       false,
       "users without a registered device remain eligible for the in-app feed only",
     );
@@ -156,8 +295,85 @@ test("push registration is account-scoped and recipients follow event preference
       false,
       "disabled event types must not receive push alerts",
     );
+
+    await updateNotificationPushToken(
+      ids.recipient,
+      tokens.recipientPhone,
+      false,
+    );
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.recipient, tokens.recipientPhone),
+      { enabled: false },
+    );
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.recipient, tokens.recipientTablet),
+      { enabled: true },
+    );
+    const afterOneDeviceDisabled = await getPushRecipientsForActivity(
+      ["updated"],
+      ids.actor,
+    );
+    assert.equal(
+      afterOneDeviceDisabled.filter(
+        (recipient) => recipient.userId === ids.recipient,
+      ).length,
+      2,
+      "disabling one device must not disable other devices on the account",
+    );
+
+    // An old app signs out with { token: null }, which cannot identify one
+    // device. Preserve account-wide cleanup to prevent stale push delivery.
+    assert.deepEqual(
+      await updateNotificationPushToken(ids.recipient, null, false),
+      { enabled: false },
+    );
+    assert.deepEqual(await getNotificationPushSettings(ids.recipient), {
+      enabled: false,
+    });
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.recipient, tokens.recipientTablet),
+      { enabled: false },
+    );
+
+    // The next account registers the installation using the old { token }
+    // request shape. The previous account must not retain access to it.
+    assert.deepEqual(
+      await updateNotificationPushToken(ids.oldOwner, tokens.recipientPhone),
+      { enabled: true },
+    );
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.oldOwner, tokens.recipientPhone),
+      { enabled: true },
+    );
+    assert.deepEqual(
+      await getNotificationPushSettings(ids.recipient, tokens.recipientPhone),
+      { enabled: false },
+    );
+    const afterLegacyAccountSwitch = await getPushRecipientsForActivity(
+      ["updated"],
+      ids.actor,
+    );
+    assert.equal(
+      afterLegacyAccountSwitch.some(
+        (recipient) => recipient.userId === ids.recipient,
+      ),
+      false,
+      "the signed-out account must not retain push access after account switch",
+    );
+    assert.ok(
+      afterLegacyAccountSwitch.some(
+        (recipient) =>
+          recipient.userId === ids.oldOwner &&
+          recipient.token === tokens.recipientPhone,
+      ),
+    );
   } finally {
-    await db.delete(usersTable).where(inArray(usersTable.id, Object.values(ids)));
+    await db
+      .delete(pushDevicesTable)
+      .where(inArray(pushDevicesTable.token, Object.values(tokens)));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, Object.values(ids)));
   }
 });
 
@@ -254,18 +470,22 @@ test("notification preferences default on, stay account-scoped, filter activity,
       deleted: true,
       tagIds: [],
     });
-    assert.deepEqual(await getNotificationPreferences(actorId), {
-      created: true,
-      updated: true,
-      deleted: true,
-      tagIds: [],
-    }, "updating one account must not change another account's preferences");
+    assert.deepEqual(
+      await getNotificationPreferences(actorId),
+      {
+        created: true,
+        updated: true,
+        deleted: true,
+        tagIds: [],
+      },
+      "updating one account must not change another account's preferences",
+    );
 
     const filteredFeed = await getNotificationFeed(userId);
-    assert.deepEqual(
-      filteredFeed.entries.map((entry) => entry.action).sort(),
-      ["created", "deleted"],
-    );
+    assert.deepEqual(filteredFeed.entries.map((entry) => entry.action).sort(), [
+      "created",
+      "deleted",
+    ]);
     assert.equal(filteredFeed.unreadCount, 2);
     assert.equal(
       await advanceNotificationsReadCursor(userId, filteredFeed.readThrough),
@@ -288,12 +508,16 @@ test("notification preferences default on, stay account-scoped, filter activity,
 
     const hiddenNewUpdate = await getNotificationFeed(userId);
     assert.equal(hiddenNewUpdate.unreadCount, 0);
-    assert.ok(!hiddenNewUpdate.entries.some((entry) => entry.id === newUpdate.id));
+    assert.ok(
+      !hiddenNewUpdate.entries.some((entry) => entry.id === newUpdate.id),
+    );
 
     await updateNotificationPreferences(userId, { updated: true });
     const visibleNewUpdate = await getNotificationFeed(userId);
     assert.equal(visibleNewUpdate.unreadCount, 1);
-    assert.ok(visibleNewUpdate.entries.some((entry) => entry.id === newUpdate.id));
+    assert.ok(
+      visibleNewUpdate.entries.some((entry) => entry.id === newUpdate.id),
+    );
 
     await updateNotificationPreferences(userId, {
       created: false,
@@ -309,7 +533,9 @@ test("notification preferences default on, stay account-scoped, filter activity,
         .delete(recordHistoryTable)
         .where(inArray(recordHistoryTable.id, historyIds));
     }
-    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [userId, actorId]));
   }
 });
 
@@ -442,7 +668,9 @@ test("notification tag preferences filter entries and unread counts without movi
         .delete(recordHistoryTable)
         .where(inArray(recordHistoryTable.id, historyIds));
     }
-    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [userId, actorId]));
     if (tagIds.length > 0) {
       await db.delete(tagsTable).where(inArray(tagsTable.id, tagIds));
     }
@@ -455,8 +683,11 @@ test("the cutoff barrier releases writers before history reads; later activity r
   const actorId = `notification-barrier-actor-${suffix}`;
   const historyIds: number[] = [];
   try {
-    const [role] = await db.select({ id: rolesTable.id }).from(rolesTable)
-      .where(eq(rolesTable.name, "viewer")).limit(1);
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
     assert.ok(role);
     await db.insert(usersTable).values([
       { id: userId, email: `${userId}@example.test`, roleId: role.id },
@@ -465,10 +696,16 @@ test("the cutoff barrier releases writers before history reads; later activity r
     const baseline = await getNotificationFeed(userId);
     await db.transaction(async (tx) => {
       await tx.execute(recordActivityWriteLock);
-      const [entry] = await tx.insert(recordHistoryTable).values({
-        recordId: 1_700_000_000, recordTitle: `before-${suffix}`,
-        action: "created", userId: actorId, createdAt: sql`clock_timestamp()`,
-      }).returning({ id: recordHistoryTable.id });
+      const [entry] = await tx
+        .insert(recordHistoryTable)
+        .values({
+          recordId: 1_700_000_000,
+          recordTitle: `before-${suffix}`,
+          action: "created",
+          userId: actorId,
+          createdAt: sql`clock_timestamp()`,
+        })
+        .returning({ id: recordHistoryTable.id });
       historyIds.push(entry.id);
     });
     const cutoff = await captureNotificationCutoff(userId);
@@ -476,10 +713,16 @@ test("the cutoff barrier releases writers before history reads; later activity r
     await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
       await tx.execute(recordActivityWriteLock);
-      const [entry] = await tx.insert(recordHistoryTable).values({
-        recordId: 1_700_000_001, recordTitle: `after-${suffix}`,
-        action: "created", userId: actorId, createdAt: sql`clock_timestamp()`,
-      }).returning({ id: recordHistoryTable.id });
+      const [entry] = await tx
+        .insert(recordHistoryTable)
+        .values({
+          recordId: 1_700_000_001,
+          recordTitle: `after-${suffix}`,
+          action: "created",
+          userId: actorId,
+          createdAt: sql`clock_timestamp()`,
+        })
+        .returning({ id: recordHistoryTable.id });
       historyIds.push(entry.id);
     });
     const feed = await readNotificationFeedAtCutoff(userId, cutoff);
@@ -487,14 +730,21 @@ test("the cutoff barrier releases writers before history reads; later activity r
     assert.equal(feed.unreadCount, baseline.unreadCount + 1);
     assert.ok(feed.entries.some((entry) => entry.id === historyIds[0]));
     assert.ok(!feed.entries.some((entry) => entry.id === historyIds[1]));
-    assert.equal(await advanceNotificationsReadCursor(userId, feed.readThrough), true);
+    assert.equal(
+      await advanceNotificationsReadCursor(userId, feed.readThrough),
+      true,
+    );
     const nextFeed = await getNotificationFeed(userId);
     assert.equal(nextFeed.unreadCount, 1);
     assert.ok(nextFeed.entries.some((entry) => entry.id === historyIds[1]));
   } finally {
-    if (historyIds.length) await db.delete(recordHistoryTable)
-      .where(inArray(recordHistoryTable.id, historyIds));
-    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+    if (historyIds.length)
+      await db
+        .delete(recordHistoryTable)
+        .where(inArray(recordHistoryTable.id, historyIds));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [userId, actorId]));
   }
 });
 
@@ -505,11 +755,16 @@ test("a blocked production feed history query does not retain the advisory barri
   const observer = await pool.connect();
   let pendingFeed: ReturnType<typeof getNotificationFeed> | undefined;
   try {
-    const [role] = await db.select({ id: rolesTable.id }).from(rolesTable)
-      .where(eq(rolesTable.name, "viewer")).limit(1);
+    const [role] = await db
+      .select({ id: rolesTable.id })
+      .from(rolesTable)
+      .where(eq(rolesTable.name, "viewer"))
+      .limit(1);
     assert.ok(role);
     await db.insert(usersTable).values({
-      id: userId, email: `${userId}@example.test`, roleId: role.id,
+      id: userId,
+      email: `${userId}@example.test`,
+      roleId: role.id,
     });
     await blocker.query("BEGIN");
     await blocker.query("SET LOCAL lock_timeout = '2s'");
@@ -527,7 +782,10 @@ test("a blocked production feed history query does not retain the advisory barri
             AND query LIKE 'select %record_history%'
         ) AS blocked
       `);
-      if (result.rows[0].blocked) { blocked = true; break; }
+      if (result.rows[0].blocked) {
+        blocked = true;
+        break;
+      }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.ok(blocked, "the real feed should be waiting on the history table");
@@ -536,8 +794,11 @@ test("a blocked production feed history query does not retain the advisory barri
       "SELECT pg_try_advisory_xact_lock_shared($1) AS acquired",
       [RECORD_ACTIVITY_ADVISORY_LOCK_KEY],
     );
-    assert.equal(lock.rows[0].acquired, true,
-      "even a stalled history read must not block activity writers");
+    assert.equal(
+      lock.rows[0].acquired,
+      true,
+      "even a stalled history read must not block activity writers",
+    );
     await observer.query("ROLLBACK");
     await blocker.query("ROLLBACK");
     const feed = await pendingFeed;
@@ -627,7 +888,10 @@ test("notification feed excludes own actions, counts globally, and advances only
     const insertedHistory = await db
       .insert(recordHistoryTable)
       .values(historyRows)
-      .returning({ id: recordHistoryTable.id, recordTitle: recordHistoryTable.recordTitle });
+      .returning({
+        id: recordHistoryTable.id,
+        recordTitle: recordHistoryTable.recordTitle,
+      });
     historyIds = insertedHistory.map((entry) => entry.id);
 
     const feed = await getNotificationFeed(userId);
@@ -721,7 +985,9 @@ test("notification feed excludes own actions, counts globally, and advances only
         .delete(recordHistoryTable)
         .where(inArray(recordHistoryTable.id, historyIds));
     }
-    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [userId, actorId]));
   }
 });
 
@@ -811,6 +1077,8 @@ test("notification feed waits for in-flight activity writers before capturing it
         .delete(recordHistoryTable)
         .where(eq(recordHistoryTable.id, historyId));
     }
-    await db.delete(usersTable).where(inArray(usersTable.id, [userId, actorId]));
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [userId, actorId]));
   }
 });

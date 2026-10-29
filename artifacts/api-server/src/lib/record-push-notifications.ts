@@ -1,5 +1,5 @@
 import { db } from "@workspace/db";
-import { usersTable } from "@workspace/db/schema";
+import { pushDevicesTable, usersTable } from "@workspace/db/schema";
 import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { logger } from "./logger";
 
@@ -25,7 +25,33 @@ export async function getPushRecipientsForActivity(
   const uniqueActions = [...new Set(actions)];
   if (uniqueActions.length === 0) return [];
 
-  const recipients = await db
+  const [deviceRecipients, registeredTokens] = await Promise.all([
+    db
+      .select({
+        userId: usersTable.id,
+        token: pushDevicesTable.token,
+        created: usersTable.notificationsOnCreated,
+        updated: usersTable.notificationsOnUpdated,
+        deleted: usersTable.notificationsOnDeleted,
+      })
+      .from(usersTable)
+      .innerJoin(pushDevicesTable, eq(pushDevicesTable.userId, usersTable.id))
+      .where(
+        and(
+          actorUserId ? ne(usersTable.id, actorUserId) : undefined,
+          or(
+            ...uniqueActions.map((action) =>
+              eq(actionPreference[action], true),
+            ),
+          ),
+        ),
+      ),
+    db.select({ token: pushDevicesTable.token }).from(pushDevicesTable),
+  ]);
+  const registeredTokenSet = new Set(
+    registeredTokens.map((entry) => entry.token),
+  );
+  const legacyRecipients = await db
     .select({
       userId: usersTable.id,
       token: usersTable.expoPushToken,
@@ -39,13 +65,17 @@ export async function getPushRecipientsForActivity(
         isNotNull(usersTable.expoPushToken),
         actorUserId ? ne(usersTable.id, actorUserId) : undefined,
         or(
-          ...uniqueActions.map((action) =>
-            eq(actionPreference[action], true),
-          ),
+          ...uniqueActions.map((action) => eq(actionPreference[action], true)),
         ),
       ),
     );
-  return recipients.filter((recipient) => recipient.token !== null);
+  return [
+    ...deviceRecipients,
+    ...legacyRecipients.filter(
+      (recipient) =>
+        recipient.token !== null && !registeredTokenSet.has(recipient.token),
+    ),
+  ].filter((recipient) => recipient.token !== null);
 }
 
 function buildPushMessage(
@@ -57,33 +87,38 @@ function buildPushMessage(
     if (recipient[activity.action]) counts[activity.action] += 1;
   }
 
-  const active = (Object.keys(counts) as RecordActivityAction[])
-    .filter((action) => counts[action] > 0);
+  const active = (Object.keys(counts) as RecordActivityAction[]).filter(
+    (action) => counts[action] > 0,
+  );
   const total = active.reduce((sum, action) => sum + counts[action], 0);
   if (total === 0) return null;
 
-  const title = active.length === 1
-    ? {
-        created: "Nowy rekord",
-        updated: "Zmieniono rekord",
-        deleted: "Usunięto rekord",
-      }[active[0]]
-    : "Zmiany w rekordach";
-  const summary = active.map((action) => {
-    const label = {
-      created: "dodano",
-      updated: "zmieniono",
-      deleted: "usunięto",
-    }[action];
-    return `${label}: ${counts[action]}`;
-  }).join(", ");
+  const title =
+    active.length === 1
+      ? {
+          created: "Nowy rekord",
+          updated: "Zmieniono rekord",
+          deleted: "Usunięto rekord",
+        }[active[0]]
+      : "Zmiany w rekordach";
+  const summary = active
+    .map((action) => {
+      const label = {
+        created: "dodano",
+        updated: "zmieniono",
+        deleted: "usunięto",
+      }[action];
+      return `${label}: ${counts[action]}`;
+    })
+    .join(", ");
 
   return {
     to: recipient.token!,
     title,
-    body: active.length === 1 && total === 1
-      ? "Otwórz aplikację, aby zobaczyć szczegóły."
-      : `${summary}. Otwórz aplikację, aby zobaczyć aktywność.`,
+    body:
+      active.length === 1 && total === 1
+        ? "Otwórz aplikację, aby zobaczyć szczegóły."
+        : `${summary}. Otwórz aplikację, aby zobaczyć aktywność.`,
     sound: "default",
     data: { screen: "activity" },
   };
@@ -101,7 +136,9 @@ export async function sendRecordActivityPush(
   );
   const messages = recipients
     .map((recipient) => buildPushMessage(recipient, activities))
-    .filter((message): message is NonNullable<typeof message> => message !== null);
+    .filter(
+      (message): message is NonNullable<typeof message> => message !== null,
+    );
 
   for (let start = 0; start < messages.length; start += EXPO_PUSH_BATCH_SIZE) {
     const batch = messages.slice(start, start + EXPO_PUSH_BATCH_SIZE);
@@ -124,7 +161,7 @@ export async function sendRecordActivityPush(
         continue;
       }
 
-      const result = await response.json() as {
+      const result = (await response.json()) as {
         data?: { status?: string; details?: { error?: string } }[];
       };
       const unregisteredTokens = batch.flatMap((message, index) =>
@@ -133,6 +170,9 @@ export async function sendRecordActivityPush(
           : [],
       );
       if (unregisteredTokens.length > 0) {
+        await db
+          .delete(pushDevicesTable)
+          .where(inArray(pushDevicesTable.token, unregisteredTokens));
         await db
           .update(usersTable)
           .set({ expoPushToken: null })

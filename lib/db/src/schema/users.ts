@@ -1,5 +1,11 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  timestamp,
+  integer,
+  boolean,
+} from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { rolesTable } from "./roles";
@@ -37,6 +43,7 @@ export const usersTable = pgTable("users", {
     .array()
     .notNull()
     .default(sql`'{}'::integer[]`),
+  // Legacy one-token registration, retained until existing installations migrate.
   expoPushToken: text("expo_push_token"),
 });
 

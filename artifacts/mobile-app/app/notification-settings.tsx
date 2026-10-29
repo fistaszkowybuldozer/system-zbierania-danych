@@ -10,7 +10,6 @@ import {
   type Tag,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Stack, router, useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
@@ -27,6 +26,11 @@ import {
 } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
+import {
+  getCurrentExpoPushToken,
+  getExpoProjectId,
+  saveExpoPushToken,
+} from "@/lib/push-device";
 
 const preferenceOptions: {
   key: "created" | "updated" | "deleted";
@@ -60,7 +64,18 @@ export default function NotificationSettingsScreen() {
     refetch,
   } = useGetNotificationPreferences();
   const tagsQuery = useListTags();
-  const pushSettings = useGetNotificationPushSettings();
+  const [deviceToken, setDeviceToken] = useState<string | null>(null);
+  const pushSettings = useGetNotificationPushSettings(
+    { token: deviceToken ?? "ExpoPushToken[unavailable]" },
+    {
+      query: {
+        enabled: !!deviceToken,
+        queryKey: getGetNotificationPushSettingsQueryKey({
+          token: deviceToken ?? "ExpoPushToken[unavailable]",
+        }),
+      },
+    },
+  );
   const updatePreferences = useUpdateNotificationPreferences();
   const updatePushToken = useUpdateNotificationPushToken();
   const [saveError, setSaveError] = useState(false);
@@ -73,17 +88,23 @@ export default function NotificationSettingsScreen() {
   const refreshPushPermission = useCallback(async () => {
     if (Platform.OS === "web") return;
     const permission = await Notifications.getPermissionsAsync();
+    const token = await getCurrentExpoPushToken(getExpoProjectId());
+    setDeviceToken(token);
     setDevicePermission({
       granted: permission.granted,
       canAskAgain: permission.canAskAgain,
     });
-    if (!permission.granted && pushSettings.data?.enabled) {
-      await updatePushToken.mutateAsync({ data: { token: null } });
-      await queryClient.invalidateQueries({
-        queryKey: getGetNotificationPushSettingsQueryKey(),
+    if (!permission.granted && token) {
+      await updatePushToken.mutateAsync({
+        data: { token, enabled: false },
       });
+      await queryClient.invalidateQueries({
+        queryKey: getGetNotificationPushSettingsQueryKey({ token }),
+      });
+      await saveExpoPushToken(null);
+      setDeviceToken(null);
     }
-  }, [pushSettings.data?.enabled, queryClient, updatePushToken]);
+  }, [queryClient, updatePushToken]);
 
   useFocusEffect(
     useCallback(() => {
@@ -97,14 +118,26 @@ export default function NotificationSettingsScreen() {
     setPushError(null);
     try {
       if (!enabled) {
-        await updatePushToken.mutateAsync({ data: { token: null } });
-        await queryClient.invalidateQueries({
-          queryKey: getGetNotificationPushSettingsQueryKey(),
+        if (!deviceToken) {
+          setPushError("Nie udało się ustalić tokenu tego urządzenia.");
+          return;
+        }
+        await updatePushToken.mutateAsync({
+          data: { token: deviceToken, enabled: false },
         });
+        await queryClient.invalidateQueries({
+          queryKey: getGetNotificationPushSettingsQueryKey({
+            token: deviceToken,
+          }),
+        });
+        await saveExpoPushToken(null);
+        setDeviceToken(null);
         return;
       }
       if (Platform.OS === "web") {
-        setPushError("Alerty push są dostępne w aplikacji na iOS i Androidzie.");
+        setPushError(
+          "Alerty push są dostępne w aplikacji na iOS i Androidzie.",
+        );
         return;
       }
 
@@ -131,18 +164,23 @@ export default function NotificationSettingsScreen() {
         return;
       }
 
-      const projectId =
-        process.env.EXPO_PUBLIC_EAS_PROJECT_ID ??
-        Constants.easConfig?.projectId ??
-        Constants.expoConfig?.extra?.eas?.projectId;
+      const projectId = getExpoProjectId();
       if (!projectId) {
-        setPushError("Alerty push nie są skonfigurowane dla tej wersji aplikacji.");
+        setPushError(
+          "Alerty push nie są skonfigurowane dla tej wersji aplikacji.",
+        );
         return;
       }
       const token = await Notifications.getExpoPushTokenAsync({ projectId });
-      await updatePushToken.mutateAsync({ data: { token: token.data } });
+      await saveExpoPushToken(token.data);
+      setDeviceToken(token.data);
+      await updatePushToken.mutateAsync({
+        data: { token: token.data, enabled: true },
+      });
       await queryClient.invalidateQueries({
-        queryKey: getGetNotificationPushSettingsQueryKey(),
+        queryKey: getGetNotificationPushSettingsQueryKey({
+          token: token.data,
+        }),
       });
     } catch {
       setPushError("Nie udało się zmienić ustawienia alertów push.");
@@ -249,7 +287,8 @@ export default function NotificationSettingsScreen() {
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 16,
-                borderBottomWidth: index === preferenceOptions.length - 1 ? 0 : 1,
+                borderBottomWidth:
+                  index === preferenceOptions.length - 1 ? 0 : 1,
                 borderBottomColor: colors.border,
               }}
             >
@@ -263,7 +302,9 @@ export default function NotificationSettingsScreen() {
               </View>
               <Switch
                 value={preferences[option.key] ?? false}
-                onValueChange={(value) => void changePreference(option.key, value)}
+                onValueChange={(value) =>
+                  void changePreference(option.key, value)
+                }
                 disabled={updatePreferences.isPending}
                 trackColor={{ false: colors.border, true: colors.primary }}
                 accessibilityLabel={option.title}
@@ -278,7 +319,13 @@ export default function NotificationSettingsScreen() {
           <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600" }}>
             Tagi
           </Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
+          <Text
+            style={{
+              color: colors.mutedForeground,
+              fontSize: 13,
+              lineHeight: 19,
+            }}
+          >
             Bez wybranych tagów zobaczysz zmiany ze wszystkich obszarów.
           </Text>
         </View>
@@ -319,11 +366,14 @@ export default function NotificationSettingsScreen() {
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: 16,
-                  borderBottomWidth: index === tagsQuery.data.length - 1 ? 0 : 1,
+                  borderBottomWidth:
+                    index === tagsQuery.data.length - 1 ? 0 : 1,
                   borderBottomColor: colors.border,
                 }}
               >
-                <Text style={{ flex: 1, color: colors.text, fontWeight: "500" }}>
+                <Text
+                  style={{ flex: 1, color: colors.text, fontWeight: "500" }}
+                >
                   {tag.name}
                 </Text>
                 <Switch
@@ -336,7 +386,13 @@ export default function NotificationSettingsScreen() {
               </View>
             ))
           ) : (
-            <Text style={{ padding: 16, color: colors.mutedForeground, fontSize: 13 }}>
+            <Text
+              style={{
+                padding: 16,
+                color: colors.mutedForeground,
+                fontSize: 13,
+              }}
+            >
               Nie ma jeszcze żadnych tagów.
             </Text>
           )}
@@ -344,7 +400,14 @@ export default function NotificationSettingsScreen() {
       </View>
 
       {updatePreferences.isPending && (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 16,
+          }}
+        >
           <ActivityIndicator size="small" color={colors.primary} />
           <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
             Zapisywanie ustawienia…
@@ -380,11 +443,15 @@ export default function NotificationSettingsScreen() {
               Alerty push
             </Text>
             <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
-              Otrzymuj alerty o wybranych zmianach, gdy aplikacja jest zamknięta.
+              Otrzymuj alerty o wybranych zmianach, gdy aplikacja jest
+              zamknięta.
             </Text>
           </View>
           <Switch
-            value={!!pushSettings.data?.enabled && devicePermission?.granted !== false}
+            value={
+              !!pushSettings.data?.enabled &&
+              devicePermission?.granted !== false
+            }
             onValueChange={(value) => void changePushSetting(value)}
             disabled={
               Platform.OS === "web" ||
@@ -401,6 +468,11 @@ export default function NotificationSettingsScreen() {
             Nie udało się pobrać ustawienia alertów push.
           </Text>
         )}
+        {Platform.OS !== "web" && !deviceToken && !pushSettings.isLoading && (
+          <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
+            Nie można sprawdzić alertów na tym urządzeniu.
+          </Text>
+        )}
         {Platform.OS !== "web" && devicePermission?.granted === false && (
           <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
             Zgoda na powiadomienia jest wyłączona na tym urządzeniu.
@@ -412,7 +484,9 @@ export default function NotificationSettingsScreen() {
               onPress={() => void openDeviceSettings()}
               accessibilityRole="button"
             >
-              <Text style={{ color: colors.primary }}>Otwórz ustawienia urządzenia</Text>
+              <Text style={{ color: colors.primary }}>
+                Otwórz ustawienia urządzenia
+              </Text>
             </TouchableOpacity>
           )}
         {pushError && (
