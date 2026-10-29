@@ -3,8 +3,14 @@ const path = require("path");
 const { spawn } = require("child_process");
 const { Readable } = require("stream");
 const { pipeline } = require("stream/promises");
+const {
+  findAvailablePort,
+  checkMetroHealth,
+  createMetroEnvironment,
+} = require("./build-metro");
 
 let metroProcess = null;
+let metroUrl = null;
 
 const projectRoot = path.resolve(__dirname, "..");
 
@@ -24,17 +30,27 @@ const basePath = (process.env.BASE_PATH || "/").replace(/\/+$/, "");
 
 function exitWithError(message) {
   console.error(message);
-  if (metroProcess) {
-    metroProcess.kill();
-  }
+  stopMetro();
   process.exit(1);
+}
+
+function stopMetro() {
+  if (!metroProcess?.pid) return;
+  try {
+    // pnpm spawns Expo as a child: stop the build's whole process group,
+    // never an existing Canvas or Expo workflow.
+    process.kill(-metroProcess.pid, "SIGTERM");
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+  metroProcess = null;
 }
 
 function setupSignalHandlers() {
   const cleanup = () => {
     if (metroProcess) {
       console.log("Cleaning up Metro process...");
-      metroProcess.kill();
+      stopMetro();
     }
     process.exit(0);
   };
@@ -95,52 +111,21 @@ function prepareDirectories(timestamp) {
   console.log("Build:", timestamp);
 }
 
-function clearMetroCache() {
-  console.log("Clearing Metro cache...");
-
-  const cacheDirs = [
-    path.join(projectRoot, ".metro-cache"),
-    path.join(projectRoot, "node_modules/.cache/metro"),
-  ];
-
-  for (const dir of cacheDirs) {
-    if (fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
-  console.log("Cache cleared");
-}
-
-async function checkMetroHealth() {
-  try {
-    const response = await fetch("http://localhost:8081/status", {
-      signal: AbortSignal.timeout(5000),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
 function getExpoPublicReplId() {
   return process.env.REPL_ID || process.env.EXPO_PUBLIC_REPL_ID;
 }
 
 async function startMetro(expoPublicDomain, expoPublicReplId) {
-  const isRunning = await checkMetroHealth();
-  if (isRunning) {
-    console.log("Metro already running");
-    return;
-  }
+  const port = await findAvailablePort();
+  metroUrl = `http://127.0.0.1:${port}`;
 
-  console.log("Starting Metro...");
+  console.log(`Starting build Metro at ${metroUrl}...`);
   console.log(`Setting EXPO_PUBLIC_DOMAIN=${expoPublicDomain}`);
-  const env = {
+  const env = createMetroEnvironment({
     ...process.env,
     EXPO_PUBLIC_DOMAIN: expoPublicDomain,
     EXPO_PUBLIC_REPL_ID: expoPublicReplId,
-  };
+  }, port);
 
   if (expoPublicReplId) {
     console.log(`Setting EXPO_PUBLIC_REPL_ID=${expoPublicReplId}`);
@@ -155,14 +140,19 @@ async function startMetro(expoPublicDomain, expoPublicReplId) {
       "--no-dev",
       "--minify",
       "--localhost",
+      "--port",
+      String(port),
     ],
     {
       stdio: ["ignore", "pipe", "pipe"],
-      detached: false,
+      detached: true,
       cwd: projectRoot,
       env,
     },
   );
+
+  let startupError = null;
+  metroProcess.once("error", (error) => { startupError = error; });
 
   if (metroProcess.stdout) {
     metroProcess.stdout.on("data", (data) => {
@@ -180,15 +170,18 @@ async function startMetro(expoPublicDomain, expoPublicReplId) {
   for (let i = 0; i < 60; i++) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    const healthy = await checkMetroHealth();
+    if (startupError) throw startupError;
+    if (metroProcess.exitCode !== null || metroProcess.signalCode !== null) {
+      throw new Error(`Build Metro exited before becoming ready at ${metroUrl}`);
+    }
+    const healthy = await checkMetroHealth(metroUrl);
     if (healthy) {
-      console.log("Metro ready");
+      console.log(`Build Metro ready at ${metroUrl}`);
       return;
     }
   }
 
-  console.error("Metro timeout");
-  process.exit(1);
+  throw new Error(`Metro timeout at ${metroUrl}`);
 }
 
 async function downloadFile(url, outputPath) {
@@ -230,7 +223,7 @@ async function downloadFile(url, outputPath) {
 async function downloadBundle(platform, timestamp) {
   const entryPath = path.resolve(projectRoot, "node_modules", "expo-router", "entry");
   const bundlePath = path.relative(workspaceRoot, entryPath);
-  const url = new URL(`http://localhost:8081/${bundlePath}.bundle`);
+  const url = new URL(`/${bundlePath}.bundle`, metroUrl);
   url.searchParams.set("platform", platform);
   url.searchParams.set("dev", "false");
   url.searchParams.set("hot", "false");
@@ -258,7 +251,7 @@ async function downloadManifest(platform) {
 
   try {
     console.log(`Fetching ${platform} manifest...`);
-    const response = await fetch("http://localhost:8081/manifest", {
+    const response = await fetch(new URL("/manifest", metroUrl), {
       headers: { "expo-platform": platform },
       signal: controller.signal,
     });
@@ -326,7 +319,7 @@ function extractAssets(timestamp) {
       const originalPath = match[1];
       const filename = match[3] + "." + match[4];
 
-      const tempUrl = new URL(`http://localhost:8081${originalPath}`);
+      const tempUrl = new URL(originalPath, metroUrl);
       const unstablePath = tempUrl.searchParams.get("unstable_path");
 
       if (!unstablePath) {
@@ -368,7 +361,7 @@ async function downloadAssets(assets, timestamp) {
   const failures = [];
 
   const downloadPromises = assets.map(async (asset) => {
-    const tempUrl = new URL(`http://localhost:8081${asset.originalPath}`);
+    const tempUrl = new URL(asset.originalPath, metroUrl);
     const unstablePath = tempUrl.searchParams.get("unstable_path");
 
     if (!unstablePath) {
@@ -441,7 +434,7 @@ function updateBundleUrls(timestamp, baseUrl) {
     bundle = bundle.replace(
       /httpServerLocation:"(\/[^"]+)"/g,
       (_match, capturedPath) => {
-        const tempUrl = new URL(`http://localhost:8081${capturedPath}`);
+        const tempUrl = new URL(capturedPath, metroUrl);
         const unstablePath = tempUrl.searchParams.get("unstable_path");
 
         if (!unstablePath) {
@@ -516,7 +509,6 @@ async function main() {
   const timestamp = `${Date.now()}-${process.pid}`;
 
   prepareDirectories(timestamp);
-  clearMetroCache();
 
   await startMetro(domain, expoPublicReplId);
 
@@ -558,16 +550,12 @@ async function main() {
 
   console.log("Build complete! Deploy to:", baseUrl);
 
-  if (metroProcess) {
-    metroProcess.kill();
-  }
+  stopMetro();
   process.exit(0);
 }
 
 main().catch((error) => {
   console.error("Build failed:", error.message);
-  if (metroProcess) {
-    metroProcess.kill();
-  }
+  stopMetro();
   process.exit(1);
 });

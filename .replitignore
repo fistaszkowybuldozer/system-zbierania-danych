@@ -3,3 +3,6 @@
 
 # No need to store the pnpm store twice.
 .local
+
+# Local mobile compilation verification output (production builds recreate it).
+artifacts/mobile-app/static-build
