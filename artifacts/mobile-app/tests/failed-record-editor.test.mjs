@@ -135,6 +135,7 @@ function makeHarness() {
   const editor = load("components/FailedRecordEditor.tsx", {
     "@expo/vector-icons": { Feather: "Feather" },
     "@/components/TagPicker": { TagPicker: tagPicker },
+    "@/components/RecordLocationInput": { RecordLocationInput: load("components/RecordLocationInput.tsx", {}).RecordLocationInput },
   }).FailedRecordEditor;
 
   function visit(node, keyPath) {

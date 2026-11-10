@@ -54,6 +54,7 @@ export default function RecordEdit() {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [location, setStorageLocation] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [newTagName, setNewTagName] = useState("");
   const [expectedVersion, setExpectedVersion] = useState<number | null>(null);
@@ -73,6 +74,7 @@ export default function RecordEdit() {
       initializedRecordId.current = id;
       setTitle(record.title);
       setContent(record.content);
+      setStorageLocation(record.location ?? "");
       setSelectedTagIds(record.tags.map((t) => t.id));
       setExpectedVersion(record.version);
       setConflictRecord(null);
@@ -109,7 +111,7 @@ export default function RecordEdit() {
 
     const saveDraft = async (version: number) => updateRecord.mutateAsync({
       id,
-      data: { expectedVersion: version, title, content, tagIds: selectedTagIds },
+      data: { expectedVersion: version, title, content, location: location || null, tagIds: selectedTagIds },
     });
     try {
       await saveDraft(expectedVersion);
@@ -142,6 +144,7 @@ export default function RecordEdit() {
     if (!conflictRecord) return;
     setTitle(conflictRecord.title);
     setContent(conflictRecord.content);
+    setStorageLocation(conflictRecord.location ?? "");
     setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
     setExpectedVersion(conflictRecord.version);
     setConflictRecord(null);
@@ -158,6 +161,7 @@ export default function RecordEdit() {
           expectedVersion: versionToApply,
           title,
           content,
+          location: location || null,
           tagIds: selectedTagIds,
         },
       });
@@ -249,6 +253,10 @@ export default function RecordEdit() {
               <p className="text-sm whitespace-pre-wrap">{record.content}</p>
             </div>
 
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Lokalizacja dokumentu</p>
+              <p className="text-sm whitespace-pre-wrap break-words">{record.location || "Nie podano"}</p>
+            </div>
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tagi</p>
               <div className="flex flex-wrap gap-2">
@@ -335,6 +343,7 @@ export default function RecordEdit() {
                   </p>
                   <div className="space-y-2 rounded-md border bg-background p-3">
                     <p><span className="font-medium">Tytuł: </span>{conflictRecord.title}</p>
+                    <p className="whitespace-pre-wrap break-words"><span className="font-medium">Lokalizacja: </span>{conflictRecord.location || "Nie podano"}</p>
                     <div>
                       <p className="font-medium">Treść:</p>
                       <p className="max-h-32 overflow-auto whitespace-pre-wrap">
@@ -393,6 +402,11 @@ export default function RecordEdit() {
               />
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="location">Lokalizacja dokumentu (opcjonalnie)</Label>
+              <Textarea id="location" value={location} onChange={(e) => setStorageLocation(e.target.value)} maxLength={1000} placeholder="Np. archiwum, półka 2, teczka A lub folder na USB" />
+              <p className="text-xs text-muted-foreground">Maks. 1000 znaków. Usuń opis, aby wyczyścić lokalizację. Nie otwiera plików.</p>
+            </div>
             <div className="space-y-3">
               <Label>Tagi</Label>
               

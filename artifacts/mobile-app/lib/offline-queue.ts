@@ -28,6 +28,7 @@ function validateData(data: CreateRecordBody): CreateRecordBody {
   if (!data || typeof data !== "object" ||
       typeof data.title !== "string" || data.title.trim().length < 1 || data.title.length > 500 ||
       typeof data.content !== "string" || data.source !== "mobile" ||
+      (data.location != null && (typeof data.location !== "string" || data.location.length > 1000)) ||
       !Array.isArray(data.tagIds) ||
       data.tagIds.some((id) => !Number.isInteger(id) || id <= 0 || id > 2_147_483_647) ||
       (data.attachmentId !== undefined &&
@@ -40,6 +41,7 @@ function validateData(data: CreateRecordBody): CreateRecordBody {
 function sameData(a: CreateRecordBody, b: CreateRecordBody) {
   if (a.title !== b.title || a.content !== b.content || a.source !== b.source) return false;
   if (a.attachmentId !== b.attachmentId) return false;
+  if (a.location !== b.location) return false;
   const aTagIds = a.tagIds;
   const bTagIds = b.tagIds;
   if (aTagIds === undefined || bTagIds === undefined) return aTagIds === bTagIds;
@@ -52,6 +54,7 @@ function parseRecords(raw: string | null): OfflineRecord[] {
     !item || typeof item.id !== "string" || typeof item.createdAt !== "string" ||
     !["pending", "error"].includes(item.status) || typeof item.data?.title !== "string" ||
     typeof item.data?.content !== "string" || item.data?.source !== "mobile" ||
+    (item.data?.location != null && (typeof item.data.location !== "string" || item.data.location.length > 1000)) ||
     !Array.isArray(item.data?.tagIds) || item.data.tagIds.some((id: unknown) => !Number.isInteger(id)) ||
     (item.data?.attachmentId !== undefined &&
       (typeof item.data.attachmentId !== "string" ||
@@ -120,12 +123,14 @@ export class OfflineQueue {
   }
 
   enqueue(item: OfflineRecord) {
+    const data = validateData(item.data);
     return this.update((items) => {
       if (items.some((entry) => entry.id === item.id)) {
         throw new Error("Ten identyfikator zapisu jest już używany w kolejce.");
       }
       return [...items, {
         ...item,
+        data,
         attemptCount: 0,
         requestInFlight: false,
         uncertain: false,

@@ -146,6 +146,8 @@ export default function RecordDetailsScreen() {
           <Text style={[styles.body, { color: colors.text }]}>
             {record.content || "Brak treści"}
           </Text>
+          <Text style={{ color: colors.mutedForeground }}>Lokalizacja dokumentu</Text>
+          <Text selectable testID="record-detail-location" style={{ color: colors.text }}>{record.location || "Nie podano"}</Text>
 
           {record.hasSourceDocument && (
             <View style={styles.sourceSection} testID="record-source-document">

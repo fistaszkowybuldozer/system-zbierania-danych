@@ -104,6 +104,7 @@ function createEditorHarness({ mutateAsync, record = baseRecord }) {
       KeyboardAwareScrollViewCompat: "KeyboardAwareScrollViewCompat",
     },
     "@/components/TagPicker": { TagPicker: "TagPicker" },
+    "@/components/RecordLocationInput": { RecordLocationInput: "RecordLocationInput" },
     "@/lib/record-edit": { getRecordVersionConflict },
     "@/hooks/useColors": {
       useColors: () => ({
@@ -227,6 +228,7 @@ test("save retry keeps the user's edited fields and selected tags until success"
   let tree = harness.render();
   findByTestID(tree, "record-edit-title").props.onChangeText("  Poprawiony tytuł  ");
   findByTestID(tree, "record-edit-content").props.onChangeText("Poprawiona treść");
+  findByTestID(tree, "record-edit-location").props.onChange("Archiwum A");
   tree = harness.render();
   findByTestID(tree, "record-edit-save").props.onPress();
   await flushAsync();
@@ -247,6 +249,7 @@ test("save retry keeps the user's edited fields and selected tags until success"
       expectedVersion: 4,
       title: "Poprawiony tytuł",
       content: "Poprawiona treść",
+      location: "Archiwum A",
       tagIds: [3],
     },
   );
@@ -260,6 +263,7 @@ test("conflict shows the current record and can reload it or reapply the retaine
     ...baseRecord,
     title: "Najnowszy tytuł",
     content: "Najnowsza treść",
+    location: "Półka B",
     version: 9,
     tags: [],
   };
@@ -276,6 +280,8 @@ test("conflict shows the current record and can reload it or reapply the retaine
   });
   let tree = harness.render();
   findByTestID(tree, "record-edit-title").props.onChangeText("Mój szkic");
+  findByTestID(tree, "record-edit-location").props.onChange("USB/folder");
+  tree = harness.render();
   findByTestID(tree, "record-edit-save").props.onPress();
   await flushAsync();
   tree = harness.render();
@@ -289,6 +295,7 @@ test("conflict shows the current record and can reload it or reapply the retaine
     [4, 9],
   );
   assert.equal(harness.calls.mutations[1].data.title, "Mój szkic");
+  assert.equal(harness.calls.mutations[1].data.location, "USB/folder");
   assert.equal(harness.calls.closed, 1);
 
   const reloadHarness = createEditorHarness({
@@ -307,5 +314,6 @@ test("conflict shows the current record and can reload it or reapply the retaine
   tree = reloadHarness.render();
   assert.equal(findByTestID(tree, "record-edit-title").props.value, "Najnowszy tytuł");
   assert.equal(findByTestID(tree, "record-edit-content").props.value, "Najnowsza treść");
+  assert.equal(findByTestID(tree, "record-edit-location").props.value, "Półka B");
   assert.equal(findByTestID(tree, "record-edit-conflict"), undefined);
 });

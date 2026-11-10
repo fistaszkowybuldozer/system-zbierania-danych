@@ -19,6 +19,24 @@ function encodeUtf16(text: string, byteOrder: "le" | "be"): ArrayBuffer {
   return buffer;
 }
 
+test("optional location mapping preserves plain text and validates its length", () => {
+  const description = '<b>Archiwum</b> file:///USB/folder';
+  const parsed = parseCsv(`Tytuł,Lokalizacja\nDokument,${description}`);
+  const mapping = getDefaultMapping(parsed.headers);
+  assert.equal(mapping.location, 1);
+  const [row] = asImportRows(parsed, mapping);
+  assert.equal(row.location, description);
+  assert.equal(row.status, "ready");
+  const custom = parseCsv("Tytuł,Gdzie\nDokument,Półka 2");
+  assert.equal(asImportRows(custom, { title: 0, content: null, tags: null, location: 1 })[0].location, "Półka 2");
+  for (const length of [1000, 1001]) {
+    const [result] = asImportRows(parseCsv(`title,location\nDoc,${"x".repeat(length)}`), mapping);
+    assert.equal(result.status, length === 1000 ? "ready" : "error");
+  }
+  const legacy = parseCsv("title,content\nDoc,Text");
+  assert.equal(asImportRows(legacy, getDefaultMapping(legacy.headers))[0].location, undefined);
+});
+
 test("decodes UTF-16LE and UTF-16BE CSV exports with Polish characters", () => {
   const csv = "Tytuł;Treść;Tagi\r\nZażółć gęślą jaźń;Późniejsza treść;ważne";
 

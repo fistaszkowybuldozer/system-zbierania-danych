@@ -2,6 +2,7 @@ import {
   pgTable,
   serial,
   text,
+  varchar,
   timestamp,
   pgEnum,
   integer,
@@ -20,6 +21,7 @@ export const recordsTable = pgTable("records", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
   content: text("content").notNull().default(""),
+  location: varchar("location", { length: 1000 }),
   source: recordSourceEnum("source").notNull().default("web_form"),
   createdBy: text("created_by").references(() => usersTable.id),
   createdAt: timestamp("created_at", { withTimezone: true })

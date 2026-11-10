@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { TagPicker } from "@/components/TagPicker";
+import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 
@@ -62,6 +63,7 @@ export default function VerifyScreen() {
 
   const [title, setTitle] = useState(first(params.ocrTitle) ?? "");
   const [content, setContent] = useState(first(params.ocrContent) ?? "");
+  const [location, setLocation] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
@@ -149,6 +151,7 @@ export default function VerifyScreen() {
       await enqueue({
         title: title.trim(),
         content: content.trim(),
+        location: location || null,
         source: "mobile",
         tagIds: selectedTagIds,
         ...(attachmentId ? { attachmentId } : {}),
@@ -279,6 +282,7 @@ export default function VerifyScreen() {
         placeholderTextColor={colors.mutedForeground}
       />
 
+      <RecordLocationInput value={location} onChange={setLocation} disabled={pending} testID="verify-location" />
       <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>
       {tagsError && (
         <View style={styles.tagErrorContainer}>

@@ -82,6 +82,7 @@ function buildRecordFilterConditions(filters: z.infer<typeof recordFiltersSchema
 type CreateRecordInput = {
   title: string;
   content: string;
+  location?: string | null;
   source: "web_form" | "mobile" | "api";
   tagIds: number[];
   attachmentId?: string;
@@ -91,6 +92,7 @@ type UpdateRecordInput = {
   expectedVersion: number;
   title?: string;
   content?: string;
+  location?: string | null;
   tagIds?: number[];
 };
 
@@ -158,6 +160,7 @@ const recordImportPreviewSchema = z.object({
     rowNumber: z.number().int().positive(),
     title: z.string().max(500),
     content: z.string().max(10_000),
+    location: z.string().max(1000).nullable().optional(),
     tags: z.array(z.string().max(100)).max(50),
   })).min(1).max(IMPORT_MAX_ROWS),
 });
@@ -166,6 +169,7 @@ const recordImportSchema = z.object({
     rowNumber: z.number().int().positive(),
     title: z.string().min(1).max(500),
     content: z.string().max(10_000),
+    location: z.string().max(1000).nullable().optional(),
     tagIds: z.array(tagIdSchema).max(50),
   })).min(1).max(IMPORT_MAX_ROWS),
 });
@@ -299,6 +303,7 @@ export async function createRecordWithHistory(
         .values({
           title: input.title,
           content: input.content,
+          location: input.location || null,
           source: input.source,
           createdBy: userId,
         })
@@ -320,6 +325,7 @@ export async function createRecordWithHistory(
         recordId: record.id,
         recordTitle: record.title,
         action: "created",
+        changes: record.location ? { location: { from: "", to: record.location } } : null,
         tagIds,
         userId: userId ?? null,
         createdAt: sql`clock_timestamp()`,
@@ -408,6 +414,9 @@ export async function updateRecordWithHistory(
     if (input.content !== undefined && input.content !== existing.content) {
       changes.content = { from: existing.content, to: input.content };
     }
+    if (input.location !== undefined && (input.location || null) !== existing.location) {
+      changes.location = { from: existing.location ?? "", to: input.location || "" };
+    }
     if (tagIds !== undefined) {
       const previousIds = new Set(previousTags.map((tag) => tag.id));
       const nextIds = new Set(nextTags.map((tag) => tag.id));
@@ -430,6 +439,7 @@ export async function updateRecordWithHistory(
         .set({
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.content !== undefined ? { content: input.content } : {}),
+          ...(input.location !== undefined ? { location: input.location || null } : {}),
           updatedAt: new Date(),
           version: sql`${recordsTable.version} + 1`,
         })
@@ -579,6 +589,7 @@ router.post(
         rowNumber: row.rowNumber,
         title: row.title,
         content: row.content,
+        location: row.location ?? null,
         status: errors.length > 0 ? "error" as const : isDuplicate ? "duplicate" as const : "ready" as const,
         errors: isDuplicate
           ? ["Taki rekord już istnieje lub został wcześniej zgłoszony w pliku."]
@@ -677,6 +688,7 @@ router.post(
           .values({
             title: row.title.trim(),
             content: row.content,
+            location: row.location || null,
             source: "web_form",
             createdBy: req.userId,
           })
@@ -690,6 +702,7 @@ router.post(
           recordId: record.id,
           recordTitle: record.title,
           action: "created",
+          changes: record.location ? { location: { from: "", to: record.location } } : null,
           tagIds,
           userId: req.userId ?? null,
           createdAt: sql`clock_timestamp()`,
@@ -1075,6 +1088,7 @@ router.post(
     const schema = z.object({
       title: z.string().min(1).max(500),
       content: z.string().default(""),
+      location: z.string().max(1000).nullable().optional(),
       source: z.enum(["web_form", "mobile", "api"]).default("web_form"),
       tagIds: z.array(tagIdSchema).default([]),
       attachmentId: z.string().uuid().optional(),
@@ -1141,6 +1155,7 @@ router.put(
       expectedVersion: z.number().int().positive(),
       title: z.string().min(1).max(500).optional(),
       content: z.string().optional(),
+      location: z.string().max(1000).nullable().optional(),
       tagIds: z.array(tagIdSchema).optional(),
     }).strict();
     const parsed = schema.safeParse(req.body);

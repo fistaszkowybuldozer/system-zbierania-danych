@@ -19,6 +19,7 @@ export default function RecordNew() {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [location, setStorageLocation] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [newTagName, setNewTagName] = useState("");
 
@@ -71,6 +72,7 @@ export default function RecordNew() {
         data: {
           title,
           content,
+          location: location || null,
           source: "web_form",
           tagIds: selectedTagIds
         }
@@ -125,6 +127,11 @@ export default function RecordNew() {
               />
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="location">Lokalizacja dokumentu (opcjonalnie)</Label>
+              <Textarea id="location" value={location} onChange={(e) => setStorageLocation(e.target.value)} maxLength={1000} placeholder="Np. archiwum, półka 2, teczka A lub folder na USB" />
+              <p className="text-xs text-muted-foreground">Opis miejsca przechowywania, maks. 1000 znaków. Nie otwiera plików.</p>
+            </div>
             <div className="space-y-3">
               <Label>Tagi</Label>
               

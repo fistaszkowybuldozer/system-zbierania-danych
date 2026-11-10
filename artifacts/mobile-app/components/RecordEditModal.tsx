@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { TagPicker } from "@/components/TagPicker";
+import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { getRecordVersionConflict } from "@/lib/record-edit";
 import { useColors } from "@/hooks/useColors";
 
@@ -38,6 +39,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
   const updateRecord = useUpdateRecord();
   const [title, setTitle] = useState(record.title);
   const [content, setContent] = useState(record.content);
+  const [location, setLocation] = useState(record.location ?? "");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>(
     record.tags.map((tag) => tag.id),
   );
@@ -81,6 +83,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
           expectedVersion: version,
           title: trimmedTitle,
           content,
+          location: location || null,
           tagIds: selectedTagIds,
         },
       });
@@ -113,6 +116,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
     if (!conflictRecord) return;
     setTitle(conflictRecord.title);
     setContent(conflictRecord.content);
+    setLocation(conflictRecord.location ?? "");
     setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
     setExpectedVersion(conflictRecord.version);
     setConflictRecord(null);
@@ -206,6 +210,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
             />
           </View>
 
+          <RecordLocationInput value={location} onChange={setLocation} disabled={updateRecord.isPending} testID="record-edit-location" />
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.text }]}>Tagi</Text>
             {tagsQuery.isLoading ? (
@@ -297,6 +302,8 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
               <Text style={[styles.conflictValue, { color: colors.text }]}>
                 {conflictRecord.content || "Brak treści"}
               </Text>
+              <Text style={[styles.conflictLabel, { color: colors.mutedForeground }]}>LOKALIZACJA</Text>
+              <Text style={[styles.conflictValue, { color: colors.text }]}>{conflictRecord.location || "Nie podano"}</Text>
               <Text style={[styles.conflictLabel, { color: colors.mutedForeground }]}>
                 TAGI
               </Text>

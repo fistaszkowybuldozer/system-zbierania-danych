@@ -147,10 +147,17 @@ export interface TagRef {
   color: string;
 }
 
+/**
+ * Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.
+ * @maxLength 1000
+ */
+export type RecordLocation = string | null;
+
 export interface RecordWithTags {
   id: number;
   title: string;
   content: string;
+  location?: RecordLocation | null;
   source: RecordSource;
   createdBy?: string | null;
   createdAt: string;
@@ -181,6 +188,7 @@ export interface RecordListResponse {
 export interface CreateRecordBody {
   title: string;
   content?: string;
+  location?: RecordLocation | null;
   source?: RecordSource;
   tagIds?: number[];
   /** ID returned by OCR for the source image to attach */
@@ -194,6 +202,7 @@ export interface RecordImportPreviewRow {
   title: string;
   /** @maxLength 10000 */
   content: string;
+  location?: RecordLocation | null;
   /** @maxItems 50 */
   tags: string[];
 }
@@ -219,6 +228,7 @@ export interface RecordImportPreviewResult {
   rowNumber: number;
   title: string;
   content: string;
+  location?: RecordLocation | null;
   status: RecordImportPreviewResultStatus;
   errors: string[];
   tagIds: number[];
@@ -240,6 +250,7 @@ export interface RecordImportItem {
   title: string;
   /** @maxLength 10000 */
   content: string;
+  location?: RecordLocation | null;
   /** @maxItems 50 */
   tagIds: number[];
 }
@@ -352,6 +363,7 @@ export interface UpdateRecordBody {
   expectedVersion: number;
   title?: string;
   content?: string;
+  location?: RecordLocation | null;
   tagIds?: number[];
 }
 
@@ -380,6 +392,7 @@ export interface RecordHistoryTagChange {
 export interface RecordHistoryChanges {
   title?: RecordHistoryFieldChange;
   content?: RecordHistoryFieldChange;
+  location?: RecordHistoryFieldChange;
   tags?: RecordHistoryTagChange;
 }
 

@@ -12,6 +12,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TagPicker } from "@/components/TagPicker";
+import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 
@@ -21,6 +22,7 @@ export default function AddScreen() {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [location, setLocation] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -48,12 +50,14 @@ export default function AddScreen() {
       await enqueue({
         title: title.trim(),
         content: content.trim(),
+        location: location || null,
         source: "mobile",
         tagIds: selectedTagIds,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTitle("");
       setContent("");
+      setLocation("");
       setSelectedTagIds([]);
       savingRef.current = false;
       setSaving(false);
@@ -124,6 +128,7 @@ export default function AddScreen() {
         />
       </View>
 
+      <RecordLocationInput value={location} onChange={setLocation} disabled={saving} testID="add-location" />
       <View style={styles.section}>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>
         {tags.length > 0 ? (

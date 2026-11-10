@@ -285,12 +285,21 @@ export const ListRecordsQueryParams = zod.object({
   offset: zod.coerce.number().default(listRecordsQueryOffsetDefault),
 });
 
+export const listRecordsResponseRecordsItemLocationMax = 1000;
+
 export const ListRecordsResponse = zod.object({
   records: zod.array(
     zod.object({
       id: zod.number(),
       title: zod.string(),
       content: zod.string(),
+      location: zod
+        .string()
+        .max(listRecordsResponseRecordsItemLocationMax)
+        .nullish()
+        .describe(
+          "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+        ),
       source: zod.enum(["web_form", "mobile", "api"]),
       createdBy: zod.string().nullish(),
       createdAt: zod.coerce.date(),
@@ -322,9 +331,18 @@ export const CreateRecordHeader = zod.object({
     ),
 });
 
+export const createRecordBodyLocationMax = 1000;
+
 export const CreateRecordBody = zod.object({
   title: zod.string(),
   content: zod.string().optional(),
+  location: zod
+    .string()
+    .max(createRecordBodyLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
   source: zod.enum(["web_form", "mobile", "api"]).optional(),
   tagIds: zod.array(zod.number()).optional(),
   attachmentId: zod
@@ -342,6 +360,8 @@ export const previewRecordImportBodyRowsItemTitleMax = 500;
 
 export const previewRecordImportBodyRowsItemContentMax = 10000;
 
+export const previewRecordImportBodyRowsItemLocationMax = 1000;
+
 export const previewRecordImportBodyRowsItemTagsItemMax = 100;
 
 export const previewRecordImportBodyRowsItemTagsMax = 50;
@@ -355,6 +375,13 @@ export const PreviewRecordImportBody = zod.object({
         rowNumber: zod.number().min(1),
         title: zod.string().max(previewRecordImportBodyRowsItemTitleMax),
         content: zod.string().max(previewRecordImportBodyRowsItemContentMax),
+        location: zod
+          .string()
+          .max(previewRecordImportBodyRowsItemLocationMax)
+          .nullish()
+          .describe(
+            "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+          ),
         tags: zod
           .array(zod.string().max(previewRecordImportBodyRowsItemTagsItemMax))
           .max(previewRecordImportBodyRowsItemTagsMax),
@@ -364,12 +391,21 @@ export const PreviewRecordImportBody = zod.object({
     .max(previewRecordImportBodyRowsMax),
 });
 
+export const previewRecordImportResponseRowsItemLocationMax = 1000;
+
 export const PreviewRecordImportResponse = zod.object({
   rows: zod.array(
     zod.object({
       rowNumber: zod.number(),
       title: zod.string(),
       content: zod.string(),
+      location: zod
+        .string()
+        .max(previewRecordImportResponseRowsItemLocationMax)
+        .nullish()
+        .describe(
+          "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+        ),
       status: zod.enum(["ready", "error", "duplicate"]),
       errors: zod.array(zod.string()),
       tagIds: zod.array(zod.number()),
@@ -386,6 +422,8 @@ export const importRecordsBodyRowsItemTitleMax = 500;
 
 export const importRecordsBodyRowsItemContentMax = 10000;
 
+export const importRecordsBodyRowsItemLocationMax = 1000;
+
 export const importRecordsBodyRowsItemTagIdsMax = 50;
 
 export const importRecordsBodyRowsMax = 500;
@@ -397,6 +435,13 @@ export const ImportRecordsBody = zod.object({
         rowNumber: zod.number().min(1),
         title: zod.string().min(1).max(importRecordsBodyRowsItemTitleMax),
         content: zod.string().max(importRecordsBodyRowsItemContentMax),
+        location: zod
+          .string()
+          .max(importRecordsBodyRowsItemLocationMax)
+          .nullish()
+          .describe(
+            "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+          ),
         tagIds: zod
           .array(zod.number().min(1))
           .max(importRecordsBodyRowsItemTagIdsMax),
@@ -548,10 +593,19 @@ export const GetRecordParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const getRecordResponseLocationMax = 1000;
+
 export const GetRecordResponse = zod.object({
   id: zod.number(),
   title: zod.string(),
   content: zod.string(),
+  location: zod
+    .string()
+    .max(getRecordResponseLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
   source: zod.enum(["web_form", "mobile", "api"]),
   createdBy: zod.string().nullish(),
   createdAt: zod.coerce.date(),
@@ -574,17 +628,35 @@ export const UpdateRecordParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const updateRecordBodyLocationMax = 1000;
+
 export const UpdateRecordBody = zod.object({
   expectedVersion: zod.number().min(1),
   title: zod.string().optional(),
   content: zod.string().optional(),
+  location: zod
+    .string()
+    .max(updateRecordBodyLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
   tagIds: zod.array(zod.number()).optional(),
 });
+
+export const updateRecordResponseLocationMax = 1000;
 
 export const UpdateRecordResponse = zod.object({
   id: zod.number(),
   title: zod.string(),
   content: zod.string(),
+  location: zod
+    .string()
+    .max(updateRecordResponseLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
   source: zod.enum(["web_form", "mobile", "api"]),
   createdBy: zod.string().nullish(),
   createdAt: zod.coerce.date(),
@@ -646,6 +718,12 @@ export const GetRecordHistoryResponse = zod.object({
               to: zod.string(),
             })
             .optional(),
+          location: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
           tags: zod
             .object({
               added: zod.array(zod.string()),
@@ -685,6 +763,12 @@ export const ListNotificationsResponse = zod.object({
             })
             .optional(),
           content: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
+          location: zod
             .object({
               from: zod.string(),
               to: zod.string(),

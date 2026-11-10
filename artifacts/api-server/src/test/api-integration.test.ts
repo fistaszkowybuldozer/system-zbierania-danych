@@ -357,6 +357,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       rowNumber: 2,
       title: csvImportedTitle,
       content: "new import content",
+      location: '<b>Archiwum</b> file:///USB/folder',
       tags: [csvTagName],
     };
     const csvPreviewResponse = await previewCsvImport(token, [
@@ -371,6 +372,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         rowNumber: 4,
         title: csvImportedTitle,
         content: "new import content",
+        location: "Inna lokalizacja nie zmienia reguły duplikatu",
         tags: [csvTagName],
       },
       {
@@ -387,6 +389,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         rowNumber: number;
         title: string;
         content: string;
+        location?: string | null;
         status: string;
         errors: string[];
         tagIds: number[];
@@ -409,6 +412,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       "the preview preserves the mapped CSV title and content",
     );
     assert.equal(csvPreview.rows[0].tagIds[0], csvTagId);
+    assert.equal(csvPreview.rows[0].location, mappedCsvImportRow.location);
     assert.equal(csvPreview.rows[2].duplicateOfRow, 2);
     assert.match(csvPreview.rows[3].errors.join(" "), /Nie znaleziono tagu/);
 
@@ -417,6 +421,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
         rowNumber: 2,
         title: csvPreview.rows[0].title,
         content: csvPreview.rows[0].content,
+        location: csvPreview.rows[0].location,
         tagIds: csvPreview.rows[0].tagIds,
       },
       {
@@ -464,6 +469,7 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(importedRecord.createdBy, userId);
     assert.equal(importedRecord.title, csvImportedTitle);
     assert.equal(importedRecord.content, "new import content");
+    assert.equal(importedRecord.location, mappedCsvImportRow.location);
     assert.deepEqual(
       (await db
         .select({ tagId: tagsTable.id })
@@ -496,6 +502,59 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(importedHistory.length, 1);
     assert.equal(importedHistory[0].action, "created");
     assert.equal(importedHistory[0].userId, userId);
+    assert.equal(importedHistory[0].changes?.location?.to, mappedCsvImportRow.location);
+
+    const locationCreateResponse = await originalFetch(`${runningHttpServer.baseUrl}/records`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-test-auth": administratorToken },
+      body: JSON.stringify({ title: `location-${suffix}`, location: mappedCsvImportRow.location }),
+    });
+    assert.equal(locationCreateResponse.status, 201);
+    type LocationRecord = { id: number; location: string | null; version: number };
+    const readLocationRecord = async (response: Response) => await response.json() as LocationRecord;
+    const locationCreated = await readLocationRecord(locationCreateResponse);
+    savedRecordIds.push(locationCreated.id);
+    assert.equal(locationCreated.location, mappedCsvImportRow.location);
+    assert.equal((await originalFetch(`${runningHttpServer.baseUrl}/records`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-test-auth": token },
+      body: JSON.stringify({ title: "too long location", location: "x".repeat(1001) }),
+    })).status, 400);
+    const locationRequest = (authToken: string, method: string, body?: unknown) =>
+      originalFetch(`${runningHttpServer.baseUrl}/records/${locationCreated.id}`, {
+        method,
+        headers: { "content-type": "application/json", "x-api-test-auth": authToken },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    assert.equal((await locationRequest(viewerToken, "PUT", { expectedVersion: 1, location: "forbidden" })).status, 403);
+    assert.equal((await locationRequest(viewerToken, "GET").then(readLocationRecord)).location, mappedCsvImportRow.location);
+    assert.equal((await locationRequest(token, "PUT", { expectedVersion: 1, location: "x".repeat(1001) })).status, 400);
+    const updatedLocation = await locationRequest(token, "PUT", { expectedVersion: 1, location: "Półka B" });
+    assert.equal(updatedLocation.status, 200);
+    const updatedLocationJson = await readLocationRecord(updatedLocation);
+    assert.equal(updatedLocationJson.location, "Półka B");
+    const omittedLocation = await locationRequest(token, "PUT", { expectedVersion: updatedLocationJson.version });
+    assert.equal(omittedLocation.status, 200);
+    assert.equal((await readLocationRecord(omittedLocation)).location, "Półka B");
+    const staleLocation = await locationRequest(administratorToken, "PUT", { expectedVersion: 1, location: "stale" });
+    assert.equal(staleLocation.status, 409);
+    assert.equal(((await staleLocation.json()) as { current: LocationRecord }).current.location, "Półka B");
+    const clearLocation = await locationRequest(administratorToken, "PUT", { expectedVersion: updatedLocationJson.version, location: "" });
+    assert.equal(clearLocation.status, 200);
+    const clearedLocationJson = await readLocationRecord(clearLocation);
+    assert.equal(clearedLocationJson.location, null);
+    assert.equal((await locationRequest(viewerToken, "GET").then(readLocationRecord)).location, null);
+    const nullLocation = await locationRequest(token, "PUT", { expectedVersion: clearedLocationJson.version, location: null });
+    assert.equal(nullLocation.status, 200);
+    assert.equal((await readLocationRecord(nullLocation)).version, clearedLocationJson.version);
+    const locationHistory = await db.select().from(recordHistoryTable)
+      .where(eq(recordHistoryTable.recordId, locationCreated.id)).orderBy(asc(recordHistoryTable.id));
+    assert.deepEqual(locationHistory.slice(-2).map((entry) => entry.changes?.location), [
+      { from: mappedCsvImportRow.location, to: "Półka B" },
+      { from: "Półka B", to: "" },
+    ]);
+    assert.equal((await previewCsvImport(token, [{ ...mappedCsvImportRow, location: "x".repeat(1001) }])).status, 400);
+    assert.equal((await commitCsvImport(token, [{ rowNumber: 2, title: "oversized", content: "", tagIds: [], location: "x".repeat(1001) }])).status, 400);
 
     const concurrentImportRows = [{
       rowNumber: 2,

@@ -1480,6 +1480,12 @@ components:
           type: string
       required: [id, name, color]
 
+    RecordLocation:
+      type: string
+      nullable: true
+      maxLength: 1000
+      description: Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.
+
     RecordWithTags:
       type: object
       properties:
@@ -1489,6 +1495,8 @@ components:
           type: string
         content:
           type: string
+        location:
+          $ref: "#/components/schemas/RecordLocation"
         source:
           $ref: "#/components/schemas/RecordSource"
         createdBy:
@@ -1551,6 +1559,8 @@ components:
           type: string
         content:
           type: string
+        location:
+          $ref: "#/components/schemas/RecordLocation"
         source:
           $ref: "#/components/schemas/RecordSource"
         tagIds:
@@ -1575,6 +1585,8 @@ components:
         content:
           type: string
           maxLength: 10000
+        location:
+          $ref: "#/components/schemas/RecordLocation"
         tags:
           type: array
           maxItems: 50
@@ -1603,6 +1615,8 @@ components:
           type: string
         content:
           type: string
+        location:
+          $ref: "#/components/schemas/RecordLocation"
         status:
           type: string
           enum: [ready, error, duplicate]
@@ -1641,6 +1655,8 @@ components:
         content:
           type: string
           maxLength: 10000
+        location:
+          $ref: "#/components/schemas/RecordLocation"
         tagIds:
           type: array
           maxItems: 50
@@ -1797,6 +1813,8 @@ components:
           type: string
         content:
           type: string
+        location:
+          $ref: "#/components/schemas/RecordLocation"
         tagIds:
           type: array
           items:
@@ -1837,6 +1855,8 @@ components:
         title:
           $ref: "#/components/schemas/RecordHistoryFieldChange"
         content:
+          $ref: "#/components/schemas/RecordHistoryFieldChange"
+        location:
           $ref: "#/components/schemas/RecordHistoryFieldChange"
         tags:
           $ref: "#/components/schemas/RecordHistoryTagChange"

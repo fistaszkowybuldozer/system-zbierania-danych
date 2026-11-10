@@ -3,6 +3,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, S
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CreateRecordBody, Tag } from "@workspace/api-client-react";
 import { TagPicker } from "@/components/TagPicker";
+import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import type { OfflineRecord } from "@/lib/offline-queue";
 
@@ -22,6 +23,7 @@ export function FailedRecordEditor({ record, tags, tagsError, tagsLoading, retry
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState(record.data.title);
   const [content, setContent] = useState(record.data.content ?? "");
+  const [location, setLocation] = useState(record.data.location ?? "");
   const [selected, setSelected] = useState<number[]>([...(record.data.tagIds ?? [])]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,7 +40,7 @@ export function FailedRecordEditor({ record, tags, tagsError, tagsLoading, retry
     setSaving(true);
     setError(null);
     try {
-      await edit(record.id, { ...record.data, title, content, tagIds: selected });
+      await edit(record.id, { ...record.data, title, content, ...(location === (record.data.location ?? "") ? {} : { location: location || null }), tagIds: selected });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Nie udało się zapisać zmian. Spróbuj ponownie.");
@@ -58,6 +60,7 @@ export function FailedRecordEditor({ record, tags, tagsError, tagsLoading, retry
           <TextInput testID="offline-edit-title" accessibilityLabel="Tytuł rekordu" value={title} onChangeText={setTitle} editable={!saving} style={inputStyle} />
           <Text style={[styles.label, { color: colors.text }]}>Treść</Text>
           <TextInput testID="offline-edit-content" accessibilityLabel="Treść rekordu" value={content} onChangeText={setContent} editable={!saving} multiline textAlignVertical="top" style={[inputStyle, styles.content]} />
+          <RecordLocationInput value={location} onChange={setLocation} disabled={saving} testID="offline-edit-location" />
           <Text style={[styles.label, { color: colors.text }]}>Tagi</Text>
           {(tagsError || tagsLoading || missingTags.length > 0) && (
             <View style={styles.section}>

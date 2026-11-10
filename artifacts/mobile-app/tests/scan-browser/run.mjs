@@ -710,6 +710,7 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
   );
   await setInputValue("verify-title", "Verified invoice title");
   await setInputValue("verify-content", "Corrected amount: 42.00");
+  await setInputValue("verify-location", "<b>Archiwum</b> file:///USB/folder");
   await click("verify-tags-retry");
   await waitFor(
     "the useListTags retry to recover through the production review control",
@@ -729,6 +730,7 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
 
   await setInputValue("verify-title", "Verified invoice title");
   await setInputValue("verify-content", "Corrected amount: 42.00");
+  await setInputValue("verify-location", "<b>Archiwum</b> file:///USB/folder");
   await click("tag-chip-8");
   await waitFor(
     "the manually selected tag to be reflected in the real picker",
@@ -768,6 +770,7 @@ export function KeyboardAwareScrollViewCompat({ children, ...props }) {
   assert.deepEqual(state.saveRequests[0].body, {
     title: "Verified invoice title",
     content: "Corrected amount: 42.00",
+    location: "<b>Archiwum</b> file:///USB/folder",
     source: "mobile",
     tagIds: [7, 8],
     attachmentId: "11111111-1111-4111-8111-111111111111",

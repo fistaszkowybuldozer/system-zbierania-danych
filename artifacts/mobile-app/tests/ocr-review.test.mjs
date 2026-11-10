@@ -167,6 +167,7 @@ function screenHarness(params = {}, options = {}) {
       }),
     },
   };
+  mocks["@/components/RecordLocationInput"] = { RecordLocationInput: "RecordLocationInput" };
   const source = fs.readFileSync(path.join(root, "app/verify.tsx"), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React,
@@ -228,7 +229,7 @@ test("shows original photo and saves corrected fields with source mobile and sel
   h.render();
   await h.byId("verify-save").props.onPress();
   assert.equal(JSON.stringify(h.calls.saved), JSON.stringify([
-    { title: "Poprawiony tytuł", content: "Poprawiona treść", source: "mobile", tagIds: [7, 8] },
+    { title: "Poprawiony tytuł", content: "Poprawiona treść", location: null, source: "mobile", tagIds: [7, 8] },
   ]));
   assert.deepEqual(h.calls.routes, ["/"]);
   assert.equal(h.calls.dismissed, 1);

@@ -28,6 +28,26 @@ test("offline enqueue survives restart and isolates accounts", async () => {
   assert.equal((await queue(s)).items[0].id, "a");
   assert.equal((await queue(s, "account-b")).items.length, 0);
 });
+test("location survives offline restart, retry, edit and clear without changing uncertain keys", async () => {
+  const s = storage();
+  const q = await queue(s);
+  const location = '<b>Półka</b> file:///USB/folder';
+  await q.enqueue({ ...record("location"), data: { ...record("location").data, location } });
+  const restored = await queue(s);
+  assert.equal(restored.items[0].data.location, location);
+  await restored.sync(async () => { throw { status: 400 }; }, () => true);
+  await restored.edit("location", { ...restored.items[0].data, location: null }, "cleared");
+  assert.equal(restored.items[0].id, "cleared");
+  assert.equal(restored.items[0].data.location, null);
+  await restored.retry("cleared");
+  await assert.rejects(restored.sync(async () => { throw new TypeError("offline"); }, () => true));
+  const restarted = await queue(s);
+  let sent;
+  await restarted.sync(async (item) => { sent = item; }, () => true);
+  assert.equal(sent.id, "cleared");
+  assert.equal(sent.data.location, null);
+  assert.throws(() => q.enqueue({ ...record("invalid"), data: { ...record("invalid").data, location: "x".repeat(1001) } }));
+});
 test("offline scan attachment id survives reload and reaches record sync", async () => {
   const s = storage();
   const q = await queue(s);

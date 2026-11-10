@@ -23,6 +23,7 @@ export const recordHistoryActionEnum = pgEnum("record_history_action", [
 export type RecordChangeSet = {
   title?: { from: string; to: string };
   content?: { from: string; to: string };
+  location?: { from: string; to: string };
   tags?: { added: string[]; removed: string[] };
 };
 

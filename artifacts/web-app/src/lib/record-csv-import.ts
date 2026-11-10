@@ -3,9 +3,9 @@ const MAX_CONTENT_LENGTH = 10_000;
 const MAX_TAGS_PER_ROW = 50;
 const MAX_TAG_NAME_LENGTH = 100;
 
-export type CsvField = "title" | "content" | "tags";
+export type CsvField = "title" | "content" | "tags" | "location";
 export type CsvDelimiter = "," | ";" | "\t";
-export type CsvMapping = Record<CsvField, number | null>;
+export type CsvMapping = Record<Exclude<CsvField, "location">, number | null> & { location?: number | null };
 export type CsvRow = {
   rowNumber: number;
   values: string[];
@@ -19,6 +19,7 @@ export type MappedImportRow = {
   rowNumber: number;
   title: string;
   content: string;
+  location?: string | null;
   tags: string[];
   errors: string[];
   tagIds: number[];
@@ -194,8 +195,10 @@ export function getDefaultMapping(headers: string[]): CsvMapping {
     tresc: "content",
     tags: "tags",
     tagi: "tags",
+    location: "location",
+    lokalizacja: "location",
   };
-  const candidates: Record<CsvField, number[]> = { title: [], content: [], tags: [] };
+  const candidates: Record<CsvField, number[]> = { title: [], content: [], tags: [], location: [] };
   headers.forEach((header, index) => {
     const field = aliases[normalizeHeader(header)];
     if (field) candidates[field].push(index);
@@ -204,6 +207,7 @@ export function getDefaultMapping(headers: string[]): CsvMapping {
     title: candidates.title.length === 1 ? candidates.title[0] : null,
     content: candidates.content.length === 1 ? candidates.content[0] : null,
     tags: candidates.tags.length === 1 ? candidates.tags[0] : null,
+    ...(candidates.location.length === 1 ? { location: candidates.location[0] } : {}),
   };
 }
 
@@ -223,11 +227,13 @@ export function asImportRows(
     while (values.length < parsed.headers.length) values.push("");
     const title = mapping.title === null ? "" : values[mapping.title] ?? "";
     const content = mapping.content === null ? "" : values[mapping.content] ?? "";
+    const location = mapping.location == null ? null : values[mapping.location] || null;
     const tagsText = mapping.tags === null ? "" : values[mapping.tags] ?? "";
     const tags = tagsText.split("|").map((tag) => tag.trim()).filter(Boolean);
     if (!title.trim()) errors.push("Tytuł jest wymagany.");
     if (title.trim().length > MAX_TITLE_LENGTH) errors.push("Tytuł przekracza 500 znaków.");
     if (content.length > MAX_CONTENT_LENGTH) errors.push("Treść przekracza 10 000 znaków.");
+    if (location && location.length > 1000) errors.push("Lokalizacja przekracza 1000 znaków.");
     if (tags.length > MAX_TAGS_PER_ROW) errors.push("W jednym wierszu można wskazać maksymalnie 50 tagów.");
     if (tags.some((tag) => tag.length > MAX_TAG_NAME_LENGTH)) {
       errors.push("Nazwa tagu przekracza 100 znaków.");
@@ -249,6 +255,7 @@ export function asImportRows(
       rowNumber: row.rowNumber,
       title,
       content,
+      ...(mapping.location != null ? { location } : {}),
       tags,
       errors,
       tagIds: [] as number[],

@@ -39,6 +39,14 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 - **Wynik:** osobny, zanonimizowany raport dla iOS i Androida do uzupełnienia po
   uruchomieniu testu; do tego czasu test pozostaje niezweryfikowany.
 
+### Lokalizacja dokumentu: zapis i synchronizacja
+
+- **Status:** oczekuje na gotowość użytkownika; nie uruchamiano testów na telefonach.
+- **Platformy:** fizyczne iOS i Android.
+- **Warunki:** konta operatora, administratora i odbiorcy; dostęp do web dla drugiej sesji.
+- **Instrukcja:** jako operator dodaj lokalizację ręcznie i po skanowaniu; uruchom aplikację ponownie offline, a następnie zsynchronizuj. Otwórz rekord w obu aplikacjach. Zmień i wyczyść opis, porównaj historię. Zmień rekord w web podczas edycji mobilnej i sprawdź konflikt oraz oba sposoby jego rozwiązania. Powtórz edycję jako administrator; jako odbiorca sprawdź brak możliwości edycji.
+- **Kryteria:** identyczny opis po restarcie i synchronizacji, jeden rekord na zapis, historia wartości przed/po, brak cichego nadpisania konfliktu. Tekst `<b>USB</b>` i `file:///USB/folder` pozostaje tekstem, bez otwierania plików.
+
 ## Zasada dodawania kolejnych testów
 
 Każdy nowo wymagany test na urządzeniu mobilnym dopisujemy do sekcji

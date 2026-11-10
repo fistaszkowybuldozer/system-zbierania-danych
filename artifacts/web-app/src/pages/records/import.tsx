@@ -167,10 +167,11 @@ export default function RecordImport() {
       const serverRows: ImportPreviewRow[] = validRows.length > 0
         ? (await previewMutation.mutateAsync({
             data: {
-              rows: validRows.map(({ rowNumber, title, content, tags }) => ({
+              rows: validRows.map(({ rowNumber, title, content, location, tags }) => ({
                 rowNumber,
                 title,
                 content,
+                location,
                 tags,
               })),
             },
@@ -185,6 +186,7 @@ export default function RecordImport() {
               rowNumber: row.rowNumber,
               title: row.title,
               content: row.content,
+              location: row.location,
               status: "error" as const,
               errors: row.errors,
               tagIds: [],
@@ -222,10 +224,11 @@ export default function RecordImport() {
     try {
       const result = await importMutation.mutateAsync({
         data: {
-          rows: selected.map(({ rowNumber, title, content, tagIds }) => ({
+          rows: selected.map(({ rowNumber, title, content, location, tagIds }) => ({
             rowNumber,
             title,
             content,
+            location,
             tagIds,
           })),
         },
@@ -246,6 +249,7 @@ export default function RecordImport() {
     { key: "title", label: "Tytuł", required: true },
     { key: "content", label: "Treść", required: false },
     { key: "tags", label: "Tagi", required: false },
+    { key: "location", label: "Lokalizacja dokumentu", required: false },
   ];
   const mappingIsUnique = new Set(
     Object.values(columnMapping).filter((index) => index !== null),
@@ -272,7 +276,7 @@ export default function RecordImport() {
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Wybierz plik CSV z nagłówkami. Rozpoznane nazwy zostaną wstępnie przypisane;
-            pozostałe kolumny możesz przypisać ręcznie. Treść i tagi są opcjonalne;
+             pozostałe kolumny możesz przypisać ręcznie. Treść, lokalizacja (maks. 1000 znaków) i tagi są opcjonalne;
             tagi oddziel znakiem <code>|</code>. Tagi muszą już istnieć.
             Limit: 256 KiB i 500 wierszy danych.
           </p>
@@ -325,7 +329,7 @@ export default function RecordImport() {
                       {label}{required ? " (wymagane)" : " (opcjonalne)"}
                     </Label>
                     <Select
-                      value={columnMapping[key] === null ? "unassigned" : String(columnMapping[key])}
+                       value={columnMapping[key] == null ? "unassigned" : String(columnMapping[key])}
                       onValueChange={(value) => updateColumnMapping(key, value)}
                       disabled={previewMutation.isPending || importMutation.isPending}
                     >
@@ -406,6 +410,7 @@ export default function RecordImport() {
                     <TableHead>Tytuł</TableHead>
                     <TableHead>Treść</TableHead>
                     <TableHead>Tagi</TableHead>
+                    <TableHead>Lokalizacja</TableHead>
                     <TableHead>Szczegóły</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -440,6 +445,7 @@ export default function RecordImport() {
                         )}
                       </TableCell>
                       <TableCell>{row.tagIds.length}</TableCell>
+                      <TableCell className="max-w-64 whitespace-pre-wrap break-words">{row.location || "—"}</TableCell>
                       <TableCell className="max-w-80 text-sm text-muted-foreground">
                         {row.errors.join(" ") || (row.duplicateOfRow ? `Powtórzenie wiersza ${row.duplicateOfRow}.` : "—")}
                       </TableCell>
