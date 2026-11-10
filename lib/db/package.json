@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "push": "node scripts/development-environment.mjs && drizzle-kit push --config ./drizzle.config.ts && node scripts/workspace-permissions-development.mjs",
+    "push": "node scripts/development-environment.mjs && node scripts/push-schema-development.mjs && node scripts/workspace-permissions-development.mjs",
     "push-force": "node scripts/development-environment.mjs && drizzle-kit push --force --config ./drizzle.config.ts",
     "test:backup-restore": "bash scripts/backup-restore-drill.sh"
   },
