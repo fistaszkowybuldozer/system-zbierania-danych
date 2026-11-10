@@ -15,3 +15,9 @@ The installed Drizzle schema-push path drops RLS condition expressions even thou
 
 **How to apply:** verify actual PostgreSQL policy conditions, not just policy names. Development synchronization reapplies canonical exported conditions and startup fails closed. Never bypass the development-only guard for a production environment.
 
+Development setup guards must distinguish the platform environment from an actual application deployment.
+
+**Why:** `REPLIT_ENVIRONMENT` can identify the production Replit platform even inside the development workspace. Rejecting it after a schema push left workspace policy conditions unrepaired.
+
+**How to apply:** check application production/deployment markers and positive workspace context before any schema mutation, preserve the same checks on grants, and never reset inherited markers to bypass them. Verify the database target independently before setup.
+
