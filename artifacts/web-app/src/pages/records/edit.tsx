@@ -46,6 +46,7 @@ import {
 import { useUser } from "@clerk/react";
 import { format } from "date-fns";
 import { RecordHistorySection } from "@/components/record-history-section";
+import { RecordCasesSection } from "@/components/case-shared";
 import { RecordSourcePreview } from "@/components/record-source-preview";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
 
@@ -379,6 +380,7 @@ function RecordEditForm() {
           </CardContent>
         </Card>
 
+        <RecordCasesSection recordId={id} />
         <RecordHistorySection recordId={id} />
       </div>
     );
@@ -576,6 +578,7 @@ function RecordEditForm() {
         </CardContent>
       </Card>
 
+      <RecordCasesSection recordId={id} />
       <RecordHistorySection recordId={id} />
     </div>
   );

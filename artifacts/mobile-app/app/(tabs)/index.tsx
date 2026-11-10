@@ -209,6 +209,21 @@ export default function HomeScreen() {
               </View>
               <View style={styles.headerActions}>
                 <TouchableOpacity
+                  onPress={() => router.push({ pathname: "/cases" })}
+                  style={[
+                    styles.iconBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Otwórz sprawy i foldery"
+                  testID="open-cases"
+                >
+                  <Feather name="briefcase" size={18} color={colors.text} />
+                </TouchableOpacity>
+                <TouchableOpacity
                   onPress={() => router.push("/activity")}
                   style={[
                     styles.iconBtn,

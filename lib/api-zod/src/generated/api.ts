@@ -11,6 +11,308 @@ and named collections. Denied resources never reveal their metadata.
  */
 import * as zod from "zod";
 
+export const ListFoldersResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  parentId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+});
+export const ListFoldersResponse = zod.array(ListFoldersResponseItem);
+
+export const createFolderBodyNameMax = 200;
+
+export const CreateFolderBody = zod.object({
+  name: zod.string().min(1).max(createFolderBodyNameMax),
+  parentId: zod.number().min(1).nullable(),
+});
+
+export const UpdateFolderParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const updateFolderBodyNameMax = 200;
+
+export const UpdateFolderBody = zod.object({
+  name: zod.string().min(1).max(updateFolderBodyNameMax),
+  parentId: zod.number().min(1).nullable(),
+  archived: zod.boolean(),
+  expectedVersion: zod.number().min(1),
+});
+
+export const UpdateFolderResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  parentId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+});
+
+export const DeleteFolderParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const DeleteFolderQueryParams = zod.object({
+  expectedVersion: zod.coerce.number().min(1),
+});
+
+export const DeleteFolderResponse = zod.object({
+  success: zod.boolean(),
+});
+
+export const GetFolderImpactParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const GetFolderImpactResponse = zod.object({
+  version: zod.number(),
+  childFolders: zod.number(),
+  cases: zod.number(),
+  visibleLinks: zod.number(),
+  message: zod.string(),
+});
+
+export const ListCasesResponseItem = zod.object({
+  id: zod.number(),
+  subject: zod.string(),
+  description: zod.string(),
+  notes: zod.string(),
+  folderId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+  typedObject: zod.union([
+    zod.object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    }),
+    zod.null(),
+  ]),
+});
+export const ListCasesResponse = zod.array(ListCasesResponseItem);
+
+export const createCaseBodySubjectMax = 500;
+
+export const createCaseBodyDescriptionMax = 50000;
+
+export const createCaseBodyNotesMax = 50000;
+
+export const CreateCaseBody = zod.object({
+  subject: zod.string().min(1).max(createCaseBodySubjectMax),
+  description: zod.string().max(createCaseBodyDescriptionMax),
+  notes: zod.string().max(createCaseBodyNotesMax),
+  folderId: zod.number().min(1).nullable(),
+  typedObject: zod
+    .object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    })
+    .optional(),
+});
+
+export const GetCaseParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const GetCaseResponse = zod.object({
+  case: zod.object({
+    id: zod.number(),
+    subject: zod.string(),
+    description: zod.string(),
+    notes: zod.string(),
+    folderId: zod.number().nullable(),
+    archived: zod.boolean(),
+    version: zod.number(),
+    typedObject: zod.union([
+      zod.object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      }),
+      zod.null(),
+    ]),
+  }),
+  links: zod.array(
+    zod.object({
+      recordId: zod.number(),
+      kind: zod.enum(["document", "object"]),
+      title: zod.string(),
+      typeId: zod.number().nullable(),
+    }),
+  ),
+});
+
+export const UpdateCaseParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const updateCaseBodyOneSubjectMax = 500;
+
+export const updateCaseBodyOneDescriptionMax = 50000;
+
+export const updateCaseBodyOneNotesMax = 50000;
+
+export const UpdateCaseBody = zod
+  .object({
+    subject: zod.string().min(1).max(updateCaseBodyOneSubjectMax),
+    description: zod.string().max(updateCaseBodyOneDescriptionMax),
+    notes: zod.string().max(updateCaseBodyOneNotesMax),
+    folderId: zod.number().min(1).nullable(),
+    typedObject: zod
+      .object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      })
+      .optional(),
+  })
+  .and(
+    zod.object({
+      archived: zod.boolean(),
+      expectedVersion: zod.number().min(1),
+    }),
+  );
+
+export const UpdateCaseResponse = zod.object({
+  id: zod.number(),
+  subject: zod.string(),
+  description: zod.string(),
+  notes: zod.string(),
+  folderId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+  typedObject: zod.union([
+    zod.object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    }),
+    zod.null(),
+  ]),
+});
+
+export const DeleteCaseParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const DeleteCaseQueryParams = zod.object({
+  expectedVersion: zod.coerce.number().min(1),
+});
+
+export const DeleteCaseResponse = zod.object({
+  success: zod.boolean(),
+});
+
+export const GetCaseImpactParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const GetCaseImpactResponse = zod.object({
+  version: zod.number(),
+  childFolders: zod.number(),
+  cases: zod.number(),
+  visibleLinks: zod.number(),
+  message: zod.string(),
+});
+
+export const SaveCaseLinkParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const SaveCaseLinkBody = zod.object({
+  recordId: zod.number().min(1),
+  kind: zod.enum(["document", "object"]),
+});
+
+export const SaveCaseLinkResponse = zod.object({
+  success: zod.boolean(),
+});
+
+export const RemoveCaseLinkParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const RemoveCaseLinkBody = zod.object({
+  recordId: zod.number().min(1),
+  kind: zod.enum(["document", "object"]),
+});
+
+export const RemoveCaseLinkResponse = zod.object({
+  success: zod.boolean(),
+});
+
+export const ListRecordCasesParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const ListRecordCasesResponseItem = zod.object({
+  id: zod.number(),
+  subject: zod.string(),
+  description: zod.string(),
+  notes: zod.string(),
+  folderId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+  typedObject: zod.union([
+    zod.object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    }),
+    zod.null(),
+  ]),
+});
+export const ListRecordCasesResponse = zod.array(ListRecordCasesResponseItem);
+
 export const listObjectTypesResponseOneNameMax = 200;
 
 export const listObjectTypesResponseOnePositionMin = 0;

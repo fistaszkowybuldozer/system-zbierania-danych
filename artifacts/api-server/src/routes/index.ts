@@ -10,6 +10,7 @@ import ocrRouter from "./ocr";
 import notificationsRouter from "./notifications";
 import recordViewsRouter from "./recordViews";
 import workspacesRouter from "./workspaces";
+import organizationRouter from "./organization";
 import { requireAuth } from "../middlewares/auth";
 import { requireWorkspace } from "../middlewares/workspace";
 
@@ -21,6 +22,7 @@ router.use(requireAuth, requireWorkspace);
 router.use(usersRouter);
 router.use(rolesRouter);
 router.use(tagsRouter);
+router.use(organizationRouter);
 router.use(recordsRouter);
 router.use(objectTypesRouter);
 router.use(reportsRouter);

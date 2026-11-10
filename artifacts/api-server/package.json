@@ -8,7 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --input-type=module -e 'if (process.env.NODE_ENV === \"production\" || process.env.REPLIT_ENVIRONMENT === \"production\") throw new Error(\"API tests are development-database-only\")' && node --experimental-strip-types --test tests/role-safety.test.ts && node ./test.mjs"
+    "test": "node ../../lib/db/scripts/development-environment.mjs && node --experimental-strip-types --test tests/role-safety.test.ts && node ./test.mjs"
   },
   "dependencies": {
     "@clerk/express": "^2.1.12",

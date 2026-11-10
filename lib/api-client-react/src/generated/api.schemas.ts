@@ -9,10 +9,134 @@ and named collections. Denied resources never reveal their metadata.
 
  * OpenAPI spec version: 0.1.0
  */
+export interface FolderInput {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  parentId: number | null;
+}
+
+export interface FolderUpdate {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  parentId: number | null;
+  archived: boolean;
+  /** @minimum 1 */
+  expectedVersion: number;
+}
+
+export interface Folder {
+  id: number;
+  name: string;
+  /** @nullable */
+  parentId: number | null;
+  archived: boolean;
+  version: number;
+}
+
 export type FieldValue = string | number | string[] | null;
 
 export interface FormValues {
   [key: string]: FieldValue;
+}
+
+export interface TypedObject {
+  /** @minimum 1 */
+  typeId: number;
+  /** @minimum 1 */
+  schemaVersion: number;
+  values: FormValues;
+}
+
+export interface CaseInput {
+  /**
+   * @minLength 1
+   * @maxLength 500
+   */
+  subject: string;
+  /** @maxLength 50000 */
+  description: string;
+  /** @maxLength 50000 */
+  notes: string;
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  folderId: number | null;
+  typedObject?: TypedObject;
+}
+
+export type CaseUpdate = CaseInput & {
+  archived: boolean;
+  /** @minimum 1 */
+  expectedVersion: number;
+};
+
+export interface Case {
+  id: number;
+  subject: string;
+  description: string;
+  notes: string;
+  /** @nullable */
+  folderId: number | null;
+  archived: boolean;
+  version: number;
+  typedObject: TypedObject | null;
+}
+
+export type CaseLinkInputKind =
+  (typeof CaseLinkInputKind)[keyof typeof CaseLinkInputKind];
+
+export const CaseLinkInputKind = {
+  document: "document",
+  object: "object",
+} as const;
+
+export interface CaseLinkInput {
+  /** @minimum 1 */
+  recordId: number;
+  kind: CaseLinkInputKind;
+}
+
+export type CaseLinkKind = (typeof CaseLinkKind)[keyof typeof CaseLinkKind];
+
+export const CaseLinkKind = {
+  document: "document",
+  object: "object",
+} as const;
+
+export interface CaseLink {
+  recordId: number;
+  kind: CaseLinkKind;
+  title: string;
+  /** @nullable */
+  typeId: number | null;
+}
+
+export interface CaseDetail {
+  case: Case;
+  links: CaseLink[];
+}
+
+export interface OrganizationImpact {
+  version: number;
+  childFolders: number;
+  cases: number;
+  visibleLinks: number;
+  message: string;
 }
 
 export type FormFieldKind = (typeof FormFieldKind)[keyof typeof FormFieldKind];
@@ -58,14 +182,6 @@ export interface FormDefinition {
   recordTemplate: string;
   /** @maxLength 10000 */
   caseTemplate: string;
-}
-
-export interface TypedObject {
-  /** @minimum 1 */
-  typeId: number;
-  /** @minimum 1 */
-  schemaVersion: number;
-  values: FormValues;
 }
 
 export interface ObjectTypeInput {
@@ -832,6 +948,20 @@ export type BadRequestResponse = ErrorResponse;
  * Idempotency-Key was already used with a different request body
  */
 export type ConflictResponse = ErrorResponse;
+
+export type DeleteFolderParams = {
+  /**
+   * @minimum 1
+   */
+  expectedVersion: number;
+};
+
+export type DeleteCaseParams = {
+  /**
+   * @minimum 1
+   */
+  expectedVersion: number;
+};
 
 export type GetTagHistoryParams = {
   /**

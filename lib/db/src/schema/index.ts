@@ -14,4 +14,8 @@ export * from "./ocrJobs";
 export * from "./bulkTagJobs";
 export * from "./pushDevices";
 export * from "./workspaces";
+export * from "./folders";
+export * from "./cases";
+export * from "./caseLinks";
+export * from "./organizationHistory";
 export { workspaceRuntimeRole, recordPermissionSql } from "./workspace-policies";

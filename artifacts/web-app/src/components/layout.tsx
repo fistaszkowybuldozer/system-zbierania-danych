@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   RefreshCw,
   Layers,
+  Briefcase,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -134,6 +135,7 @@ export function Layout({ children, requireWorkspace = true }: LayoutProps) {
   const navigation = [
     { name: "Pulpit", href: "/dashboard", icon: LayoutDashboard },
     { name: "Rekordy", href: "/records", icon: FileText },
+    { name: "Sprawy", href: "/cases", icon: Briefcase },
     { name: "Raporty", href: "/reports", icon: BarChart2 },
     { name: "Powiadomienia", href: "/settings/notifications", icon: Settings },
   ];

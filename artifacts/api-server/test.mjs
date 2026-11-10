@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertDevelopmentEnvironment } from "../../lib/db/scripts/development-environment.mjs";
 
 globalThis.require = createRequire(import.meta.url);
 
@@ -14,18 +15,12 @@ if (!process.env.DATABASE_URL) {
     "DATABASE_URL is required to run API database regression tests",
   );
 }
-if (
-  process.env.NODE_ENV === "production" ||
-  process.env.REPLIT_ENVIRONMENT === "production"
-) {
-  throw new Error(
-    "API integration tests are development-database-only and cannot run in production",
-  );
-}
+assertDevelopmentEnvironment();
 
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
 const testBundles = [
+  "organization.test",
   "object-forms.test",
   "workspaces.test",
   "roles.test",
@@ -41,6 +36,7 @@ const testBundles = [
 try {
   await build({
     entryPoints: [
+      path.join(apiDir, "src/test/organization.test.ts"),
       path.join(apiDir, "src/test/object-forms.test.ts"),
       path.join(apiDir, "src/test/workspaces.test.ts"),
       path.join(apiDir, "src/test/roles.test.ts"),

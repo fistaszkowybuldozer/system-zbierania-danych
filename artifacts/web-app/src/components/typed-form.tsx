@@ -382,10 +382,12 @@ export function TypedValuesView({ definition, values }: { definition: FormDefini
 
 /* ---------------- Templates ---------------- */
 
-export function TemplatePanel({ definition, values, onAppendRecord, disabled }: {
-  definition: FormDefinition; values: FormValues; onAppendRecord?: (text: string) => void; disabled?: boolean;
+export function TemplatePanel({ definition, values, onAppendRecord, onAppendCase, initialTarget = "record", disabled }: {
+  definition: FormDefinition; values: FormValues; onAppendRecord?: (text: string) => void;
+  /** Optional: append the rendered case template to a case description. */
+  onAppendCase?: (text: string) => void; initialTarget?: "record" | "case"; disabled?: boolean;
 }) {
-  const [target, setTarget] = useState<"record" | "case">("record");
+  const [target, setTarget] = useState<"record" | "case">(initialTarget);
   const [applied, setApplied] = useState(false);
   const template = target === "record" ? definition.recordTemplate : definition.caseTemplate;
   let preview = "";
@@ -422,7 +424,14 @@ export function TemplatePanel({ definition, values, onAppendRecord, disabled }: 
             {applied ? "Dopisano do treści" : "Dopisz na końcu treści"}
           </Button>
         )}
-        {target === "case" && (
+        {target === "case" && onAppendCase && (
+          <Button type="button" size="sm" variant="secondary" disabled={disabled || !!error || !preview.trim()}
+            onClick={() => { onAppendCase(preview); setApplied(true); setTimeout(() => setApplied(false), 2000); }} data-testid="button-append-case-template">
+            {applied ? <Check className="mr-1.5 h-3.5 w-3.5" /> : <Plus className="mr-1.5 h-3.5 w-3.5" />}
+            {applied ? "Dopisano do opisu" : "Dopisz na końcu opisu sprawy"}
+          </Button>
+        )}
+        {target === "case" && !onAppendCase && (
           <Button type="button" size="sm" variant="outline" disabled={!!error || !preview.trim()}
             onClick={() => { void navigator.clipboard?.writeText(preview); setApplied(true); setTimeout(() => setApplied(false), 2000); }} data-testid="button-copy-case-template">
             {applied ? <Check className="mr-1.5 h-3.5 w-3.5" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}{applied ? "Skopiowano" : "Kopiuj tekst sprawy"}

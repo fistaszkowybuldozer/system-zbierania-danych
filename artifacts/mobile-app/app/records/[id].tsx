@@ -23,6 +23,7 @@ import {
 
 import { RecordHistoryList } from "@/components/RecordHistoryList";
 import { RecordEditModal } from "@/components/RecordEditModal";
+import { RecordCasesSection } from "@/components/CaseOrganization";
 import { ObjectValues } from "@/components/ObjectForm";
 import { useColors } from "@/hooks/useColors";
 import { canEditRecords } from "@/lib/record-edit";
@@ -264,7 +265,12 @@ export default function RecordDetailsScreen() {
           },
         ]}
       >
-        <View style={styles.sectionHeader}>
+        {record && (
+        <View style={{ marginTop: 16 }}>
+          <RecordCasesSection recordId={recordId} />
+        </View>
+      )}
+      <View style={styles.sectionHeader}>
           <Feather name="clock" size={18} color={colors.primary} />
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Historia zmian

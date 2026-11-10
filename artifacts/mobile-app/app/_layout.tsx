@@ -117,6 +117,8 @@ function RootLayoutNav() {
         <Stack.Protected guard={!!isSignedIn}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="activity" options={{ title: "Aktywność" }} />
+            <Stack.Screen name="cases/index" options={{ title: "Sprawy" }} />
+            <Stack.Screen name="cases/[id]" options={{ title: "Sprawa" }} />
             <Stack.Screen
               name="notification-settings"
               options={{ title: "Preferencje powiadomień" }}

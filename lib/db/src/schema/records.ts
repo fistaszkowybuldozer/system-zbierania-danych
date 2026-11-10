@@ -7,6 +7,7 @@ import {
   pgEnum,
   integer,
   jsonb,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -39,7 +40,7 @@ export const recordsTable = pgTable("records", {
     typeId: number; schemaVersion: number;
     values: { [key: string]: string | number | string[] | null };
   }>(),
-}, () => tenantPolicies("records", "record")).enableRLS();
+}, (t) => [uniqueIndex("records_workspace_id_unique_idx").on(t.workspaceId, t.id), ...tenantPolicies("records", "record")]).enableRLS();
 
 export const insertRecordSchema = createInsertSchema(recordsTable).omit({
   id: true,

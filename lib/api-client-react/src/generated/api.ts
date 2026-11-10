@@ -22,13 +22,23 @@ import type {
 
 import type {
   BadRequestResponse,
+  Case,
+  CaseDetail,
+  CaseInput,
+  CaseLinkInput,
+  CaseUpdate,
   ConflictResponse,
   CreateRecordBody,
   CreateReportDefinitionBody,
   CreateTagBody,
+  DeleteCaseParams,
+  DeleteFolderParams,
   EntityHistoryResponse,
   ErrorResponse,
   ExtractTextFromImageBody,
+  Folder,
+  FolderInput,
+  FolderUpdate,
   ForbiddenResponse,
   FormVersion,
   FormVersionInput,
@@ -51,6 +61,7 @@ import type {
   ObjectTypeInput,
   OcrJobDetail,
   OcrJobSummary,
+  OrganizationImpact,
   PreviewReportDefinitionBody,
   RecordBulkTagChangeInput,
   RecordBulkTagJob,
@@ -98,6 +109,1106 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getListFoldersUrl = () => {
+  return `/api/folders`;
+};
+
+export const listFolders = async (options?: RequestInit): Promise<Folder[]> => {
+  return customFetch<Folder[]>(getListFoldersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListFoldersQueryKey = () => {
+  return [`/api/folders`] as const;
+};
+
+export const getListFoldersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFolders>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFoldersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listFolders>>> = ({
+    signal,
+  }) => listFolders({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listFolders>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListFoldersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listFolders>>
+>;
+export type ListFoldersQueryError = ErrorType<unknown>;
+
+export function useListFolders<
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFolders>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListFoldersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateFolderUrl = () => {
+  return `/api/folders`;
+};
+
+export const createFolder = async (
+  folderInput: FolderInput,
+  options?: RequestInit,
+): Promise<Folder> => {
+  return customFetch<Folder>(getCreateFolderUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(folderInput),
+  });
+};
+
+export const getCreateFolderMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createFolder>>,
+    TError,
+    { data: BodyType<FolderInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createFolder>>,
+  TError,
+  { data: BodyType<FolderInput> },
+  TContext
+> => {
+  const mutationKey = ["createFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createFolder>>,
+    { data: BodyType<FolderInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createFolder(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createFolder>>
+>;
+export type CreateFolderMutationBody = BodyType<FolderInput>;
+export type CreateFolderMutationError = ErrorType<unknown>;
+
+export const useCreateFolder = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createFolder>>,
+    TError,
+    { data: BodyType<FolderInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createFolder>>,
+  TError,
+  { data: BodyType<FolderInput> },
+  TContext
+> => {
+  return useMutation(getCreateFolderMutationOptions(options));
+};
+
+export const getUpdateFolderUrl = (id: number) => {
+  return `/api/folders/${id}`;
+};
+
+export const updateFolder = async (
+  id: number,
+  folderUpdate: FolderUpdate,
+  options?: RequestInit,
+): Promise<Folder> => {
+  return customFetch<Folder>(getUpdateFolderUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(folderUpdate),
+  });
+};
+
+export const getUpdateFolderMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateFolder>>,
+    TError,
+    { id: number; data: BodyType<FolderUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateFolder>>,
+  TError,
+  { id: number; data: BodyType<FolderUpdate> },
+  TContext
+> => {
+  const mutationKey = ["updateFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateFolder>>,
+    { id: number; data: BodyType<FolderUpdate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateFolder(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateFolder>>
+>;
+export type UpdateFolderMutationBody = BodyType<FolderUpdate>;
+export type UpdateFolderMutationError = ErrorType<unknown>;
+
+export const useUpdateFolder = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateFolder>>,
+    TError,
+    { id: number; data: BodyType<FolderUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateFolder>>,
+  TError,
+  { id: number; data: BodyType<FolderUpdate> },
+  TContext
+> => {
+  return useMutation(getUpdateFolderMutationOptions(options));
+};
+
+export const getDeleteFolderUrl = (id: number, params: DeleteFolderParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/folders/${id}?${stringifiedParams}`
+    : `/api/folders/${id}`;
+};
+
+export const deleteFolder = async (
+  id: number,
+  params: DeleteFolderParams,
+  options?: RequestInit,
+): Promise<WorkspaceSuccess> => {
+  return customFetch<WorkspaceSuccess>(getDeleteFolderUrl(id, params), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteFolderMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    TError,
+    { id: number; params: DeleteFolderParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteFolder>>,
+  TError,
+  { id: number; params: DeleteFolderParams },
+  TContext
+> => {
+  const mutationKey = ["deleteFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    { id: number; params: DeleteFolderParams }
+  > = (props) => {
+    const { id, params } = props ?? {};
+
+    return deleteFolder(id, params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteFolder>>
+>;
+
+export type DeleteFolderMutationError = ErrorType<unknown>;
+
+export const useDeleteFolder = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    TError,
+    { id: number; params: DeleteFolderParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteFolder>>,
+  TError,
+  { id: number; params: DeleteFolderParams },
+  TContext
+> => {
+  return useMutation(getDeleteFolderMutationOptions(options));
+};
+
+export const getGetFolderImpactUrl = (id: number) => {
+  return `/api/folders/${id}/impact`;
+};
+
+export const getFolderImpact = async (
+  id: number,
+  options?: RequestInit,
+): Promise<OrganizationImpact> => {
+  return customFetch<OrganizationImpact>(getGetFolderImpactUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetFolderImpactQueryKey = (id: number) => {
+  return [`/api/folders/${id}/impact`] as const;
+};
+
+export const getGetFolderImpactQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFolderImpact>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFolderImpact>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetFolderImpactQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getFolderImpact>>> = ({
+    signal,
+  }) => getFolderImpact(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFolderImpact>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFolderImpactQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFolderImpact>>
+>;
+export type GetFolderImpactQueryError = ErrorType<unknown>;
+
+export function useGetFolderImpact<
+  TData = Awaited<ReturnType<typeof getFolderImpact>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFolderImpact>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFolderImpactQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getListCasesUrl = () => {
+  return `/api/cases`;
+};
+
+export const listCases = async (options?: RequestInit): Promise<Case[]> => {
+  return customFetch<Case[]>(getListCasesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListCasesQueryKey = () => {
+  return [`/api/cases`] as const;
+};
+
+export const getListCasesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCases>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listCases>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListCasesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listCases>>> = ({
+    signal,
+  }) => listCases({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCases>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListCasesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCases>>
+>;
+export type ListCasesQueryError = ErrorType<unknown>;
+
+export function useListCases<
+  TData = Awaited<ReturnType<typeof listCases>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listCases>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListCasesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateCaseUrl = () => {
+  return `/api/cases`;
+};
+
+export const createCase = async (
+  caseInput: CaseInput,
+  options?: RequestInit,
+): Promise<Case> => {
+  return customFetch<Case>(getCreateCaseUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseInput),
+  });
+};
+
+export const getCreateCaseMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createCase>>,
+    TError,
+    { data: BodyType<CaseInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createCase>>,
+  TError,
+  { data: BodyType<CaseInput> },
+  TContext
+> => {
+  const mutationKey = ["createCase"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createCase>>,
+    { data: BodyType<CaseInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createCase(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateCaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createCase>>
+>;
+export type CreateCaseMutationBody = BodyType<CaseInput>;
+export type CreateCaseMutationError = ErrorType<unknown>;
+
+export const useCreateCase = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createCase>>,
+    TError,
+    { data: BodyType<CaseInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createCase>>,
+  TError,
+  { data: BodyType<CaseInput> },
+  TContext
+> => {
+  return useMutation(getCreateCaseMutationOptions(options));
+};
+
+export const getGetCaseUrl = (id: number) => {
+  return `/api/cases/${id}`;
+};
+
+export const getCase = async (
+  id: number,
+  options?: RequestInit,
+): Promise<CaseDetail> => {
+  return customFetch<CaseDetail>(getGetCaseUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCaseQueryKey = (id: number) => {
+  return [`/api/cases/${id}`] as const;
+};
+
+export const getGetCaseQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCase>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getCase>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCaseQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCase>>> = ({
+    signal,
+  }) => getCase(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getCase>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetCaseQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCase>>
+>;
+export type GetCaseQueryError = ErrorType<unknown>;
+
+export function useGetCase<
+  TData = Awaited<ReturnType<typeof getCase>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getCase>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCaseQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getUpdateCaseUrl = (id: number) => {
+  return `/api/cases/${id}`;
+};
+
+export const updateCase = async (
+  id: number,
+  caseUpdate: CaseUpdate,
+  options?: RequestInit,
+): Promise<Case> => {
+  return customFetch<Case>(getUpdateCaseUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseUpdate),
+  });
+};
+
+export const getUpdateCaseMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateCase>>,
+    TError,
+    { id: number; data: BodyType<CaseUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateCase>>,
+  TError,
+  { id: number; data: BodyType<CaseUpdate> },
+  TContext
+> => {
+  const mutationKey = ["updateCase"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateCase>>,
+    { id: number; data: BodyType<CaseUpdate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateCase(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateCaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateCase>>
+>;
+export type UpdateCaseMutationBody = BodyType<CaseUpdate>;
+export type UpdateCaseMutationError = ErrorType<unknown>;
+
+export const useUpdateCase = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateCase>>,
+    TError,
+    { id: number; data: BodyType<CaseUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateCase>>,
+  TError,
+  { id: number; data: BodyType<CaseUpdate> },
+  TContext
+> => {
+  return useMutation(getUpdateCaseMutationOptions(options));
+};
+
+export const getDeleteCaseUrl = (id: number, params: DeleteCaseParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/cases/${id}?${stringifiedParams}`
+    : `/api/cases/${id}`;
+};
+
+export const deleteCase = async (
+  id: number,
+  params: DeleteCaseParams,
+  options?: RequestInit,
+): Promise<WorkspaceSuccess> => {
+  return customFetch<WorkspaceSuccess>(getDeleteCaseUrl(id, params), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteCaseMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteCase>>,
+    TError,
+    { id: number; params: DeleteCaseParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteCase>>,
+  TError,
+  { id: number; params: DeleteCaseParams },
+  TContext
+> => {
+  const mutationKey = ["deleteCase"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteCase>>,
+    { id: number; params: DeleteCaseParams }
+  > = (props) => {
+    const { id, params } = props ?? {};
+
+    return deleteCase(id, params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteCaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteCase>>
+>;
+
+export type DeleteCaseMutationError = ErrorType<unknown>;
+
+export const useDeleteCase = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteCase>>,
+    TError,
+    { id: number; params: DeleteCaseParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteCase>>,
+  TError,
+  { id: number; params: DeleteCaseParams },
+  TContext
+> => {
+  return useMutation(getDeleteCaseMutationOptions(options));
+};
+
+export const getGetCaseImpactUrl = (id: number) => {
+  return `/api/cases/${id}/impact`;
+};
+
+export const getCaseImpact = async (
+  id: number,
+  options?: RequestInit,
+): Promise<OrganizationImpact> => {
+  return customFetch<OrganizationImpact>(getGetCaseImpactUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCaseImpactQueryKey = (id: number) => {
+  return [`/api/cases/${id}/impact`] as const;
+};
+
+export const getGetCaseImpactQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCaseImpact>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCaseImpact>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCaseImpactQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCaseImpact>>> = ({
+    signal,
+  }) => getCaseImpact(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCaseImpact>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCaseImpactQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCaseImpact>>
+>;
+export type GetCaseImpactQueryError = ErrorType<unknown>;
+
+export function useGetCaseImpact<
+  TData = Awaited<ReturnType<typeof getCaseImpact>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCaseImpact>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCaseImpactQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getSaveCaseLinkUrl = (id: number) => {
+  return `/api/cases/${id}/links`;
+};
+
+export const saveCaseLink = async (
+  id: number,
+  caseLinkInput: CaseLinkInput,
+  options?: RequestInit,
+): Promise<WorkspaceSuccess> => {
+  return customFetch<WorkspaceSuccess>(getSaveCaseLinkUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseLinkInput),
+  });
+};
+
+export const getSaveCaseLinkMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveCaseLink>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveCaseLink>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  const mutationKey = ["saveCaseLink"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveCaseLink>>,
+    { id: number; data: BodyType<CaseLinkInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return saveCaseLink(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveCaseLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveCaseLink>>
+>;
+export type SaveCaseLinkMutationBody = BodyType<CaseLinkInput>;
+export type SaveCaseLinkMutationError = ErrorType<unknown>;
+
+export const useSaveCaseLink = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveCaseLink>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveCaseLink>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  return useMutation(getSaveCaseLinkMutationOptions(options));
+};
+
+export const getRemoveCaseLinkUrl = (id: number) => {
+  return `/api/cases/${id}/links`;
+};
+
+export const removeCaseLink = async (
+  id: number,
+  caseLinkInput: CaseLinkInput,
+  options?: RequestInit,
+): Promise<WorkspaceSuccess> => {
+  return customFetch<WorkspaceSuccess>(getRemoveCaseLinkUrl(id), {
+    ...options,
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseLinkInput),
+  });
+};
+
+export const getRemoveCaseLinkMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeCaseLink>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof removeCaseLink>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  const mutationKey = ["removeCaseLink"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof removeCaseLink>>,
+    { id: number; data: BodyType<CaseLinkInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return removeCaseLink(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RemoveCaseLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof removeCaseLink>>
+>;
+export type RemoveCaseLinkMutationBody = BodyType<CaseLinkInput>;
+export type RemoveCaseLinkMutationError = ErrorType<unknown>;
+
+export const useRemoveCaseLink = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeCaseLink>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof removeCaseLink>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  return useMutation(getRemoveCaseLinkMutationOptions(options));
+};
+
+export const getListRecordCasesUrl = (id: number) => {
+  return `/api/records/${id}/cases`;
+};
+
+export const listRecordCases = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Case[]> => {
+  return customFetch<Case[]>(getListRecordCasesUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListRecordCasesQueryKey = (id: number) => {
+  return [`/api/records/${id}/cases`] as const;
+};
+
+export const getListRecordCasesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRecordCases>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listRecordCases>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListRecordCasesQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listRecordCases>>> = ({
+    signal,
+  }) => listRecordCases(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRecordCases>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRecordCasesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRecordCases>>
+>;
+export type ListRecordCasesQueryError = ErrorType<unknown>;
+
+export function useListRecordCases<
+  TData = Awaited<ReturnType<typeof listRecordCases>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listRecordCases>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRecordCasesQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 export const getListObjectTypesUrl = () => {
   return `/api/object-types`;

@@ -56,6 +56,15 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 - **Kryteria:** wartości i numer wersji przetrwały restart; nowe wersje nie zmieniają starych obiektów; żaden skrypt nie wykonuje się; daty kalendarzowe nie przesuwają dnia, termin zachowuje chwilę i strefę; wymagane pola i opcje są walidowane; kolejka nie zmienia klucza po niepewnej próbie zapisu; konta i przestrzenie nie dzielą szkiców.
 - **Automatyzacja:** wspólna walidacja, testy API, kolejka offline i test formularzy w Chromium nie zastępują sprawdzenia natywnych pickerów, klawiatury i magazynu na urządzeniu.
 
+### Foldery, sprawy i powiązania rekordów
+
+- **Status:** oczekuje na gotowość użytkownika; nie uruchamiano testów na telefonach.
+- **Platformy:** fizyczne iOS i Android, Expo Go.
+- **Warunki:** operator, administrator i odbiorca w tej samej przestrzeni; druga przestrzeń z innymi danymi; co najmniej 25 rekordów (więcej niż jedna strona), w tym rekordy z typem obiektu i bez; typ obiektu z szablonem sprawy oraz wycofana starsza wersja.
+- **Instrukcja:** na liście rekordów otwórz Sprawy (`open-cases`). Utwórz folder, podfolder, zmień nazwę i przenieś podfolder (`folder-actions-*`). Zarchiwizuj folder; przed potwierdzeniem sprawdź komunikat i liczby z serwera (`impact-preview`), potem przywróć. Spróbuj usunąć niepusty folder (przycisk zablokowany lub odrzucenie), przenieś zawartość i usuń pusty. Utwórz sprawę z formularzem: opis wypełnia się z szablonu; wpisz własny opis i zmień pola — opis nie może zostać nadpisany (`case-template-blocked`), dopisanie z podglądu zachowuje tekst. Powiąż rekordy z drugiej strony wyboru (`picker-next`) jako dokument i obiekt; obiekt niedostępny dla rekordu bez typu. Otwórz rekord i sprawdź sekcję `record-cases` oraz przejście do sprawy. Zarchiwizuj sprawę (powiązania zostają), przywróć, usuń. W web zmień sprawę podczas edycji mobilnej i zapisz na telefonie (konflikt 409 wczytuje aktualny formularz). Edytuj sprawę przypiętą do wycofanej wersji formularza. Przełącz przestrzeń w trakcie edycji. Jako odbiorca sprawdź brak przycisków edycji.
+- **Kryteria:** brak kopiowania plików; liczby i komunikat skutków widoczne przed potwierdzeniem; brak liczników ukrytych powiązań; ręczny opis nigdy nie jest nadpisany; konflikt nie nadpisuje cudzej zmiany; po przełączeniu przestrzeni brak danych i szkicu formularza z poprzedniej; klawiatura nie zasłania pól opisu i notatek; czytnik ekranu odczytuje etykiety przycisków.
+- **Automatyzacja:** testy czystych funkcji (`artifacts/web-app/src/lib/cases.test.ts`) i API nie zastępują sprawdzenia natywnych arkuszy, klawiatury i nawigacji.
+
 ## Zasada dodawania kolejnych testów
 
 ### Przestrzenie, role i cofnięty dostęp

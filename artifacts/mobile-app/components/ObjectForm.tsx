@@ -9,9 +9,11 @@ import { NumericFormInput } from "./NumericFormInput";
 
 export type ObjectFormDraft = { typedObject: TypedObject | null; formDefinition: FormDefinition | null };
 export const emptyObjectForm: ObjectFormDraft = { typedObject: null, formDefinition: null };
-export function ObjectForm({ value, onChange, onAppend, disabled, pinned = false }: {
+export function ObjectForm({ value, onChange, onAppend, disabled, pinned = false, templateTarget = "record" }: {
   value: ObjectFormDraft; onChange: (value: ObjectFormDraft) => void;
   onAppend: (text: string) => void; disabled?: boolean; pinned?: boolean;
+  /** Which template the preview renders; "case" appends to a case description. */
+  templateTarget?: "record" | "case";
 }) {
   const colors = useColors();
   const query = useListObjectTypes();
@@ -44,8 +46,8 @@ export function ObjectForm({ value, onChange, onAppend, disabled, pinned = false
     {value.typedObject && definition && <FormFields definition={definition} values={value.typedObject.values} disabled={disabled} onChange={(values) =>
       onChange({ typedObject: { ...value.typedObject!, values }, formDefinition: definition })
     } />}
-    {definition?.recordTemplate && value.typedObject && <TouchableOpacity accessibilityRole="button" disabled={disabled} testID="object-template-preview" onPress={() => {
-      try { setPreview(renderTemplate(definition, value.typedObject!.values, "record")); setTemplateError(""); }
+    {(templateTarget === "case" ? definition?.caseTemplate : definition?.recordTemplate) && value.typedObject && <TouchableOpacity accessibilityRole="button" disabled={disabled} testID="object-template-preview" onPress={() => {
+      try { setPreview(renderTemplate(definition!, value.typedObject!.values, templateTarget)); setTemplateError(""); }
       catch (error) { setTemplateError((error as Error).message); }
     }}><Text style={{ color: colors.primary, paddingVertical: 12 }}>Podgląd szablonu opisu</Text></TouchableOpacity>}
     {!!templateError && <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{templateError}</Text>}
@@ -53,7 +55,7 @@ export function ObjectForm({ value, onChange, onAppend, disabled, pinned = false
       <Text style={{ color: colors.text }}>{preview || "Pusty szablon"}</Text>
       <Text style={{ color: colors.mutedForeground }}>Dopisanie zachowa dotychczasową treść.</Text>
       <TouchableOpacity accessibilityRole="button" disabled={disabled} testID="object-template-append" onPress={() => { onAppend(preview); setPreview(null); }}>
-        <Text style={{ color: colors.primary, paddingVertical: 12 }}>Dopisz do treści</Text>
+        <Text style={{ color: colors.primary, paddingVertical: 12 }}>{templateTarget === "case" ? "Dopisz do opisu sprawy" : "Dopisz do treści"}</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" onPress={() => setPreview(null)}><Text style={{ color: colors.primary }}>Anuluj</Text></TouchableOpacity>
     </View>}

@@ -24,6 +24,7 @@ import ObjectTypesAdmin from "@/pages/admin/object-types";
 import NotFound from "@/pages/not-found";
 import NotificationSettings from "@/pages/notification-settings";
 import WorkspacesManage from "@/pages/workspaces";
+import CasesPage from "@/pages/cases";
 import { WorkspaceProvider, useWorkspace } from "@/lib/workspace-context";
 
 const queryClient = new QueryClient();
@@ -273,6 +274,15 @@ function Router() {
       </Route>
       <Route path="/records">
         <ProtectedRoute component={RecordsList} />
+      </Route>
+      <Route path="/cases/new">
+        <ProtectedRoute component={CasesPage} />
+      </Route>
+      <Route path="/cases/:id">
+        <ProtectedRoute component={CasesPage} />
+      </Route>
+      <Route path="/cases">
+        <ProtectedRoute component={CasesPage} />
       </Route>
       <Route path="/reports">
         <ProtectedRoute component={ReportsList} />
