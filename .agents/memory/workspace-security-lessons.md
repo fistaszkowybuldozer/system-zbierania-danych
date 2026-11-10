@@ -21,3 +21,9 @@ Development setup guards must distinguish the platform environment from an actua
 
 **How to apply:** check application production/deployment markers and positive workspace context before any schema mutation, preserve the same checks on grants, and never reset inherited markers to bypass them. Verify the database target independently before setup.
 
+Row-locking reads also require the relevant UPDATE policy, even when the application only intends to read a definition.
+
+**Why:** PostgreSQL filtered administrator-managed definitions out of an operator's `SELECT FOR SHARE`, although a plain SELECT was allowed. This can make valid forms appear unavailable.
+
+**How to apply:** when reading shared configuration with stricter write permissions, check the RLS effects of locks before adding them. Do not widen write policies just to make validation reads succeed.
+

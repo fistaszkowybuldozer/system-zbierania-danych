@@ -136,6 +136,8 @@ function makeHarness() {
     "@expo/vector-icons": { Feather: "Feather" },
     "@/components/TagPicker": { TagPicker: tagPicker },
     "@/components/RecordLocationInput": { RecordLocationInput: load("components/RecordLocationInput.tsx", {}).RecordLocationInput },
+    "@/components/ObjectForm": { ObjectForm: "ObjectForm" },
+    "@workspace/api-client-react/forms": { validateValues: () => {} },
   }).FailedRecordEditor;
 
   function visit(node, keyPath) {

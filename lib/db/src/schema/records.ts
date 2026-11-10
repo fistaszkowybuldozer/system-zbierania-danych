@@ -6,6 +6,7 @@ import {
   timestamp,
   pgEnum,
   integer,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -34,6 +35,10 @@ export const recordsTable = pgTable("records", {
     .notNull()
     .defaultNow(),
   version: integer("version").notNull().default(1),
+  typedObject: jsonb("typed_object").$type<{
+    typeId: number; schemaVersion: number;
+    values: { [key: string]: string | number | string[] | null };
+  }>(),
 }, () => tenantPolicies("records", "record")).enableRLS();
 
 export const insertRecordSchema = createInsertSchema(recordsTable).omit({

@@ -40,6 +40,7 @@ export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
   }
   if (changes.content) details.push("Zmieniono treść");
   if (changes.location) details.push(`Lokalizacja: „${changes.location.from || "Nie podano"}” → „${changes.location.to || "Nie podano"}”`);
+  if (changes.typedObject) details.push(`Pola obiektu: ${changes.typedObject.from || "Brak"} → ${changes.typedObject.to || "Brak"}`);
   if (changes.tags?.added.length) {
     details.push(`Dodano tagi: ${changes.tags.added.join(", ")}`);
   }

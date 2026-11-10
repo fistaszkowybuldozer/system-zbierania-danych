@@ -4,7 +4,8 @@ GRANT USAGE ON SCHEMA public TO workspace_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   records, tags, record_tags, record_history, record_creation_idempotency,
   record_source_attachments, entity_history, report_definitions, record_views,
-  ocr_jobs, bulk_tag_jobs, bulk_tag_job_records, push_devices TO workspace_runtime;
+  ocr_jobs, bulk_tag_jobs, bulk_tag_job_records, push_devices,
+  object_types, object_type_versions TO workspace_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO workspace_runtime;
 GRANT SELECT ON users, roles, workspaces, workspace_members, workspace_groups, workspace_access_rules TO workspace_runtime;
 GRANT UPDATE (notifications_read_at, notifications_on_created, notifications_on_updated,

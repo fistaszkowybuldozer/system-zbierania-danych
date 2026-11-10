@@ -79,6 +79,8 @@ function createEditorHarness({ mutateAsync, record = baseRecord }) {
   }).outputText;
   const editorModule = { exports: {} };
   const dependencies = {
+    "@/components/ObjectForm": { ObjectForm: "ObjectForm" },
+    "@workspace/api-client-react/forms": { validateValues: () => {} },
     "@expo/vector-icons": { Feather: "Feather" },
     "@workspace/api-client-react": {
       getGetRecordHistoryQueryKey: (id) => ["/history", id],

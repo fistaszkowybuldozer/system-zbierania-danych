@@ -12,6 +12,7 @@ import {
   Building2,
   ShieldAlert,
   RefreshCw,
+  Layers,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -139,6 +140,10 @@ export function Layout({ children, requireWorkspace = true }: LayoutProps) {
 
   if (ws.role === "administrator" || ws.role === "operator") {
     navigation.push({ name: "Tagi", href: "/tags", icon: Tags });
+  }
+
+  if (ws.role === "administrator") {
+    navigation.push({ name: "Typy obiektów", href: "/admin/object-types", icon: Layers });
   }
 
   if (ws.role === "administrator" || ws.globalAdministrator) {

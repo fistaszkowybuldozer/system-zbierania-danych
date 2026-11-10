@@ -25,6 +25,7 @@ const storageLocks = new WeakMap<Storage, Map<string, Promise<unknown>>>();
 const activeUploads = new WeakMap<Storage, Map<string, Set<string>>>();
 
 function validateData(data: CreateRecordBody): CreateRecordBody {
+  validateTypedPayload(data?.typedObject);
   if (!data || typeof data !== "object" ||
       typeof data.title !== "string" || data.title.trim().length < 1 || data.title.length > 500 ||
       typeof data.content !== "string" || data.source !== "mobile" ||
@@ -35,10 +36,24 @@ function validateData(data: CreateRecordBody): CreateRecordBody {
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.attachmentId))) {
     throw new Error("Sprawdź tytuł (1–500 znaków), treść i poprawne identyfikatory tagów.");
   }
-  return { ...data, tagIds: [...data.tagIds] };
+  return JSON.parse(JSON.stringify({ ...data, tagIds: [...data.tagIds] }));
+}
+
+function validateTypedPayload(value: CreateRecordBody["typedObject"]) {
+  if (value === undefined) return;
+  if (!value || !Number.isInteger(value.typeId) || value.typeId <= 0 ||
+      !Number.isInteger(value.schemaVersion) || value.schemaVersion <= 0 ||
+      !value.values || typeof value.values !== "object" || Array.isArray(value.values) ||
+      Object.entries(value.values).some(([key, v]) => !/^[a-z][a-z0-9_]{0,63}$/.test(key) ||
+        ["constructor", "prototype", "__proto__"].includes(key) ||
+        !(v === null || typeof v === "string" || (typeof v === "number" && Number.isFinite(v)) ||
+          (Array.isArray(v) && v.every((item) => typeof item === "string")))) ||
+      JSON.stringify(value).length > 250000)
+    throw new Error("Nieprawidłowe pola lub wersja formularza. Wartości zachowano.");
 }
 
 function sameData(a: CreateRecordBody, b: CreateRecordBody) {
+  if (JSON.stringify(a.typedObject) !== JSON.stringify(b.typedObject)) return false;
   if (a.title !== b.title || a.content !== b.content || a.source !== b.source) return false;
   if (a.attachmentId !== b.attachmentId) return false;
   if (a.location !== b.location) return false;
@@ -64,6 +79,7 @@ function parseRecords(raw: string | null): OfflineRecord[] {
     (item.requestInFlight !== undefined && typeof item.requestInFlight !== "boolean") ||
     (item.uncertain !== undefined && typeof item.uncertain !== "boolean")
   )) throw new Error("Nie można odczytać zapisanych rekordów. Nie nadpisano danych.");
+  for (const item of items) validateTypedPayload(item.data.typedObject);
   return items;
 }
 

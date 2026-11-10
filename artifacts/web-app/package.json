@@ -8,7 +8,8 @@
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:csv-import": "node --experimental-strip-types --test src/lib/record-csv-import.test.ts"
+    "test:csv-import": "node --experimental-strip-types --test src/lib/record-csv-import.test.ts",
+    "test:forms": "node --experimental-strip-types --test ../../lib/api-client-react/src/forms.test.ts && node tests/forms-browser.mjs"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",

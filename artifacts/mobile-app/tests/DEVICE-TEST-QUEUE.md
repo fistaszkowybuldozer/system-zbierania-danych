@@ -47,6 +47,15 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 - **Instrukcja:** jako operator dodaj lokalizację ręcznie i po skanowaniu; uruchom aplikację ponownie offline, a następnie zsynchronizuj. Otwórz rekord w obu aplikacjach. Zmień i wyczyść opis, porównaj historię. Zmień rekord w web podczas edycji mobilnej i sprawdź konflikt oraz oba sposoby jego rozwiązania. Powtórz edycję jako administrator; jako odbiorca sprawdź brak możliwości edycji.
 - **Kryteria:** identyczny opis po restarcie i synchronizacji, jeden rekord na zapis, historia wartości przed/po, brak cichego nadpisania konfliktu. Tekst `<b>USB</b>` i `file:///USB/folder` pozostaje tekstem, bez otwierania plików.
 
+### Wersjonowane formularze i formatowane pola
+
+- **Status:** oczekuje na gotowość użytkownika; nie uruchamiano testów na telefonach.
+- **Platformy:** fizyczne iOS i Android, Expo Go.
+- **Warunki:** administrator publikuje typ zawierający tekst, liczbę, textarea, select, multiselect, datę, termin i tekst formatowany; operator ma dostęp do tej samej przestrzeni.
+- **Instrukcja:** wypełnij formularz mobilny, sprawdź natywne pickery i formatowanie, podejrzyj i dopisz szablon bez utraty istniejącego opisu. Przejdź offline, zamknij aplikację, otwórz szkic i zapisz go do kolejki. W web opublikuj wersję bez jednego pola. Zsynchronizuj stary szkic, otwórz i edytuj rekord. Powtórz po wycofaniu starej wersji (nowy zapis ma pozostać w kolejce z błędem; istniejący rekord pozostaje edytowalny). Wprowadź konflikt edycji w web; sprawdź zachowanie pól przy wczytaniu aktualnej wersji i ponownym zastosowaniu szkicu.
+- **Kryteria:** wartości i numer wersji przetrwały restart; nowe wersje nie zmieniają starych obiektów; żaden skrypt nie wykonuje się; daty kalendarzowe nie przesuwają dnia, termin zachowuje chwilę i strefę; wymagane pola i opcje są walidowane; kolejka nie zmienia klucza po niepewnej próbie zapisu; konta i przestrzenie nie dzielą szkiców.
+- **Automatyzacja:** wspólna walidacja, testy API, kolejka offline i test formularzy w Chromium nie zastępują sprawdzenia natywnych pickerów, klawiatury i magazynu na urządzeniu.
+
 ## Zasada dodawania kolejnych testów
 
 ### Przestrzenie, role i cofnięty dostęp

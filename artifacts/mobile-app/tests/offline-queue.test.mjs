@@ -22,6 +22,28 @@ const queue = async (store, key = "account-a") => {
   await q.load(); return q;
 };
 
+test("typed values and pinned version survive queue reload, uncertain retries and safe edits", async () => {
+  const s = storage(); const q = await queue(s);
+  const data = { ...record("typed").data, typedObject: { typeId: 2, schemaVersion: 3, values: { count: 0, text: "<script>x</script>", choices: ["a", "b"] } } };
+  await q.enqueue({ ...record("typed"), data });
+  data.typedObject.values.count = 100;
+  const restored = await queue(s);
+  assert.equal(restored.items[0].data.typedObject.values.count, 0);
+  await assert.rejects(restored.sync(async () => { throw new TypeError("lost response"); }, () => true));
+  const restarted = await queue(s);
+  let sent;
+  await restarted.sync(async (item) => { sent = item; }, () => true);
+  assert.equal(sent.id, "typed");
+  assert.equal(sent.data.typedObject.schemaVersion, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.data.typedObject.values)), { count: 0, text: "<script>x</script>", choices: ["a", "b"] });
+  await q.enqueue({ ...record("editable"), data });
+  await q.sync(async () => { throw { status: 400 }; }, () => true);
+  await q.edit("editable", { ...data, typedObject: { ...data.typedObject, values: { count: 5 } } }, "changed-fields");
+  assert.equal(q.items[0].id, "changed-fields");
+  assert.equal(q.items[0].data.typedObject.values.count, 5);
+  assert.throws(() => q.enqueue({ ...record("invalid-type"), data: { ...data, typedObject: { ...data.typedObject, schemaVersion: 0 } } }));
+});
+
 test("offline enqueue survives restart and isolates accounts", async () => {
   const s = storage(); const q = await queue(s);
   await q.enqueue(record("a"));

@@ -14,8 +14,13 @@ import {
    getListTagsQueryKey,
    getGetRecordHistoryQueryKey,
    getListNotificationsQueryKey,
-   type RecordWithTags
+   type RecordWithTags,
+   type ObjectType,
+   useListObjectTypes,
 } from "@workspace/api-client-react";
+import { validateValues } from "@workspace/api-client-react/forms";
+import { RecordTypedSection, findDefinition } from "@/components/record-typed-section";
+import { TypedValuesView, VersionBadge, appendText, isTypedDraft, pickKnownValues, type TypedDraft } from "@/components/typed-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +49,19 @@ import { RecordHistorySection } from "@/components/record-history-section";
 import { RecordSourcePreview } from "@/components/record-source-preview";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
 
+function typedFromRecord(r: RecordWithTags, types: ObjectType[] | undefined): TypedDraft | null {
+  const t = r.typedObject;
+  if (!t) return null;
+  const found = findDefinition(types, t.typeId, t.schemaVersion);
+  return {
+    typeId: t.typeId,
+    schemaVersion: t.schemaVersion,
+    typeName: found.type?.name ?? `Typ #${t.typeId}`,
+    values: t.values,
+    definition: found.version?.definition ?? null,
+  };
+}
+
 export default function RecordEdit() {
   const { id } = useParams();
   return <RecordEditForm key={id} />;
@@ -59,8 +77,13 @@ function RecordEditForm() {
 
   const savedDraft = useScopedDraft(`edit-record:${id}`, {
     title: "", content: "", location: "", selectedTagIds: [] as number[], expectedVersion: null as number | null,
+    typed: null as TypedDraft | null,
   });
   const { title, content, location, selectedTagIds, expectedVersion } = savedDraft.draft;
+  const typed = isTypedDraft(savedDraft.draft.typed) ? savedDraft.draft.typed : null;
+  const setTyped = (value: TypedDraft | null) => savedDraft.setDraft((d) => ({ ...d, typed: value }));
+  const [showTypedErrors, setShowTypedErrors] = useState(false);
+  const objectTypes = useListObjectTypes();
   const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
   const setContent = (value: string) => savedDraft.setDraft((d) => ({ ...d, content: value }));
   const setStorageLocation = (value: string) => savedDraft.setDraft((d) => ({ ...d, location: value }));
@@ -85,10 +108,42 @@ function RecordEditForm() {
       if (expectedVersion === null) savedDraft.setDraft({
         title: record.title, content: record.content, location: record.location ?? "",
         selectedTagIds: record.tags.map((t) => t.id), expectedVersion: record.version,
+        typed: typedFromRecord(record, objectTypes.data),
       });
       setConflictRecord(null);
     }
   }, [id, record]);
+
+  // Older drafts saved before typed objects existed: adopt the record's pinned values.
+  useEffect(() => {
+    if (!record?.typedObject) return;
+    savedDraft.setDraft((d) => (d.typed ? d : { ...d, typed: typedFromRecord(record, objectTypes.data) }));
+  }, [record]);
+
+  // Backfill the definition snapshot once types arrive; never touches values.
+  useEffect(() => {
+    const types = objectTypes.data;
+    if (!types) return;
+    savedDraft.setDraft((d) => {
+      const t = isTypedDraft(d.typed) ? d.typed : null;
+      if (!t || t.definition) return d;
+      const found = findDefinition(types, t.typeId, t.schemaVersion);
+      if (!found.version) return d;
+      return { ...d, typed: { ...t, typeName: found.type?.name ?? t.typeName, definition: found.version.definition } };
+    });
+  }, [objectTypes.data]);
+
+  const buildTypedObject = (): { ok: true; value?: { typeId: number; schemaVersion: number; values: Record<string, string | number | string[] | null> } } | { ok: false } => {
+    if (!typed || !typed.definition) return { ok: true };
+    try {
+      const values = validateValues(typed.definition, pickKnownValues(typed.definition, typed.values));
+      return { ok: true, value: { typeId: typed.typeId, schemaVersion: typed.schemaVersion, values } };
+    } catch (err) {
+      setShowTypedErrors(true);
+      toast({ title: "Popraw pola formularza", description: err instanceof Error ? err.message : "Nieprawidłowe wartości.", variant: "destructive" });
+      return { ok: false };
+    }
+  };
 
   const toggleTag = (tagId: number) => {
     setSelectedTagIds((prev) =>
@@ -117,10 +172,15 @@ function RecordEditForm() {
       return;
     }
     if (expectedVersion === null) return;
+    const built = buildTypedObject();
+    if (!built.ok) return;
 
     const saveDraft = async (version: number) => updateRecord.mutateAsync({
       id,
-      data: { expectedVersion: version, title, content, location: location || null, tagIds: selectedTagIds },
+      data: {
+        expectedVersion: version, title, content, location: location || null, tagIds: selectedTagIds,
+        ...(built.value ? { typedObject: built.value } : {}),
+      },
     });
     try {
       await saveDraft(expectedVersion);
@@ -157,11 +217,15 @@ function RecordEditForm() {
     setStorageLocation(conflictRecord.location ?? "");
     setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
     setExpectedVersion(conflictRecord.version);
+    setTyped(typedFromRecord(conflictRecord, objectTypes.data));
+    setShowTypedErrors(false);
     setConflictRecord(null);
   };
 
   const reapplyDraftToConflictVersion = async () => {
     if (!conflictRecord) return;
+    const built = buildTypedObject();
+    if (!built.ok) return;
     const versionToApply = conflictRecord.version;
     setExpectedVersion(versionToApply);
     try {
@@ -173,6 +237,7 @@ function RecordEditForm() {
           content,
           location: location || null,
           tagIds: selectedTagIds,
+          ...(built.value ? { typedObject: built.value } : {}),
         },
       });
       savedDraft.clear();
@@ -232,6 +297,13 @@ function RecordEditForm() {
     </div>;
   }
 
+  const viewerTyped = typedFromRecord(record, objectTypes.data);
+  const conflictTyped = conflictRecord ? typedFromRecord(conflictRecord, objectTypes.data) : null;
+  const schemaDiffers = !!conflictRecord && (
+    (conflictRecord.typedObject?.typeId ?? null) !== (typed?.typeId ?? record.typedObject?.typeId ?? null) ||
+    (conflictRecord.typedObject?.schemaVersion ?? null) !== (typed?.schemaVersion ?? record.typedObject?.schemaVersion ?? null)
+  );
+
   const canEdit = me?.role === "administrator" || me?.role === "operator";
   const canDelete = me?.role === "administrator";
 
@@ -258,6 +330,17 @@ function RecordEditForm() {
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tytuł</p>
               <p className="text-base font-medium">{record.title}</p>
             </div>
+
+            {viewerTyped && (
+              <div className="space-y-3 rounded-lg border bg-primary/[0.03] p-4" data-testid="view-typed-object">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-sm">{viewerTyped.typeName}</span>
+                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono">v{viewerTyped.schemaVersion}</span>
+                  {(() => { const v = findDefinition(objectTypes.data, viewerTyped.typeId, viewerTyped.schemaVersion).version; return v ? <VersionBadge status={v.status} /> : null; })()}
+                </div>
+                <TypedValuesView definition={viewerTyped.definition} values={viewerTyped.values} />
+              </div>
+            )}
 
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Treść</p>
@@ -362,6 +445,12 @@ function RecordEditForm() {
                         {conflictRecord.content || "Brak treści"}
                       </p>
                     </div>
+                    {conflictTyped && (
+                      <div className="border-t pt-2">
+                        <p className="font-medium">Pola: {conflictTyped.typeName} v{conflictTyped.schemaVersion}</p>
+                        <TypedValuesView definition={conflictTyped.definition} values={conflictTyped.values} />
+                      </div>
+                    )}
                     <p>
                       <span className="font-medium">Tagi: </span>
                       {conflictRecord.tags.length > 0
@@ -378,13 +467,19 @@ function RecordEditForm() {
                     >
                       Odrzuć szkic i wczytaj aktualną wersję
                     </Button>
-                    <Button
-                      type="button"
-                      onClick={reapplyDraftToConflictVersion}
-                      disabled={updateRecord.isPending}
-                    >
-                      Ponownie zastosuj mój szkic
-                    </Button>
+                    {schemaDiffers ? (
+                      <p className="basis-full text-xs">
+                        Aktualna wersja rekordu używa innego typu lub wersji formularza. Konwersja schematu nie jest możliwa i nie odbywa się automatycznie — wczytaj aktualną wersję i kontynuuj edycję przypiętej wersji.
+                      </p>
+                    ) : (
+                      <Button
+                        type="button"
+                        onClick={() => void reapplyDraftToConflictVersion()}
+                        disabled={updateRecord.isPending}
+                      >
+                        Ponownie zastosuj mój szkic
+                      </Button>
+                    )}
                   </div>
                 </AlertDescription>
               </Alert>
@@ -393,6 +488,19 @@ function RecordEditForm() {
               recordId={id}
               hasSourceDocument={record.hasSourceDocument}
             />
+            {(typed || record.typedObject) && (
+              <RecordTypedSection
+                mode="edit"
+                typed={typed}
+                onChange={setTyped}
+                types={objectTypes.data}
+                typesLoading={objectTypes.isLoading}
+                typesError={!!objectTypes.error}
+                onRetryTypes={() => void objectTypes.refetch()}
+                onAppendContent={(text) => savedDraft.setDraft((d) => ({ ...d, content: appendText(d.content, text) }))}
+                showErrors={showTypedErrors}
+              />
+            )}
             <div className="space-y-2">
               <Label htmlFor="title">Tytuł</Label>
               <Input

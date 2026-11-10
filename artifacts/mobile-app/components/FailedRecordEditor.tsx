@@ -6,6 +6,8 @@ import { TagPicker } from "@/components/TagPicker";
 import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import type { OfflineRecord } from "@/lib/offline-queue";
+import { ObjectForm, type ObjectFormDraft } from "@/components/ObjectForm";
+import { validateValues } from "@workspace/api-client-react/forms";
 
 type Props = {
   record: OfflineRecord;
@@ -25,6 +27,7 @@ export function FailedRecordEditor({ record, tags, tagsError, tagsLoading, retry
   const [content, setContent] = useState(record.data.content ?? "");
   const [location, setLocation] = useState(record.data.location ?? "");
   const [selected, setSelected] = useState<number[]>([...(record.data.tagIds ?? [])]);
+  const [objectForm, setObjectForm] = useState<ObjectFormDraft>({ typedObject: record.data.typedObject ?? null, formDefinition: null });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -36,11 +39,17 @@ export function FailedRecordEditor({ record, tags, tagsError, tagsLoading, retry
   const save = async () => {
     if (savingRef.current) return;
     if (!title.trim()) { setError("Tytuł jest wymagany."); return; }
+    if (objectForm.typedObject && objectForm.formDefinition) {
+      try { validateValues(objectForm.formDefinition, objectForm.typedObject.values); }
+      catch (error) { setError((error as Error).message); return; }
+    }
     savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
-      await edit(record.id, { ...record.data, title, content, ...(location === (record.data.location ?? "") ? {} : { location: location || null }), tagIds: selected });
+      await edit(record.id, { ...record.data, title, content, ...(location === (record.data.location ?? "") ? {} : { location: location || null }), tagIds: selected,
+        ...(objectForm.typedObject ? { typedObject: objectForm.typedObject } : {}),
+      });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Nie udało się zapisać zmian. Spróbuj ponownie.");
@@ -61,6 +70,8 @@ export function FailedRecordEditor({ record, tags, tagsError, tagsLoading, retry
           <Text style={[styles.label, { color: colors.text }]}>Treść</Text>
           <TextInput testID="offline-edit-content" accessibilityLabel="Treść rekordu" value={content} onChangeText={setContent} editable={!saving} multiline textAlignVertical="top" style={[inputStyle, styles.content]} />
           <RecordLocationInput value={location} onChange={setLocation} disabled={saving} testID="offline-edit-location" />
+          {record.data.typedObject && <ObjectForm value={objectForm} pinned disabled={saving} onChange={setObjectForm}
+            onAppend={(text) => setContent(content ? `${content}\n\n${text}` : text)} />}
           <Text style={[styles.label, { color: colors.text }]}>Tagi</Text>
           {(tagsError || tagsLoading || missingTags.length > 0) && (
             <View style={styles.section}>

@@ -26,6 +26,7 @@ export type RecordChangeSet = {
   title?: { from: string; to: string };
   content?: { from: string; to: string };
   location?: { from: string; to: string };
+  typedObject?: { from: string; to: string };
   tags?: { added: string[]; removed: string[] };
 };
 

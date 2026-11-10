@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { FormInputError } from "./lib/object-forms";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
@@ -74,6 +75,10 @@ app.use(
 
 app.use("/api", router);
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (error instanceof FormInputError) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
   const cause = (error as { cause?: { code?: string }; code?: string })?.cause ?? error as { code?: string };
   const denied = cause?.code === "42501";
   req.log.error({ code: cause?.code ?? "request_failed" }, "API request failed");

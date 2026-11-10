@@ -36,6 +36,7 @@ export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
   if (!changes) return [];
   const details: string[] = [];
   if (changes.location) details.push(`Lokalizacja: „${changes.location.from || "Nie podano"}” → „${changes.location.to || "Nie podano"}”`);
+  if (changes.typedObject) details.push(`Pola obiektu: ${changes.typedObject.from || "Brak"} → ${changes.typedObject.to || "Brak"}`);
   if (changes.title) {
     details.push(
       `Tytuł zmieniony z „${changes.title.from}” na „${changes.title.to}”`,

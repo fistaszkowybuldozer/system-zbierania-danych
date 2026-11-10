@@ -20,6 +20,7 @@ import RecordEdit from "@/pages/records/edit";
 import ReportsList from "@/pages/reports";
 import TagsManage from "@/pages/tags";
 import UsersManage from "@/pages/admin/users";
+import ObjectTypesAdmin from "@/pages/admin/object-types";
 import NotFound from "@/pages/not-found";
 import NotificationSettings from "@/pages/notification-settings";
 import WorkspacesManage from "@/pages/workspaces";
@@ -281,6 +282,9 @@ function Router() {
       </Route>
       <Route path="/tags">
         <RoleProtectedRoute component={TagsManage} allowedRoles={["administrator", "operator"]} />
+      </Route>
+      <Route path="/admin/object-types">
+        <RoleProtectedRoute component={ObjectTypesAdmin} allowedRoles={["administrator"]} />
       </Route>
       <Route path="/admin/users">
         <GlobalAdminRoute component={UsersManage} />

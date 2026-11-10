@@ -32,6 +32,84 @@ tags:
     description: Activity feed and unread notifications
 
 paths:
+  /object-types:
+    get:
+      operationId: listObjectTypes
+      tags: [records]
+      responses:
+        "200":
+          description: Types and immutable published form versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ObjectType" }
+    post:
+      operationId: createObjectType
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ObjectTypeInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ObjectType" }
+  /object-types/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      operationId: updateObjectType
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ObjectTypeInput" }
+      responses:
+        "200":
+          description: Updated metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ObjectType" }
+  /object-types/{id}/versions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: saveObjectTypeVersion
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FormVersionInput" }
+      responses:
+        "201":
+          description: New immutable version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FormVersion" }
+  /object-types/{id}/versions/{version}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: version, in: path, required: true, schema: { type: integer } }
+    put:
+      operationId: setObjectTypeVersionStatus
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FormVersionStatusInput" }
+      responses:
+        "200":
+          description: Changed publication status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FormVersion" }
   /workspaces:
     get:
       operationId: listWorkspaces
@@ -1450,6 +1528,75 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    FieldValue:
+      oneOf:
+        - { type: string }
+        - { type: number }
+        - { type: array, items: { type: string } }
+        - { type: "null" }
+    FormValues:
+      type: object
+      additionalProperties: { $ref: "#/components/schemas/FieldValue" }
+    FormField:
+      type: object
+      required: [key, label, kind]
+      properties:
+        key: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        kind: { type: string, enum: [text, number, textarea, select, multiselect, date, datetime, richtext] }
+        help: { type: string, maxLength: 1000 }
+        required: { type: boolean }
+        options: { type: array, items: { type: string } }
+        defaultValue: { $ref: "#/components/schemas/FieldValue" }
+        min: { type: number }
+        max: { type: number }
+        maxLength: { type: integer, minimum: 1, maximum: 50000 }
+    FormDefinition:
+      type: object
+      required: [fields, recordTemplate, caseTemplate]
+      properties:
+        fields: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/FormField" } }
+        recordTemplate: { type: string, maxLength: 10000 }
+        caseTemplate: { type: string, maxLength: 10000 }
+    TypedObject:
+      type: object
+      required: [typeId, schemaVersion, values]
+      properties:
+        typeId: { type: integer, minimum: 1 }
+        schemaVersion: { type: integer, minimum: 1 }
+        values: { $ref: "#/components/schemas/FormValues" }
+    ObjectTypeInput:
+      type: object
+      required: [name, position, retired]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        position: { type: integer, minimum: 0 }
+        retired: { type: boolean }
+    ObjectType:
+      allOf:
+        - { $ref: "#/components/schemas/ObjectTypeInput" }
+        - type: object
+          required: [id, versions]
+          properties:
+            id: { type: integer }
+            versions: { type: array, items: { $ref: "#/components/schemas/FormVersion" } }
+    FormVersionInput:
+      type: object
+      required: [definition]
+      properties:
+        definition: { $ref: "#/components/schemas/FormDefinition" }
+    FormVersionStatusInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [published, withdrawn] }
+    FormVersion:
+      type: object
+      required: [version, status, definition]
+      properties:
+        version: { type: integer }
+        status: { type: string, enum: [draft, published, withdrawn] }
+        definition: { $ref: "#/components/schemas/FormDefinition" }
     Workspace:
       type: object
       required: [id, name, role, accessRevision]
@@ -1779,6 +1926,10 @@ components:
     RecordWithTags:
       type: object
       properties:
+        typedObject:
+          anyOf:
+            - { $ref: "#/components/schemas/TypedObject" }
+            - { type: "null" }
         id:
           type: integer
         title:
@@ -1845,6 +1996,8 @@ components:
     CreateRecordBody:
       type: object
       properties:
+        typedObject:
+          $ref: "#/components/schemas/TypedObject"
         title:
           type: string
         content:
@@ -2096,6 +2249,10 @@ components:
     UpdateRecordBody:
       type: object
       properties:
+        typedObject:
+          $ref: "#/components/schemas/TypedObject"
+        acceptSchemaChange:
+          type: boolean
         expectedVersion:
           type: integer
           minimum: 1
@@ -2142,6 +2299,8 @@ components:
       type: object
       description: Field-level diff. Only fields that actually changed are present.
       properties:
+        typedObject:
+          $ref: "#/components/schemas/RecordHistoryFieldChange"
         title:
           $ref: "#/components/schemas/RecordHistoryFieldChange"
         content:

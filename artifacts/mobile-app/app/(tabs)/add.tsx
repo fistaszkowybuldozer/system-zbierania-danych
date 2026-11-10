@@ -16,12 +16,14 @@ import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
 import { useWorkspaceDraft } from "@/lib/useWorkspaceDraft";
+import { ObjectForm, emptyObjectForm } from "@/components/ObjectForm";
+import { validateValues } from "@workspace/api-client-react/forms";
 
 export default function AddScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
 
-  const form = useWorkspaceDraft("new-record", { title: "", content: "", location: "", selectedTagIds: [] as number[] });
+  const form = useWorkspaceDraft("new-record", { title: "", content: "", location: "", selectedTagIds: [] as number[], ...emptyObjectForm });
   const { title, content, location, selectedTagIds } = form.draft;
   const setTitle = (value: string) => form.setDraft((d) => ({ ...d, title: value }));
   const setContent = (value: string) => form.setDraft((d) => ({ ...d, content: value }));
@@ -47,6 +49,12 @@ export default function AddScreen() {
       setError("Tytuł jest wymagany");
       return;
     }
+    if (form.draft.typedObject) {
+      try {
+        if (!form.draft.formDefinition) throw new Error("Brak definicji formularza. Połącz się z siecią.");
+        validateValues(form.draft.formDefinition, form.draft.typedObject.values);
+      } catch (error) { setError((error as Error).message); return; }
+    }
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -57,12 +65,14 @@ export default function AddScreen() {
         location: location || null,
         source: "mobile",
         tagIds: selectedTagIds,
+        ...(form.draft.typedObject ? { typedObject: form.draft.typedObject } : {}),
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTitle("");
       setContent("");
       setLocation("");
       setSelectedTagIds([]);
+      form.setDraft({ title: "", content: "", location: "", selectedTagIds: [], ...emptyObjectForm });
       savingRef.current = false;
       setSaving(false);
       router.replace("/");
@@ -132,6 +142,9 @@ export default function AddScreen() {
         />
       </View>
 
+      <ObjectForm value={form.draft} disabled={saving || !form.ready || !!form.error}
+        onChange={(value) => form.setDraft((d) => ({ ...d, ...value }))}
+        onAppend={(text) => setContent(content ? `${content}\n\n${text}` : text)} />
       <RecordLocationInput value={location} onChange={setLocation} disabled={saving || !form.ready || !!form.error} testID="add-location" />
       <View style={styles.section}>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>

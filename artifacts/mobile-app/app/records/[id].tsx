@@ -23,6 +23,7 @@ import {
 
 import { RecordHistoryList } from "@/components/RecordHistoryList";
 import { RecordEditModal } from "@/components/RecordEditModal";
+import { ObjectValues } from "@/components/ObjectForm";
 import { useColors } from "@/hooks/useColors";
 import { canEditRecords } from "@/lib/record-edit";
 import { formatHistoryDate } from "@/lib/record-history";
@@ -150,6 +151,7 @@ export default function RecordDetailsScreen() {
           </Text>
           <Text style={{ color: colors.mutedForeground }}>Lokalizacja dokumentu</Text>
           <Text selectable testID="record-detail-location" style={{ color: colors.text }}>{record.location || "Nie podano"}</Text>
+          <ObjectValues typedObject={record.typedObject} />
 
           {record.hasSourceDocument && (
             <View style={styles.sourceSection} testID="record-source-document">

@@ -26,6 +26,7 @@ if (
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
 const testBundles = [
+  "object-forms.test",
   "workspaces.test",
   "roles.test",
   "record-history.test",
@@ -40,6 +41,7 @@ const testBundles = [
 try {
   await build({
     entryPoints: [
+      path.join(apiDir, "src/test/object-forms.test.ts"),
       path.join(apiDir, "src/test/workspaces.test.ts"),
       path.join(apiDir, "src/test/roles.test.ts"),
       path.join(apiDir, "src/test/record-history.test.ts"),

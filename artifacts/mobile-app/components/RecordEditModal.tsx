@@ -26,6 +26,8 @@ import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { getRecordVersionConflict } from "@/lib/record-edit";
 import { useColors } from "@/hooks/useColors";
 import { useWorkspaceDraft } from "@/lib/useWorkspaceDraft";
+import { ObjectForm, type ObjectFormDraft } from "@/components/ObjectForm";
+import { validateValues } from "@workspace/api-client-react/forms";
 
 interface RecordEditModalProps {
   record: RecordWithTags;
@@ -41,6 +43,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
   const savedDraft = useWorkspaceDraft(`edit-record:${record.id}`, {
     title: record.title, content: record.content, location: record.location ?? "",
     selectedTagIds: record.tags.map((tag) => tag.id), expectedVersion: record.version,
+    typedObject: record.typedObject ?? null, formDefinition: null as ObjectFormDraft["formDefinition"],
   });
   const { title, content, location, selectedTagIds, expectedVersion } = savedDraft.draft;
   const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
@@ -77,6 +80,12 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
       setError("Tytuł jest wymagany.");
       return;
     }
+    if (savedDraft.draft.typedObject) {
+      try {
+        if (!savedDraft.draft.formDefinition) throw new Error("Brak definicji formularza. Połącz się z siecią.");
+        validateValues(savedDraft.draft.formDefinition, savedDraft.draft.typedObject.values);
+      } catch (error) { setError((error as Error).message); return; }
+    }
 
     savingRef.current = true;
     setError(null);
@@ -90,6 +99,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
           content,
           location: location || null,
           tagIds: selectedTagIds,
+          ...(savedDraft.draft.typedObject ? { typedObject: savedDraft.draft.typedObject } : {}),
         },
       });
       queryClient.setQueryData(getGetRecordQueryKey(record.id), updated);
@@ -125,6 +135,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
     setLocation(conflictRecord.location ?? "");
     setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
     setExpectedVersion(conflictRecord.version);
+    savedDraft.setDraft((d) => ({ ...d, typedObject: conflictRecord.typedObject ?? null, formDefinition: null }));
     setConflictRecord(null);
     setError(null);
   };
@@ -216,6 +227,9 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
             />
           </View>
 
+          <ObjectForm value={savedDraft.draft} pinned={!!record.typedObject} disabled={updateRecord.isPending || !savedDraft.ready || !!savedDraft.error}
+            onChange={(value) => savedDraft.setDraft((d) => ({ ...d, ...value }))}
+            onAppend={(text) => setContent(content ? `${content}\n\n${text}` : text)} />
           <RecordLocationInput value={location} onChange={setLocation} disabled={updateRecord.isPending || !savedDraft.ready || !!savedDraft.error} testID="record-edit-location" />
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.text }]}>Tagi</Text>

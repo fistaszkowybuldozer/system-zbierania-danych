@@ -11,6 +11,390 @@ and named collections. Denied resources never reveal their metadata.
  */
 import * as zod from "zod";
 
+export const listObjectTypesResponseOneNameMax = 200;
+
+export const listObjectTypesResponseOnePositionMin = 0;
+
+export const listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemLabelMax = 200;
+
+export const listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemHelpMax = 1000;
+
+export const listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemMaxLengthMax = 50000;
+
+export const listObjectTypesResponseTwoVersionsItemDefinitionFieldsMax = 100;
+
+export const listObjectTypesResponseTwoVersionsItemDefinitionRecordTemplateMax = 10000;
+
+export const listObjectTypesResponseTwoVersionsItemDefinitionCaseTemplateMax = 10000;
+
+export const ListObjectTypesResponseItem = zod
+  .object({
+    name: zod.string().min(1).max(listObjectTypesResponseOneNameMax),
+    position: zod.number().min(listObjectTypesResponseOnePositionMin),
+    retired: zod.boolean(),
+  })
+  .and(
+    zod.object({
+      id: zod.number(),
+      versions: zod.array(
+        zod.object({
+          version: zod.number(),
+          status: zod.enum(["draft", "published", "withdrawn"]),
+          definition: zod.object({
+            fields: zod
+              .array(
+                zod.object({
+                  key: zod
+                    .string()
+                    .regex(
+                      listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemKeyRegExp,
+                    ),
+                  label: zod
+                    .string()
+                    .min(1)
+                    .max(
+                      listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemLabelMax,
+                    ),
+                  kind: zod.enum([
+                    "text",
+                    "number",
+                    "textarea",
+                    "select",
+                    "multiselect",
+                    "date",
+                    "datetime",
+                    "richtext",
+                  ]),
+                  help: zod
+                    .string()
+                    .max(
+                      listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemHelpMax,
+                    )
+                    .optional(),
+                  required: zod.boolean().optional(),
+                  options: zod.array(zod.string()).optional(),
+                  defaultValue: zod
+                    .union([
+                      zod.string(),
+                      zod.number(),
+                      zod.array(zod.string()),
+                      zod.null(),
+                    ])
+                    .optional(),
+                  min: zod.number().optional(),
+                  max: zod.number().optional(),
+                  maxLength: zod
+                    .number()
+                    .min(1)
+                    .max(
+                      listObjectTypesResponseTwoVersionsItemDefinitionFieldsItemMaxLengthMax,
+                    )
+                    .optional(),
+                }),
+              )
+              .max(listObjectTypesResponseTwoVersionsItemDefinitionFieldsMax),
+            recordTemplate: zod
+              .string()
+              .max(
+                listObjectTypesResponseTwoVersionsItemDefinitionRecordTemplateMax,
+              ),
+            caseTemplate: zod
+              .string()
+              .max(
+                listObjectTypesResponseTwoVersionsItemDefinitionCaseTemplateMax,
+              ),
+          }),
+        }),
+      ),
+    }),
+  );
+export const ListObjectTypesResponse = zod.array(ListObjectTypesResponseItem);
+
+export const createObjectTypeBodyNameMax = 200;
+
+export const createObjectTypeBodyPositionMin = 0;
+
+export const CreateObjectTypeBody = zod.object({
+  name: zod.string().min(1).max(createObjectTypeBodyNameMax),
+  position: zod.number().min(createObjectTypeBodyPositionMin),
+  retired: zod.boolean(),
+});
+
+export const UpdateObjectTypeParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const updateObjectTypeBodyNameMax = 200;
+
+export const updateObjectTypeBodyPositionMin = 0;
+
+export const UpdateObjectTypeBody = zod.object({
+  name: zod.string().min(1).max(updateObjectTypeBodyNameMax),
+  position: zod.number().min(updateObjectTypeBodyPositionMin),
+  retired: zod.boolean(),
+});
+
+export const updateObjectTypeResponseOneNameMax = 200;
+
+export const updateObjectTypeResponseOnePositionMin = 0;
+
+export const updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemLabelMax = 200;
+
+export const updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemHelpMax = 1000;
+
+export const updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemMaxLengthMax = 50000;
+
+export const updateObjectTypeResponseTwoVersionsItemDefinitionFieldsMax = 100;
+
+export const updateObjectTypeResponseTwoVersionsItemDefinitionRecordTemplateMax = 10000;
+
+export const updateObjectTypeResponseTwoVersionsItemDefinitionCaseTemplateMax = 10000;
+
+export const UpdateObjectTypeResponse = zod
+  .object({
+    name: zod.string().min(1).max(updateObjectTypeResponseOneNameMax),
+    position: zod.number().min(updateObjectTypeResponseOnePositionMin),
+    retired: zod.boolean(),
+  })
+  .and(
+    zod.object({
+      id: zod.number(),
+      versions: zod.array(
+        zod.object({
+          version: zod.number(),
+          status: zod.enum(["draft", "published", "withdrawn"]),
+          definition: zod.object({
+            fields: zod
+              .array(
+                zod.object({
+                  key: zod
+                    .string()
+                    .regex(
+                      updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemKeyRegExp,
+                    ),
+                  label: zod
+                    .string()
+                    .min(1)
+                    .max(
+                      updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemLabelMax,
+                    ),
+                  kind: zod.enum([
+                    "text",
+                    "number",
+                    "textarea",
+                    "select",
+                    "multiselect",
+                    "date",
+                    "datetime",
+                    "richtext",
+                  ]),
+                  help: zod
+                    .string()
+                    .max(
+                      updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemHelpMax,
+                    )
+                    .optional(),
+                  required: zod.boolean().optional(),
+                  options: zod.array(zod.string()).optional(),
+                  defaultValue: zod
+                    .union([
+                      zod.string(),
+                      zod.number(),
+                      zod.array(zod.string()),
+                      zod.null(),
+                    ])
+                    .optional(),
+                  min: zod.number().optional(),
+                  max: zod.number().optional(),
+                  maxLength: zod
+                    .number()
+                    .min(1)
+                    .max(
+                      updateObjectTypeResponseTwoVersionsItemDefinitionFieldsItemMaxLengthMax,
+                    )
+                    .optional(),
+                }),
+              )
+              .max(updateObjectTypeResponseTwoVersionsItemDefinitionFieldsMax),
+            recordTemplate: zod
+              .string()
+              .max(
+                updateObjectTypeResponseTwoVersionsItemDefinitionRecordTemplateMax,
+              ),
+            caseTemplate: zod
+              .string()
+              .max(
+                updateObjectTypeResponseTwoVersionsItemDefinitionCaseTemplateMax,
+              ),
+          }),
+        }),
+      ),
+    }),
+  );
+
+export const SaveObjectTypeVersionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const saveObjectTypeVersionBodyDefinitionFieldsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const saveObjectTypeVersionBodyDefinitionFieldsItemLabelMax = 200;
+
+export const saveObjectTypeVersionBodyDefinitionFieldsItemHelpMax = 1000;
+
+export const saveObjectTypeVersionBodyDefinitionFieldsItemMaxLengthMax = 50000;
+
+export const saveObjectTypeVersionBodyDefinitionFieldsMax = 100;
+
+export const saveObjectTypeVersionBodyDefinitionRecordTemplateMax = 10000;
+
+export const saveObjectTypeVersionBodyDefinitionCaseTemplateMax = 10000;
+
+export const SaveObjectTypeVersionBody = zod.object({
+  definition: zod.object({
+    fields: zod
+      .array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(saveObjectTypeVersionBodyDefinitionFieldsItemKeyRegExp),
+          label: zod
+            .string()
+            .min(1)
+            .max(saveObjectTypeVersionBodyDefinitionFieldsItemLabelMax),
+          kind: zod.enum([
+            "text",
+            "number",
+            "textarea",
+            "select",
+            "multiselect",
+            "date",
+            "datetime",
+            "richtext",
+          ]),
+          help: zod
+            .string()
+            .max(saveObjectTypeVersionBodyDefinitionFieldsItemHelpMax)
+            .optional(),
+          required: zod.boolean().optional(),
+          options: zod.array(zod.string()).optional(),
+          defaultValue: zod
+            .union([
+              zod.string(),
+              zod.number(),
+              zod.array(zod.string()),
+              zod.null(),
+            ])
+            .optional(),
+          min: zod.number().optional(),
+          max: zod.number().optional(),
+          maxLength: zod
+            .number()
+            .min(1)
+            .max(saveObjectTypeVersionBodyDefinitionFieldsItemMaxLengthMax)
+            .optional(),
+        }),
+      )
+      .max(saveObjectTypeVersionBodyDefinitionFieldsMax),
+    recordTemplate: zod
+      .string()
+      .max(saveObjectTypeVersionBodyDefinitionRecordTemplateMax),
+    caseTemplate: zod
+      .string()
+      .max(saveObjectTypeVersionBodyDefinitionCaseTemplateMax),
+  }),
+});
+
+export const SetObjectTypeVersionStatusParams = zod.object({
+  id: zod.coerce.number(),
+  version: zod.coerce.number(),
+});
+
+export const SetObjectTypeVersionStatusBody = zod.object({
+  status: zod.enum(["published", "withdrawn"]),
+});
+
+export const setObjectTypeVersionStatusResponseDefinitionFieldsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const setObjectTypeVersionStatusResponseDefinitionFieldsItemLabelMax = 200;
+
+export const setObjectTypeVersionStatusResponseDefinitionFieldsItemHelpMax = 1000;
+
+export const setObjectTypeVersionStatusResponseDefinitionFieldsItemMaxLengthMax = 50000;
+
+export const setObjectTypeVersionStatusResponseDefinitionFieldsMax = 100;
+
+export const setObjectTypeVersionStatusResponseDefinitionRecordTemplateMax = 10000;
+
+export const setObjectTypeVersionStatusResponseDefinitionCaseTemplateMax = 10000;
+
+export const SetObjectTypeVersionStatusResponse = zod.object({
+  version: zod.number(),
+  status: zod.enum(["draft", "published", "withdrawn"]),
+  definition: zod.object({
+    fields: zod
+      .array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              setObjectTypeVersionStatusResponseDefinitionFieldsItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              setObjectTypeVersionStatusResponseDefinitionFieldsItemLabelMax,
+            ),
+          kind: zod.enum([
+            "text",
+            "number",
+            "textarea",
+            "select",
+            "multiselect",
+            "date",
+            "datetime",
+            "richtext",
+          ]),
+          help: zod
+            .string()
+            .max(setObjectTypeVersionStatusResponseDefinitionFieldsItemHelpMax)
+            .optional(),
+          required: zod.boolean().optional(),
+          options: zod.array(zod.string()).optional(),
+          defaultValue: zod
+            .union([
+              zod.string(),
+              zod.number(),
+              zod.array(zod.string()),
+              zod.null(),
+            ])
+            .optional(),
+          min: zod.number().optional(),
+          max: zod.number().optional(),
+          maxLength: zod
+            .number()
+            .min(1)
+            .max(
+              setObjectTypeVersionStatusResponseDefinitionFieldsItemMaxLengthMax,
+            )
+            .optional(),
+        }),
+      )
+      .max(setObjectTypeVersionStatusResponseDefinitionFieldsMax),
+    recordTemplate: zod
+      .string()
+      .max(setObjectTypeVersionStatusResponseDefinitionRecordTemplateMax),
+    caseTemplate: zod
+      .string()
+      .max(setObjectTypeVersionStatusResponseDefinitionCaseTemplateMax),
+  }),
+});
+
 export const ListWorkspacesResponse = zod.object({
   workspaces: zod.array(
     zod.object({
@@ -582,6 +966,24 @@ export const listRecordsResponseRecordsItemLocationMax = 1000;
 export const ListRecordsResponse = zod.object({
   records: zod.array(
     zod.object({
+      typedObject: zod
+        .union([
+          zod.object({
+            typeId: zod.number().min(1),
+            schemaVersion: zod.number().min(1),
+            values: zod.record(
+              zod.string(),
+              zod.union([
+                zod.string(),
+                zod.number(),
+                zod.array(zod.string()),
+                zod.null(),
+              ]),
+            ),
+          }),
+          zod.null(),
+        ])
+        .optional(),
       id: zod.number(),
       title: zod.string(),
       content: zod.string(),
@@ -626,6 +1028,21 @@ export const CreateRecordHeader = zod.object({
 export const createRecordBodyLocationMax = 1000;
 
 export const CreateRecordBody = zod.object({
+  typedObject: zod
+    .object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    })
+    .optional(),
   title: zod.string(),
   content: zod.string().optional(),
   location: zod
@@ -888,6 +1305,24 @@ export const GetRecordParams = zod.object({
 export const getRecordResponseLocationMax = 1000;
 
 export const GetRecordResponse = zod.object({
+  typedObject: zod
+    .union([
+      zod.object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      }),
+      zod.null(),
+    ])
+    .optional(),
   id: zod.number(),
   title: zod.string(),
   content: zod.string(),
@@ -923,6 +1358,22 @@ export const UpdateRecordParams = zod.object({
 export const updateRecordBodyLocationMax = 1000;
 
 export const UpdateRecordBody = zod.object({
+  typedObject: zod
+    .object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    })
+    .optional(),
+  acceptSchemaChange: zod.boolean().optional(),
   expectedVersion: zod.number().min(1),
   title: zod.string().optional(),
   content: zod.string().optional(),
@@ -939,6 +1390,24 @@ export const UpdateRecordBody = zod.object({
 export const updateRecordResponseLocationMax = 1000;
 
 export const UpdateRecordResponse = zod.object({
+  typedObject: zod
+    .union([
+      zod.object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      }),
+      zod.null(),
+    ])
+    .optional(),
   id: zod.number(),
   title: zod.string(),
   content: zod.string(),
@@ -998,6 +1467,12 @@ export const GetRecordHistoryResponse = zod.object({
       action: zod.enum(["created", "updated", "deleted"]),
       changes: zod
         .object({
+          typedObject: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
           title: zod
             .object({
               from: zod.string(),
@@ -1048,6 +1523,12 @@ export const ListNotificationsResponse = zod.object({
       action: zod.enum(["created", "updated", "deleted"]),
       changes: zod
         .object({
+          typedObject: zod
+            .object({
+              from: zod.string(),
+              to: zod.string(),
+            })
+            .optional(),
           title: zod
             .object({
               from: zod.string(),

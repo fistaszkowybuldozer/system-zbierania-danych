@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { useCreateRecord, useListTags, useCreateTag, getListRecordsQueryKey, getGetRecordsSummaryQueryKey, getListTagsQueryKey } from "@workspace/api-client-react";
+import { useCreateRecord, useListObjectTypes, useListTags, useCreateTag, getListRecordsQueryKey, getGetRecordsSummaryQueryKey, getListTagsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,14 +12,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
+import { validateValues } from "@workspace/api-client-react/forms";
+import { RecordTypedSection } from "@/components/record-typed-section";
+import { appendText, isTypedDraft, pickKnownValues, type TypedDraft } from "@/components/typed-form";
 
 export default function RecordNew() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const savedDraft = useScopedDraft("new-record", { title: "", content: "", location: "", selectedTagIds: [] as number[] });
+  const savedDraft = useScopedDraft("new-record", { title: "", content: "", location: "", selectedTagIds: [] as number[], typed: null as TypedDraft | null });
   const { title, content, location, selectedTagIds } = savedDraft.draft;
+  const typed = isTypedDraft(savedDraft.draft.typed) ? savedDraft.draft.typed : null;
+  const setTyped = (value: TypedDraft | null) => savedDraft.setDraft((d) => ({ ...d, typed: value }));
+  const [showTypedErrors, setShowTypedErrors] = useState(false);
+  const objectTypes = useListObjectTypes();
   const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
   const setContent = (value: string) => savedDraft.setDraft((d) => ({ ...d, content: value }));
   const setStorageLocation = (value: string) => savedDraft.setDraft((d) => ({ ...d, location: value }));
@@ -71,9 +78,26 @@ export default function RecordNew() {
       return;
     }
 
+    let typedObject: { typeId: number; schemaVersion: number; values: Record<string, string | number | string[] | null> } | undefined;
+    if (typed) {
+      if (!typed.definition) {
+        toast({ title: "Błąd", description: "Brak definicji formularza. Ponów pobieranie typów.", variant: "destructive" });
+        return;
+      }
+      try {
+        const values = validateValues(typed.definition, pickKnownValues(typed.definition, typed.values));
+        typedObject = { typeId: typed.typeId, schemaVersion: typed.schemaVersion, values };
+      } catch (err) {
+        setShowTypedErrors(true);
+        toast({ title: "Popraw pola formularza", description: err instanceof Error ? err.message : "Nieprawidłowe wartości.", variant: "destructive" });
+        return;
+      }
+    }
+
     try {
       await createRecord.mutateAsync({
         data: {
+          ...(typedObject ? { typedObject } : {}),
           title,
           content,
           location: location || null,
@@ -112,6 +136,18 @@ export default function RecordNew() {
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-6">
+            <RecordTypedSection
+              mode="new"
+              typed={typed}
+              onChange={setTyped}
+              types={objectTypes.data}
+              typesLoading={objectTypes.isLoading}
+              typesError={!!objectTypes.error}
+              onRetryTypes={() => void objectTypes.refetch()}
+              onAppendContent={(text) => savedDraft.setDraft((d) => ({ ...d, content: appendText(d.content, text) }))}
+              showErrors={showTypedErrors}
+            />
+
             <div className="space-y-2">
               <Label htmlFor="title">Tytuł</Label>
               <Input

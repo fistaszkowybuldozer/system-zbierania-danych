@@ -26,6 +26,8 @@ import { dispatchRecordActivityPush } from "../lib/record-push-notifications";
 import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
 import { retainedBulkTagJobs } from "../lib/bulkTagJobRetention";
 import { recordPermissionSql } from "@workspace/db";
+import { typedObjectSchema, validateTypedObject } from "../lib/object-forms";
+import type { TypedObject } from "@workspace/api-client-react/forms";
 
 const router: IRouter = Router();
 
@@ -81,6 +83,7 @@ function buildRecordFilterConditions(filters: z.infer<typeof recordFiltersSchema
 }
 
 type CreateRecordInput = {
+  typedObject?: TypedObject;
   title: string;
   content: string;
   location?: string | null;
@@ -90,6 +93,8 @@ type CreateRecordInput = {
 };
 
 type UpdateRecordInput = {
+  typedObject?: TypedObject;
+  acceptSchemaChange?: boolean;
   expectedVersion: number;
   title?: string;
   content?: string;
@@ -300,6 +305,7 @@ export async function createRecordWithHistory(
         }
       }
 
+      if (input.typedObject) await validateTypedObject(tx, input.typedObject);
       const [record] = await tx
         .insert(recordsTable)
         .values({
@@ -308,6 +314,7 @@ export async function createRecordWithHistory(
           location: input.location || null,
           source: input.source,
           createdBy: userId,
+          typedObject: input.typedObject,
         })
         .returning();
 
@@ -327,7 +334,10 @@ export async function createRecordWithHistory(
         recordId: record.id,
         recordTitle: record.title,
         action: "created",
-        changes: record.location ? { location: { from: "", to: record.location } } : null,
+        changes: {
+          ...(record.location ? { location: { from: "", to: record.location } } : {}),
+          ...(record.typedObject ? { typedObject: { from: "", to: JSON.stringify(record.typedObject) } } : {}),
+        },
         tagIds,
         userId: userId ?? null,
         createdAt: sql`clock_timestamp()`,
@@ -410,6 +420,12 @@ export async function updateRecordWithHistory(
       .where(eq(recordTagsTable.recordId, id));
 
     const changes: RecordChangeSet = {};
+    if (input.typedObject !== undefined) {
+      await validateTypedObject(tx, input.typedObject, existing.typedObject, input.acceptSchemaChange);
+      if (JSON.stringify(input.typedObject) !== JSON.stringify(existing.typedObject)) {
+        changes.typedObject = { from: JSON.stringify(existing.typedObject), to: JSON.stringify(input.typedObject) };
+      }
+    }
     if (input.title !== undefined && input.title !== existing.title) {
       changes.title = { from: existing.title, to: input.title };
     }
@@ -442,6 +458,7 @@ export async function updateRecordWithHistory(
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.content !== undefined ? { content: input.content } : {}),
           ...(input.location !== undefined ? { location: input.location || null } : {}),
+          ...(input.typedObject !== undefined ? { typedObject: input.typedObject } : {}),
           updatedAt: new Date(),
           version: sql`${recordsTable.version} + 1`,
         })
@@ -1093,6 +1110,7 @@ router.post(
   async (req, res) => {
     const schema = z.object({
       title: z.string().min(1).max(500),
+      typedObject: typedObjectSchema.optional(),
       content: z.string().default(""),
       location: z.string().max(1000).nullable().optional(),
       source: z.enum(["web_form", "mobile", "api"]).default("web_form"),
@@ -1159,6 +1177,8 @@ router.put(
     }
     const schema = z.object({
       expectedVersion: z.number().int().positive(),
+      typedObject: typedObjectSchema.optional(),
+      acceptSchemaChange: z.boolean().optional(),
       title: z.string().min(1).max(500).optional(),
       content: z.string().optional(),
       location: z.string().max(1000).nullable().optional(),

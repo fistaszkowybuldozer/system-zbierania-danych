@@ -30,6 +30,9 @@ import type {
   ErrorResponse,
   ExtractTextFromImageBody,
   ForbiddenResponse,
+  FormVersion,
+  FormVersionInput,
+  FormVersionStatusInput,
   GetNotificationPushSettingsParams,
   GetReportDefinitionHistoryByIdParams,
   GetReportDefinitionHistoryParams,
@@ -44,6 +47,8 @@ import type {
   NotificationPushTokenUpdate,
   NotificationReadCursor,
   NotificationsResponse,
+  ObjectType,
+  ObjectTypeInput,
   OcrJobDetail,
   OcrJobSummary,
   PreviewReportDefinitionBody,
@@ -93,6 +98,405 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getListObjectTypesUrl = () => {
+  return `/api/object-types`;
+};
+
+export const listObjectTypes = async (
+  options?: RequestInit,
+): Promise<ObjectType[]> => {
+  return customFetch<ObjectType[]>(getListObjectTypesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListObjectTypesQueryKey = () => {
+  return [`/api/object-types`] as const;
+};
+
+export const getListObjectTypesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listObjectTypes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listObjectTypes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListObjectTypesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listObjectTypes>>> = ({
+    signal,
+  }) => listObjectTypes({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listObjectTypes>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListObjectTypesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listObjectTypes>>
+>;
+export type ListObjectTypesQueryError = ErrorType<unknown>;
+
+export function useListObjectTypes<
+  TData = Awaited<ReturnType<typeof listObjectTypes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listObjectTypes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListObjectTypesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateObjectTypeUrl = () => {
+  return `/api/object-types`;
+};
+
+export const createObjectType = async (
+  objectTypeInput: ObjectTypeInput,
+  options?: RequestInit,
+): Promise<ObjectType> => {
+  return customFetch<ObjectType>(getCreateObjectTypeUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(objectTypeInput),
+  });
+};
+
+export const getCreateObjectTypeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createObjectType>>,
+    TError,
+    { data: BodyType<ObjectTypeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createObjectType>>,
+  TError,
+  { data: BodyType<ObjectTypeInput> },
+  TContext
+> => {
+  const mutationKey = ["createObjectType"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createObjectType>>,
+    { data: BodyType<ObjectTypeInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createObjectType(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateObjectTypeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createObjectType>>
+>;
+export type CreateObjectTypeMutationBody = BodyType<ObjectTypeInput>;
+export type CreateObjectTypeMutationError = ErrorType<unknown>;
+
+export const useCreateObjectType = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createObjectType>>,
+    TError,
+    { data: BodyType<ObjectTypeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createObjectType>>,
+  TError,
+  { data: BodyType<ObjectTypeInput> },
+  TContext
+> => {
+  return useMutation(getCreateObjectTypeMutationOptions(options));
+};
+
+export const getUpdateObjectTypeUrl = (id: number) => {
+  return `/api/object-types/${id}`;
+};
+
+export const updateObjectType = async (
+  id: number,
+  objectTypeInput: ObjectTypeInput,
+  options?: RequestInit,
+): Promise<ObjectType> => {
+  return customFetch<ObjectType>(getUpdateObjectTypeUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(objectTypeInput),
+  });
+};
+
+export const getUpdateObjectTypeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateObjectType>>,
+    TError,
+    { id: number; data: BodyType<ObjectTypeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateObjectType>>,
+  TError,
+  { id: number; data: BodyType<ObjectTypeInput> },
+  TContext
+> => {
+  const mutationKey = ["updateObjectType"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateObjectType>>,
+    { id: number; data: BodyType<ObjectTypeInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateObjectType(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateObjectTypeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateObjectType>>
+>;
+export type UpdateObjectTypeMutationBody = BodyType<ObjectTypeInput>;
+export type UpdateObjectTypeMutationError = ErrorType<unknown>;
+
+export const useUpdateObjectType = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateObjectType>>,
+    TError,
+    { id: number; data: BodyType<ObjectTypeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateObjectType>>,
+  TError,
+  { id: number; data: BodyType<ObjectTypeInput> },
+  TContext
+> => {
+  return useMutation(getUpdateObjectTypeMutationOptions(options));
+};
+
+export const getSaveObjectTypeVersionUrl = (id: number) => {
+  return `/api/object-types/${id}/versions`;
+};
+
+export const saveObjectTypeVersion = async (
+  id: number,
+  formVersionInput: FormVersionInput,
+  options?: RequestInit,
+): Promise<FormVersion> => {
+  return customFetch<FormVersion>(getSaveObjectTypeVersionUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(formVersionInput),
+  });
+};
+
+export const getSaveObjectTypeVersionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveObjectTypeVersion>>,
+    TError,
+    { id: number; data: BodyType<FormVersionInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveObjectTypeVersion>>,
+  TError,
+  { id: number; data: BodyType<FormVersionInput> },
+  TContext
+> => {
+  const mutationKey = ["saveObjectTypeVersion"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveObjectTypeVersion>>,
+    { id: number; data: BodyType<FormVersionInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return saveObjectTypeVersion(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveObjectTypeVersionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveObjectTypeVersion>>
+>;
+export type SaveObjectTypeVersionMutationBody = BodyType<FormVersionInput>;
+export type SaveObjectTypeVersionMutationError = ErrorType<unknown>;
+
+export const useSaveObjectTypeVersion = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveObjectTypeVersion>>,
+    TError,
+    { id: number; data: BodyType<FormVersionInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveObjectTypeVersion>>,
+  TError,
+  { id: number; data: BodyType<FormVersionInput> },
+  TContext
+> => {
+  return useMutation(getSaveObjectTypeVersionMutationOptions(options));
+};
+
+export const getSetObjectTypeVersionStatusUrl = (
+  id: number,
+  version: number,
+) => {
+  return `/api/object-types/${id}/versions/${version}/status`;
+};
+
+export const setObjectTypeVersionStatus = async (
+  id: number,
+  version: number,
+  formVersionStatusInput: FormVersionStatusInput,
+  options?: RequestInit,
+): Promise<FormVersion> => {
+  return customFetch<FormVersion>(
+    getSetObjectTypeVersionStatusUrl(id, version),
+    {
+      ...options,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(formVersionStatusInput),
+    },
+  );
+};
+
+export const getSetObjectTypeVersionStatusMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setObjectTypeVersionStatus>>,
+    TError,
+    { id: number; version: number; data: BodyType<FormVersionStatusInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setObjectTypeVersionStatus>>,
+  TError,
+  { id: number; version: number; data: BodyType<FormVersionStatusInput> },
+  TContext
+> => {
+  const mutationKey = ["setObjectTypeVersionStatus"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setObjectTypeVersionStatus>>,
+    { id: number; version: number; data: BodyType<FormVersionStatusInput> }
+  > = (props) => {
+    const { id, version, data } = props ?? {};
+
+    return setObjectTypeVersionStatus(id, version, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetObjectTypeVersionStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setObjectTypeVersionStatus>>
+>;
+export type SetObjectTypeVersionStatusMutationBody =
+  BodyType<FormVersionStatusInput>;
+export type SetObjectTypeVersionStatusMutationError = ErrorType<unknown>;
+
+export const useSetObjectTypeVersionStatus = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setObjectTypeVersionStatus>>,
+    TError,
+    { id: number; version: number; data: BodyType<FormVersionStatusInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setObjectTypeVersionStatus>>,
+  TError,
+  { id: number; version: number; data: BodyType<FormVersionStatusInput> },
+  TContext
+> => {
+  return useMutation(getSetObjectTypeVersionStatusMutationOptions(options));
+};
 
 export const getListWorkspacesUrl = () => {
   return `/api/workspaces`;

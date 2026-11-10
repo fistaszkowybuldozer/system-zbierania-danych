@@ -9,6 +9,112 @@ and named collections. Denied resources never reveal their metadata.
 
  * OpenAPI spec version: 0.1.0
  */
+export type FieldValue = string | number | string[] | null;
+
+export interface FormValues {
+  [key: string]: FieldValue;
+}
+
+export type FormFieldKind = (typeof FormFieldKind)[keyof typeof FormFieldKind];
+
+export const FormFieldKind = {
+  text: "text",
+  number: "number",
+  textarea: "textarea",
+  select: "select",
+  multiselect: "multiselect",
+  date: "date",
+  datetime: "datetime",
+  richtext: "richtext",
+} as const;
+
+export interface FormField {
+  /** @pattern ^[a-z][a-z0-9_]{0,63}$ */
+  key: string;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  label: string;
+  kind: FormFieldKind;
+  /** @maxLength 1000 */
+  help?: string;
+  required?: boolean;
+  options?: string[];
+  defaultValue?: FieldValue;
+  min?: number;
+  max?: number;
+  /**
+   * @minimum 1
+   * @maximum 50000
+   */
+  maxLength?: number;
+}
+
+export interface FormDefinition {
+  /** @maxItems 100 */
+  fields: FormField[];
+  /** @maxLength 10000 */
+  recordTemplate: string;
+  /** @maxLength 10000 */
+  caseTemplate: string;
+}
+
+export interface TypedObject {
+  /** @minimum 1 */
+  typeId: number;
+  /** @minimum 1 */
+  schemaVersion: number;
+  values: FormValues;
+}
+
+export interface ObjectTypeInput {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  /** @minimum 0 */
+  position: number;
+  retired: boolean;
+}
+
+export type FormVersionStatus =
+  (typeof FormVersionStatus)[keyof typeof FormVersionStatus];
+
+export const FormVersionStatus = {
+  draft: "draft",
+  published: "published",
+  withdrawn: "withdrawn",
+} as const;
+
+export interface FormVersion {
+  version: number;
+  status: FormVersionStatus;
+  definition: FormDefinition;
+}
+
+export type ObjectType = ObjectTypeInput & {
+  id: number;
+  versions: FormVersion[];
+};
+
+export interface FormVersionInput {
+  definition: FormDefinition;
+}
+
+export type FormVersionStatusInputStatus =
+  (typeof FormVersionStatusInputStatus)[keyof typeof FormVersionStatusInputStatus];
+
+export const FormVersionStatusInputStatus = {
+  published: "published",
+  withdrawn: "withdrawn",
+} as const;
+
+export interface FormVersionStatusInput {
+  status: FormVersionStatusInputStatus;
+}
+
 export type WorkspaceRole = (typeof WorkspaceRole)[keyof typeof WorkspaceRole];
 
 export const WorkspaceRole = {
@@ -274,6 +380,7 @@ export interface TagRef {
 export type RecordLocation = string | null;
 
 export interface RecordWithTags {
+  typedObject?: TypedObject | null;
   id: number;
   title: string;
   content: string;
@@ -306,6 +413,7 @@ export interface RecordListResponse {
 }
 
 export interface CreateRecordBody {
+  typedObject?: TypedObject;
   title: string;
   content?: string;
   location?: RecordLocation | null;
@@ -479,6 +587,8 @@ export interface RecordBulkTagJob {
 }
 
 export interface UpdateRecordBody {
+  typedObject?: TypedObject;
+  acceptSchemaChange?: boolean;
   /** @minimum 1 */
   expectedVersion: number;
   title?: string;
@@ -510,6 +620,7 @@ export interface RecordHistoryTagChange {
  * Field-level diff. Only fields that actually changed are present.
  */
 export interface RecordHistoryChanges {
+  typedObject?: RecordHistoryFieldChange;
   title?: RecordHistoryFieldChange;
   content?: RecordHistoryFieldChange;
   location?: RecordHistoryFieldChange;
