@@ -8,6 +8,8 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export type AuditedEntityType = "tag" | "report_definition";
 export type EntityHistoryAction = "created" | "updated" | "deleted";
@@ -24,6 +26,7 @@ export type EntityHistoryChanges = Partial<
 export const entityHistoryTable = pgTable(
   "entity_history",
   {
+    workspaceId: workspaceColumn(),
     id: serial("id").primaryKey(),
     entityType: text("entity_type").$type<AuditedEntityType>().notNull(),
     entityId: integer("entity_id").notNull(),
@@ -39,6 +42,7 @@ export const entityHistoryTable = pgTable(
       .defaultNow(),
   },
   (table) => [
+    ...tenantPolicies("entity_history"),
     index("entity_history_entity_idx").on(
       table.entityType,
       table.entityId,

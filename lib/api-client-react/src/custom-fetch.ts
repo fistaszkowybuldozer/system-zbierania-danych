@@ -17,6 +17,8 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _workspaceId: number | null = null;
+export function setWorkspaceId(id: number | null): void { _workspaceId = id; }
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -336,6 +338,9 @@ export async function customFetch<T = unknown>(
   }
 
   const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
+  // Capture before awaiting auth. An in-flight request belongs to its original
+  // workspace even if the user changes selection while obtaining a token.
+  if (_workspaceId !== null && !headers.has("X-Workspace-Id")) headers.set("X-Workspace-Id", String(_workspaceId));
 
   if (
     typeof init.body === "string" &&

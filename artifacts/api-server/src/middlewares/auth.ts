@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, rolesTable } from "@workspace/db/schema";
+import { usersTable, rolesTable, workspaceMembersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import {
@@ -49,6 +49,10 @@ function createAuthRoleRepository(database: AuthDatabase): AuthRoleRepository {
     },
     async createUser(input) {
       await database.insert(usersTable).values(input);
+      // Only a newly created identity is enrolled. Never restore revoked membership.
+      await database.insert(workspaceMembersTable).values({
+        userId: input.id, workspaceId: 1, role: "viewer",
+      });
     },
   };
 }
@@ -68,6 +72,7 @@ export function createRequireAuth(
   const readAuth = options.readAuth ?? getAuth;
 
   return async (req: Request, res: Response, next: NextFunction) => {
+    if (req.userId) { next(); return; }
     const auth = readAuth(req);
     const clerkUserId = auth?.userId;
 
@@ -85,6 +90,7 @@ export function createRequireAuth(
       });
       req.userId = user.userId;
       req.userRole = user.role;
+      req.globalRole = user.role;
     } catch (err) {
       logger.error(
         { err },

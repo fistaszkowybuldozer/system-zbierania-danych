@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { createHash, randomUUID } from "node:crypto";
-import { db } from "@workspace/db";
+import { db, workspaceContext } from "@workspace/db";
 import {
   recordsTable,
   tagsTable,
@@ -25,6 +25,7 @@ import { logger } from "../lib/logger";
 import { dispatchRecordActivityPush } from "../lib/record-push-notifications";
 import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
 import { retainedBulkTagJobs } from "../lib/bulkTagJobRetention";
+import { recordPermissionSql } from "@workspace/db";
 
 const router: IRouter = Router();
 
@@ -215,6 +216,7 @@ export async function createRecordWithHistory(
           .onConflictDoNothing({
             target: [
               recordCreationIdempotencyTable.ownerId,
+              recordCreationIdempotencyTable.workspaceId,
               recordCreationIdempotencyTable.idempotencyKey,
             ],
           })
@@ -362,7 +364,7 @@ export async function updateRecordWithHistory(
     const [existing] = await tx
       .select()
       .from(recordsTable)
-      .where(eq(recordsTable.id, id))
+      .where(and(eq(recordsTable.id, id), workspaceContext.getStore() ? sql.raw(recordPermissionSql('"records".id', true)) : undefined))
       .for("update")
       .limit(1);
     if (!existing) return { status: "not-found" };
@@ -502,7 +504,7 @@ export async function deleteRecordWithHistory(
     const [record] = await tx
       .select()
       .from(recordsTable)
-      .where(eq(recordsTable.id, id))
+      .where(and(eq(recordsTable.id, id), workspaceContext.getStore() ? sql.raw(recordPermissionSql('"records".id', true)) : undefined))
       .for("update")
       .limit(1);
     if (!record) return false;
@@ -722,7 +724,7 @@ router.post(
     dispatchRecordActivityPush(
       results
         .filter((row) => row.status === "created")
-        .map(() => ({ action: "created" as const })),
+        .map((row) => ({ action: "created" as const, recordId: row.recordId! })),
       req.userId,
     );
     res.json({
@@ -817,7 +819,11 @@ router.post(
         .where(eq(bulkTagJobRecordsTable.jobId, jobId));
       const [updatedJob] = await tx
         .update(bulkTagJobsTable)
-        .set({ targetCount: counts.targetCount, updatedAt: new Date() })
+        .set({
+          targetCount: counts.targetCount,
+          recordIds: sql`ARRAY(SELECT record_id FROM bulk_tag_job_records WHERE job_id=${jobId}::uuid ORDER BY record_id)`,
+          updatedAt: new Date(),
+        })
         .where(eq(bulkTagJobsTable.id, job.id))
         .returning();
       return { status: "ok" as const, job: updatedJob };
@@ -1135,7 +1141,7 @@ router.post(
       res.status(201).json(result.response);
       return;
     }
-    dispatchRecordActivityPush([{ action: "created" }], req.userId);
+    dispatchRecordActivityPush([{ action: "created", recordId: result.record.id }], req.userId);
     res.status(201).json(result.response);
   },
 );
@@ -1191,7 +1197,7 @@ router.put(
       return;
     }
     if (result.changed) {
-      dispatchRecordActivityPush([{ action: "updated" }], req.userId);
+      dispatchRecordActivityPush([{ action: "updated", recordId: id }], req.userId);
     }
     const [source] = await db
       .select({ id: recordSourceAttachmentsTable.id })
@@ -1223,7 +1229,7 @@ router.delete(
       res.status(404).json({ error: "Record not found" });
       return;
     }
-    dispatchRecordActivityPush([{ action: "deleted" }], req.userId);
+    dispatchRecordActivityPush([{ action: "deleted", recordId: id }], req.userId);
 
     // The record deletion cascades attachment metadata, so fetch and remove the
     // private object after the database cascade. If file deletion fails, the

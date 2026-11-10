@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { db, runInWorkspace, workspaceContext, workspaceMembersTable } from "@workspace/db";
 import {
   bulkTagJobsTable,
   bulkTagJobRecordsTable,
@@ -29,6 +29,7 @@ async function processJobBatch(jobId: string): Promise<void> {
       .from(bulkTagJobsTable)
       .where(eq(bulkTagJobsTable.id, jobId))
       .for("update");
+    if (!job && workspaceContext.getStore()) throw new BulkTagJobUserError("Dostęp do wybranych rekordów został cofnięty.");
     if (!job || job.status === "completed" || job.status === "partial_failure") {
       return null;
     }
@@ -60,7 +61,7 @@ async function processJobBatch(jobId: string): Promise<void> {
         .update(bulkTagJobsTable)
         .set({ status: "completed", updatedAt: new Date() })
         .where(eq(bulkTagJobsTable.id, job.id));
-      return { changedCount: 0, ownerId: job.ownerId };
+      return { changedCount: 0, ownerId: job.ownerId, recordIds: [] as number[] };
     }
 
     const selectedIds = selectedRows.map((row) => row.recordId);
@@ -176,12 +177,12 @@ async function processJobBatch(jobId: string): Promise<void> {
       })
       .where(eq(bulkTagJobsTable.id, job.id));
 
-    return { changedCount: changedRecords.length, ownerId: job.ownerId };
+    return { changedCount: changedRecords.length, ownerId: job.ownerId, recordIds: changedRecords.map((r) => r.id) };
   }, { isolationLevel: "read committed" });
 
   if (result && result.changedCount > 0) {
     dispatchRecordActivityPush(
-      Array.from({ length: result.changedCount }, () => ({ action: "updated" as const })),
+      result.recordIds.map((recordId) => ({ action: "updated" as const, recordId })),
       result.ownerId,
     );
   }
@@ -214,15 +215,22 @@ async function markJobFailed(jobId: string, error: unknown): Promise<void> {
 }
 
 export async function processNextBulkTagJob(): Promise<void> {
+  // Claim discovery is a system operation, including when requested by an HTTP handler.
+  return workspaceContext.exit(processNextSystemJob);
+}
+async function processNextSystemJob(): Promise<void> {
   const [job] = await db
-    .select({ id: bulkTagJobsTable.id })
+    .select({ id: bulkTagJobsTable.id, ownerId: bulkTagJobsTable.ownerId, workspaceId: bulkTagJobsTable.workspaceId })
     .from(bulkTagJobsTable)
     .where(inArray(bulkTagJobsTable.status, ["pending", "processing"]))
     .orderBy(asc(bulkTagJobsTable.createdAt))
     .limit(1);
   if (!job) return;
   try {
-    await processJobBatch(job.id);
+    const [member] = await db.select().from(workspaceMembersTable)
+      .where(and(eq(workspaceMembersTable.userId, job.ownerId), eq(workspaceMembersTable.workspaceId, job.workspaceId)));
+    if (!member || !["administrator", "operator"].includes(member.role)) throw new BulkTagJobUserError("Dostęp do przestrzeni został cofnięty.");
+    await runInWorkspace({ userId: job.ownerId, workspaceId: job.workspaceId }, () => processJobBatch(job.id));
   } catch (error) {
     logger.error({ err: error, jobId: job.id }, "Bulk tag job batch failed");
     await markJobFailed(job.id, error);

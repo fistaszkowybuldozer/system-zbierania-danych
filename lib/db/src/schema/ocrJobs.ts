@@ -12,6 +12,8 @@ import {
 import { sql } from "drizzle-orm";
 import { recordSourceAttachmentsTable } from "./recordSourceAttachments";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export type OcrJobStatus = "pending" | "processing" | "completed" | "retry_needed";
 export type OcrJobResult = {
@@ -23,6 +25,7 @@ export type OcrJobResult = {
 export const ocrJobsTable = pgTable(
   "ocr_jobs",
   {
+    workspaceId: workspaceColumn(),
     id: uuid("id").primaryKey(),
     ownerId: text("owner_id")
       .notNull()
@@ -45,7 +48,9 @@ export const ocrJobsTable = pgTable(
       .defaultNow(),
   },
   (table) => [
+    ...tenantPolicies("ocr_jobs", "owner"),
     uniqueIndex("ocr_jobs_owner_idempotency_key_unique").on(
+      table.workspaceId,
       table.ownerId,
       table.idempotencyKey,
     ),

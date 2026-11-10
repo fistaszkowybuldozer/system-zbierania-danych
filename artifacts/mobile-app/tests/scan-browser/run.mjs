@@ -502,12 +502,16 @@ try {
     alias: {
       "@": mobileDir,
       "@/lib/OfflineRecordsProvider": path.join(here, "OfflineProvider.tsx"),
+      "@/lib/WorkspaceProvider": path.join(here, "WorkspaceScope.tsx"),
       "react-native": "react-native-web",
     },
     plugins: [
       {
         name: "task29-browser-native-boundaries",
         setup(pluginBuild) {
+          pluginBuild.onResolve({ filter: /(?:^|\/)WorkspaceProvider$/ }, () => ({
+            path: path.join(here, "WorkspaceScope.tsx"),
+          }));
           pluginBuild.onResolve({ filter: /^expo-crypto$/ }, () => ({
             path: "expo-crypto",
             namespace: "task29",

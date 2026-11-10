@@ -106,6 +106,10 @@ function createEditorHarness({ mutateAsync, record = baseRecord }) {
     "@/components/TagPicker": { TagPicker: "TagPicker" },
     "@/components/RecordLocationInput": { RecordLocationInput: "RecordLocationInput" },
     "@/lib/record-edit": { getRecordVersionConflict },
+    "@/lib/useWorkspaceDraft": { useWorkspaceDraft: (_key, initial) => {
+      const [draft, setDraft] = React.useState(initial);
+      return { draft, setDraft, ready: true, error: null, clear: async () => {} };
+    } },
     "@/hooks/useColors": {
       useColors: () => ({
         background: "#fff",

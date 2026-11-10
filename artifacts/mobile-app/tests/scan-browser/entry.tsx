@@ -15,7 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import ScanScreen from "../../app/(tabs)/scan";
 import VerifyScreen from "../../app/verify";
 import { BrowserOfflineRecordsProvider } from "./OfflineProvider";
-import { setAuthTokenGetter } from "@workspace/api-client-react";
+import { setAuthTokenGetter, setWorkspaceId } from "@workspace/api-client-react";
 
 type ExpoPickerResult = {
   canceled: boolean;
@@ -48,6 +48,7 @@ const queryClient = new QueryClient({
 
 // Fixture-only token, held only in this browser process; it is never persisted.
 setAuthTokenGetter(() => "task29-browser-fixture-only");
+setWorkspaceId(1);
 
 function RecordList({
   recordsQuery,

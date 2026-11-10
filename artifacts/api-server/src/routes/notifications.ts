@@ -1,11 +1,12 @@
 import { Router, type IRouter } from "express";
-import { db } from "@workspace/db";
+import { db, workspaceContext } from "@workspace/db";
 import {
   recordHistoryTable,
   recordTagsTable,
   pushDevicesTable,
   tagsTable,
   usersTable,
+  workspaceMembersTable,
 } from "@workspace/db/schema";
 import {
   and,
@@ -27,6 +28,10 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const membershipScope = (userId: string) => and(
+  eq(workspaceMembersTable.userId, userId),
+  eq(workspaceMembersTable.workspaceId, workspaceContext.getStore()?.workspaceId ?? 1),
+);
 
 const EPOCH = "1970-01-01T00:00:00.000000Z";
 const FEED_LIMIT = 30;
@@ -95,19 +100,19 @@ export async function captureNotificationCutoff(userId: string) {
             'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
           )`,
           readAt: sql<string | null>`CASE
-            WHEN ${usersTable.notificationsReadAt} IS NULL THEN NULL
+            WHEN ${workspaceMembersTable.notificationsReadAt} IS NULL THEN NULL
             ELSE to_char(
-              ${usersTable.notificationsReadAt} AT TIME ZONE 'UTC',
+              ${workspaceMembersTable.notificationsReadAt} AT TIME ZONE 'UTC',
               'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
             )
           END`,
-          notificationsOnCreated: usersTable.notificationsOnCreated,
-          notificationsOnUpdated: usersTable.notificationsOnUpdated,
-          notificationsOnDeleted: usersTable.notificationsOnDeleted,
-          notificationsTagIds: usersTable.notificationsTagIds,
+          notificationsOnCreated: workspaceMembersTable.notificationsOnCreated,
+          notificationsOnUpdated: workspaceMembersTable.notificationsOnUpdated,
+          notificationsOnDeleted: workspaceMembersTable.notificationsOnDeleted,
+          notificationsTagIds: workspaceMembersTable.notificationsTagIds,
         })
-        .from(usersTable)
-        .where(eq(usersTable.id, userId))
+        .from(workspaceMembersTable)
+        .where(membershipScope(userId))
         .limit(1);
       const readThrough = clock.readThrough;
       const readAt = clock.readAt ?? EPOCH;
@@ -226,13 +231,13 @@ export async function getNotificationFeed(userId: string) {
 export async function getNotificationPreferences(userId: string) {
   const [user] = await db
     .select({
-      notificationsOnCreated: usersTable.notificationsOnCreated,
-      notificationsOnUpdated: usersTable.notificationsOnUpdated,
-      notificationsOnDeleted: usersTable.notificationsOnDeleted,
-      notificationsTagIds: usersTable.notificationsTagIds,
+      notificationsOnCreated: workspaceMembersTable.notificationsOnCreated,
+      notificationsOnUpdated: workspaceMembersTable.notificationsOnUpdated,
+      notificationsOnDeleted: workspaceMembersTable.notificationsOnDeleted,
+      notificationsTagIds: workspaceMembersTable.notificationsTagIds,
     })
-    .from(usersTable)
-    .where(eq(usersTable.id, userId))
+    .from(workspaceMembersTable)
+    .where(membershipScope(userId))
     .limit(1);
   if (!user) return null;
   return serializePreferences(user);
@@ -257,14 +262,14 @@ export async function updateNotificationPreferences(
       : { notificationsTagIds: update.tagIds }),
   };
   const [user] = await db
-    .update(usersTable)
+    .update(workspaceMembersTable)
     .set(changes)
-    .where(eq(usersTable.id, userId))
+    .where(membershipScope(userId))
     .returning({
-      notificationsOnCreated: usersTable.notificationsOnCreated,
-      notificationsOnUpdated: usersTable.notificationsOnUpdated,
-      notificationsOnDeleted: usersTable.notificationsOnDeleted,
-      notificationsTagIds: usersTable.notificationsTagIds,
+      notificationsOnCreated: workspaceMembersTable.notificationsOnCreated,
+      notificationsOnUpdated: workspaceMembersTable.notificationsOnUpdated,
+      notificationsOnDeleted: workspaceMembersTable.notificationsOnDeleted,
+      notificationsTagIds: workspaceMembersTable.notificationsTagIds,
     });
   if (!user) return null;
   return serializePreferences(user);
@@ -367,20 +372,20 @@ export async function advanceNotificationsReadCursor(
   readThrough: string,
 ): Promise<boolean> {
   const updated = await db
-    .update(usersTable)
+    .update(workspaceMembersTable)
     .set({
       notificationsReadAt: sql`GREATEST(
-        COALESCE(${usersTable.notificationsReadAt}, 'epoch'::timestamptz),
+        COALESCE(${workspaceMembersTable.notificationsReadAt}, 'epoch'::timestamptz),
         ${readThrough}::timestamptz
       )`,
     })
     .where(
       and(
-        eq(usersTable.id, userId),
+        membershipScope(userId),
         sql`${readThrough}::timestamptz <= CURRENT_TIMESTAMP`,
       ),
     )
-    .returning({ id: usersTable.id });
+    .returning({ id: workspaceMembersTable.userId });
   return updated.length > 0;
 }
 

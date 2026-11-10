@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "@clerk/react";
+import { getRecordSourceDocument } from "@workspace/api-client-react";
 import { FileImage, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -10,7 +10,6 @@ export function RecordSourcePreview({
   recordId: number;
   hasSourceDocument: boolean;
 }) {
-  const { getToken } = useAuth();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -32,14 +31,8 @@ export function RecordSourcePreview({
     setLoading(true);
     setError(null);
     try {
-      const token = await getToken();
-      if (!token) throw new Error("Zaloguj się ponownie, aby otworzyć dokument.");
-      const response = await fetch(`/api/records/${recordId}/source`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Nie udało się pobrać oryginalnego dokumentu.");
-      const localUrl = URL.createObjectURL(await response.blob());
+      const blob = await getRecordSourceDocument(recordId, { cache: "no-store" });
+      const localUrl = URL.createObjectURL(blob);
       setImageUrl(localUrl);
       setOpen(true);
     } catch (cause) {

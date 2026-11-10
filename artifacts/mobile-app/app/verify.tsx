@@ -22,6 +22,8 @@ import { TagPicker } from "@/components/TagPicker";
 import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
+import { useWorkspace } from "@/lib/WorkspaceProvider";
+import { useWorkspaceDraft } from "@/lib/useWorkspaceDraft";
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -42,6 +44,23 @@ function parseSuggested(raw: string | undefined): string[] {
 }
 
 export default function VerifyScreen() {
+  const { workspaceId } = useWorkspace();
+  const { userId } = useAuth();
+  const origin = useLocalSearchParams<{ workspaceId?: string | string[]; accountId?: string | string[] }>();
+  const correctWorkspace = Number(first(origin.workspaceId) ?? "1") === workspaceId;
+  const correctAccount = !first(origin.accountId) || first(origin.accountId) === userId;
+  if (!correctWorkspace || !correctAccount) return (
+    <View style={{ padding: 24, gap: 20 }}>
+      <Text>Ten szkic należy do innego konta lub przestrzeni. Wróć do właściwej przestrzeni, aby kontynuować.</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={() => { router.dismissAll(); router.replace("/"); }}>
+        <Text>Wróć do listy</Text>
+      </TouchableOpacity>
+    </View>
+  );
+  return <VerifyForm />;
+}
+
+function VerifyForm() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -61,10 +80,16 @@ export default function VerifyScreen() {
   const suggestedTagNames = useMemo(() => parseSuggested(rawSuggested), [rawSuggested]);
   const wide = width >= 700;
 
-  const [title, setTitle] = useState(first(params.ocrTitle) ?? "");
-  const [content, setContent] = useState(first(params.ocrContent) ?? "");
-  const [location, setLocation] = useState("");
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const { workspaceId } = useWorkspace();
+  const savedDraft = useWorkspaceDraft(`scan:${ocrJobId ?? attachmentId ?? "manual"}`, {
+    title: first(params.ocrTitle) ?? "", content: first(params.ocrContent) ?? "", location: "", selectedTagIds: [] as number[],
+  });
+  const { title, content, location, selectedTagIds } = savedDraft.draft;
+  const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
+  const setContent = (value: string) => savedDraft.setDraft((d) => ({ ...d, content: value }));
+  const setLocation = (value: string) => savedDraft.setDraft((d) => ({ ...d, location: value }));
+  const setSelectedTagIds = (value: number[] | ((prev: number[]) => number[])) =>
+    savedDraft.setDraft((d) => ({ ...d, selectedTagIds: typeof value === "function" ? value(d.selectedTagIds) : value }));
   const [error, setError] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [imageToken, setImageToken] = useState<string | null>(null);
@@ -83,7 +108,7 @@ export default function VerifyScreen() {
   const imageSource = {
     uri: imageUri ?? "",
     ...(requiresImageToken && imageToken
-      ? { headers: { Authorization: `Bearer ${imageToken}` } }
+      ? { headers: { Authorization: `Bearer ${imageToken}`, "X-Workspace-Id": String(workspaceId) } }
       : {}),
   };
 
@@ -115,7 +140,7 @@ export default function VerifyScreen() {
   }, [getToken, imageUri, ocrJobId, requiresImageToken]);
 
   useEffect(() => {
-    if (autoSelected.current || tags.length === 0) return;
+    if (!savedDraft.ready || autoSelected.current || tags.length === 0) return;
     autoSelected.current = true;
     if (suggestedTagNames.length === 0) return;
     const names = suggestedTagNames.map((s) => s.toLowerCase());
@@ -123,7 +148,7 @@ export default function VerifyScreen() {
     if (matched.length > 0) {
       setSelectedTagIds((prev) => Array.from(new Set([...prev, ...matched])));
     }
-  }, [tags, suggestedTagNames]);
+  }, [tags, suggestedTagNames, savedDraft.ready]);
 
   const unmatched = useMemo(() => {
     if (!autoSelected.current && tags.length === 0) return suggestedTagNames;
@@ -139,7 +164,7 @@ export default function VerifyScreen() {
   }, []);
 
   const handleSave = async () => {
-    if (saving.current || !ready || storageError) return;
+    if (saving.current || !ready || storageError || !savedDraft.ready || savedDraft.error) return;
     if (!title.trim()) {
       setError("Tytuł jest wymagany");
       return;
@@ -156,6 +181,7 @@ export default function VerifyScreen() {
         tagIds: selectedTagIds,
         ...(attachmentId ? { attachmentId } : {}),
       });
+      await savedDraft.clear();
     } catch {
       saving.current = false;
       setSavePending(false);
@@ -225,13 +251,13 @@ export default function VerifyScreen() {
 
   const form = (
     <View style={[styles.form, wide && styles.formWide]}>
-      {storageError && (
+      {(storageError || savedDraft.error) && (
         <Text
           testID="verify-storage-error"
           accessibilityRole="alert"
           style={[styles.errorBox, { backgroundColor: colors.destructive + "15", color: colors.destructive }]}
         >
-          Nie można bezpiecznie zapisać danych offline: {storageError}
+          Nie można bezpiecznie zapisać danych offline: {storageError ?? savedDraft.error}
         </Text>
       )}
 
@@ -262,7 +288,7 @@ export default function VerifyScreen() {
         style={inputStyle}
         value={title}
         onChangeText={setTitle}
-        editable={!pending}
+        editable={!pending && savedDraft.ready && !savedDraft.error}
         returnKeyType="next"
         placeholder="Tytuł dokumentu..."
         placeholderTextColor={colors.mutedForeground}
@@ -275,7 +301,7 @@ export default function VerifyScreen() {
         style={[inputStyle, styles.multiline]}
         value={content}
         onChangeText={setContent}
-        editable={!pending}
+        editable={!pending && savedDraft.ready && !savedDraft.error}
         multiline
         textAlignVertical="top"
         placeholder="Rozpoznany tekst..."

@@ -10,6 +10,8 @@ import {
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export const recordSourceEnum = pgEnum("record_source", [
   "web_form",
@@ -18,6 +20,7 @@ export const recordSourceEnum = pgEnum("record_source", [
 ]);
 
 export const recordsTable = pgTable("records", {
+  workspaceId: workspaceColumn(),
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
   content: text("content").notNull().default(""),
@@ -31,7 +34,7 @@ export const recordsTable = pgTable("records", {
     .notNull()
     .defaultNow(),
   version: integer("version").notNull().default(1),
-});
+}, () => tenantPolicies("records", "record")).enableRLS();
 
 export const insertRecordSchema = createInsertSchema(recordsTable).omit({
   id: true,

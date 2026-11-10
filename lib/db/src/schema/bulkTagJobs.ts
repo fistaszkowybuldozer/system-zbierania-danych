@@ -11,6 +11,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies, linkPolicies } from "./workspace-policies";
 
 export type BulkTagJobStatus =
   | "pending"
@@ -21,10 +23,14 @@ export type BulkTagJobStatus =
 export const bulkTagJobsTable = pgTable(
   "bulk_tag_jobs",
   {
+    workspaceId: workspaceColumn(),
     id: uuid("id").primaryKey(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => usersTable.id, { onDelete: "cascade" }),
+    // Immutable authorization snapshot of the accepted selection. Retained when
+    // records are deleted so counters do not expose subsequently restricted data.
+    recordIds: integer("record_ids").array().notNull().default(sql`'{}'::integer[]`),
     tagIds: jsonb("tag_ids").$type<number[]>().notNull(),
     action: text("action").$type<"add" | "remove">().notNull(),
     status: text("status")
@@ -45,6 +51,7 @@ export const bulkTagJobsTable = pgTable(
       .defaultNow(),
   },
   (table) => [
+    ...tenantPolicies("bulk_tag_jobs", "owner"),
     index("bulk_tag_jobs_owner_created_idx").on(table.ownerId, table.createdAt),
     index("bulk_tag_jobs_status_created_idx").on(table.status, table.createdAt),
     check(
@@ -71,7 +78,7 @@ export const bulkTagJobRecordsTable = pgTable(
     // selection so the worker can report that the accepted operation was partial.
     recordId: integer("record_id").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.jobId, table.recordId] })],
+  (table) => [...linkPolicies("bulk_tag_job_records"), primaryKey({ columns: [table.jobId, table.recordId] })],
 );
 
 export type BulkTagJobRecord = typeof bulkTagJobRecordsTable.$inferSelect;

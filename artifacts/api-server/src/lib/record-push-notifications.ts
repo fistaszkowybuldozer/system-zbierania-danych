@@ -1,5 +1,5 @@
-import { db } from "@workspace/db";
-import { pushDevicesTable, usersTable } from "@workspace/db/schema";
+import { db, workspaceContext, runInWorkspace } from "@workspace/db";
+import { pushDevicesTable, usersTable, workspaceMembersTable as members, recordHistoryTable } from "@workspace/db/schema";
 import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { logger } from "./logger";
 
@@ -7,6 +7,7 @@ export type RecordActivityAction = "created" | "updated" | "deleted";
 
 export type RecordActivityPush = {
   action: RecordActivityAction;
+  recordId?: number;
 };
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -24,26 +25,24 @@ export async function getPushRecipientsForActivity(
 ) {
   const uniqueActions = [...new Set(actions)];
   if (uniqueActions.length === 0) return [];
+  const workspaceId = workspaceContext.getStore()?.workspaceId ?? 1;
 
+  return workspaceContext.exit(async () => {
   const [deviceRecipients, registeredTokens] = await Promise.all([
     db
       .select({
         userId: usersTable.id,
         token: pushDevicesTable.token,
-        created: usersTable.notificationsOnCreated,
-        updated: usersTable.notificationsOnUpdated,
-        deleted: usersTable.notificationsOnDeleted,
+        created: members.notificationsOnCreated,
+        updated: members.notificationsOnUpdated,
+        deleted: members.notificationsOnDeleted,
       })
       .from(usersTable)
       .innerJoin(pushDevicesTable, eq(pushDevicesTable.userId, usersTable.id))
+      .innerJoin(members, and(eq(members.userId, usersTable.id), eq(members.workspaceId, workspaceId)))
       .where(
         and(
           actorUserId ? ne(usersTable.id, actorUserId) : undefined,
-          or(
-            ...uniqueActions.map((action) =>
-              eq(actionPreference[action], true),
-            ),
-          ),
         ),
       ),
     db.select({ token: pushDevicesTable.token }).from(pushDevicesTable),
@@ -55,18 +54,16 @@ export async function getPushRecipientsForActivity(
     .select({
       userId: usersTable.id,
       token: usersTable.expoPushToken,
-      created: usersTable.notificationsOnCreated,
-      updated: usersTable.notificationsOnUpdated,
-      deleted: usersTable.notificationsOnDeleted,
+      created: members.notificationsOnCreated,
+      updated: members.notificationsOnUpdated,
+      deleted: members.notificationsOnDeleted,
     })
     .from(usersTable)
+    .innerJoin(members, and(eq(members.userId, usersTable.id), eq(members.workspaceId, workspaceId)))
     .where(
       and(
         isNotNull(usersTable.expoPushToken),
         actorUserId ? ne(usersTable.id, actorUserId) : undefined,
-        or(
-          ...uniqueActions.map((action) => eq(actionPreference[action], true)),
-        ),
       ),
     );
   return [
@@ -75,7 +72,8 @@ export async function getPushRecipientsForActivity(
       (recipient) =>
         recipient.token !== null && !registeredTokenSet.has(recipient.token),
     ),
-  ].filter((recipient) => recipient.token !== null);
+  ].filter((recipient) => recipient.token !== null && uniqueActions.some((action) => recipient[action]));
+  });
 }
 
 function buildPushMessage(
@@ -134,8 +132,19 @@ export async function sendRecordActivityPush(
     activities.map(({ action }) => action),
     actorUserId,
   );
-  const messages = recipients
-    .map((recipient) => buildPushMessage(recipient, activities))
+  const workspaceId = workspaceContext.getStore()?.workspaceId ?? 1;
+  const messages = (await Promise.all(recipients
+    .map(async (recipient) => {
+      // Count only activity the recipient may currently read, including deleted
+      // records' retained restrictions. No global counts leak through alerts.
+      const ids = activities.flatMap((a) => a.recordId ? [a.recordId] : []);
+      if (!ids.length) return null;
+      const visible = await runInWorkspace({ userId: recipient.userId, workspaceId }, () =>
+        db.select({ recordId: recordHistoryTable.recordId }).from(recordHistoryTable)
+          .where(inArray(recordHistoryTable.recordId, ids)));
+      const allowed = new Set(visible.map((row) => row.recordId));
+      return buildPushMessage(recipient, activities.filter((a) => a.recordId && allowed.has(a.recordId)));
+    })))
     .filter(
       (message): message is NonNullable<typeof message> => message !== null,
     );
@@ -170,13 +179,13 @@ export async function sendRecordActivityPush(
           : [],
       );
       if (unregisteredTokens.length > 0) {
-        await db
+        await workspaceContext.exit(() => db
           .delete(pushDevicesTable)
-          .where(inArray(pushDevicesTable.token, unregisteredTokens));
-        await db
+          .where(inArray(pushDevicesTable.token, unregisteredTokens)));
+        await workspaceContext.exit(() => db
           .update(usersTable)
           .set({ expoPushToken: null })
-          .where(inArray(usersTable.expoPushToken, unregisteredTokens));
+          .where(inArray(usersTable.expoPushToken, unregisteredTokens)));
       }
     } catch (error) {
       logger.warn(

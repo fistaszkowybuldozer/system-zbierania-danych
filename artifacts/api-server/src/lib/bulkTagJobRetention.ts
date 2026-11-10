@@ -23,19 +23,22 @@ export function retainedBulkTagJobs() {
 
 export async function cleanupExpiredBulkTagJobs(
   database: Pick<typeof db, "select" | "delete"> = db,
+  scope?: import("drizzle-orm").SQL,
 ): Promise<number> {
+  if (database === db) return db.transaction((tx) => cleanupExpiredBulkTagJobs(tx, scope));
   // Limit each pass to keep a large backlog from blocking normal job processing.
   // The job-record selection is removed by its existing ON DELETE CASCADE FK.
-  const expiredIds = database
+  const expiredRows = await database
     .select({ id: bulkTagJobsTable.id })
     .from(bulkTagJobsTable)
-    .where(expiredBulkTagJobs())
+    .where(and(expiredBulkTagJobs(), scope))
     .orderBy(asc(bulkTagJobsTable.updatedAt), asc(bulkTagJobsTable.id))
     .limit(BULK_TAG_CLEANUP_BATCH_SIZE)
     .for("update", { skipLocked: true });
+  if (!expiredRows.length) return 0;
   const removed = await database
     .delete(bulkTagJobsTable)
-    .where(and(inArray(bulkTagJobsTable.id, expiredIds), expiredBulkTagJobs()))
+    .where(and(inArray(bulkTagJobsTable.id, expiredRows.map((row) => row.id)), expiredBulkTagJobs(), scope))
     .returning({ id: bulkTagJobsTable.id });
   return removed.length;
 }

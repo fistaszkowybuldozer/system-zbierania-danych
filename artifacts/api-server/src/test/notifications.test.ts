@@ -9,6 +9,7 @@ import {
   rolesTable,
   tagsTable,
   usersTable,
+  workspaceMembersTable,
 } from "@workspace/db/schema";
 import notificationsRouter, {
   advanceNotificationsReadCursor,
@@ -31,6 +32,19 @@ import {
   recordActivityWriteLock,
   RECORD_ACTIVITY_ADVISORY_LOCK_KEY,
 } from "../lib/record-activity-lock";
+
+async function insertNotificationUsers(input: typeof usersTable.$inferInsert | (typeof usersTable.$inferInsert)[]) {
+  const rows = Array.isArray(input) ? input : [input];
+  const created = await db.insert(usersTable).values(rows).returning();
+  await db.insert(workspaceMembersTable).values(created.map((user) => ({
+    workspaceId: 1, userId: user.id, role: "viewer" as const,
+    notificationsReadAt: user.notificationsReadAt,
+    notificationsOnCreated: user.notificationsOnCreated,
+    notificationsOnUpdated: user.notificationsOnUpdated,
+    notificationsOnDeleted: user.notificationsOnDeleted,
+    notificationsTagIds: user.notificationsTagIds,
+  })));
+}
 
 type RouteLayer = {
   route?: {
@@ -100,7 +114,7 @@ test("push registration is device-scoped, transfers ownership, and follows accou
       .where(eq(rolesTable.name, "viewer"))
       .limit(1);
     assert.ok(role);
-    await db.insert(usersTable).values([
+    await insertNotificationUsers([
       { id: ids.actor, email: `${ids.actor}@example.test`, roleId: role.id },
       {
         id: ids.recipient,
@@ -391,7 +405,7 @@ test("notification preferences default on, stay account-scoped, filter activity,
       .limit(1);
     assert.ok(role);
     const initialReadAt = new Date(Date.now() - 120_000);
-    await db.insert(usersTable).values([
+    await insertNotificationUsers([
       {
         id: userId,
         email: `${userId}@example.test`,
@@ -554,7 +568,7 @@ test("notification tag preferences filter entries and unread counts without movi
       .limit(1);
     assert.ok(role);
     const initialReadAt = new Date(Date.now() - 120_000);
-    await db.insert(usersTable).values([
+    await insertNotificationUsers([
       {
         id: userId,
         email: `${userId}@example.test`,
@@ -610,12 +624,12 @@ test("notification tag preferences filter entries and unread counts without movi
       db
         .select({
           cursor: sql<string>`to_char(
-            ${usersTable.notificationsReadAt} AT TIME ZONE 'UTC',
+            ${workspaceMembersTable.notificationsReadAt} AT TIME ZONE 'UTC',
             'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
           )`,
         })
-        .from(usersTable)
-        .where(eq(usersTable.id, userId));
+        .from(workspaceMembersTable)
+        .where(eq(workspaceMembersTable.userId, userId));
     const [cursorBefore] = await cursorQuery();
     const tagFilteredPreferences = await updateNotificationPreferences(userId, {
       tagIds: [tagA],
@@ -689,7 +703,7 @@ test("the cutoff barrier releases writers before history reads; later activity r
       .where(eq(rolesTable.name, "viewer"))
       .limit(1);
     assert.ok(role);
-    await db.insert(usersTable).values([
+    await insertNotificationUsers([
       { id: userId, email: `${userId}@example.test`, roleId: role.id },
       { id: actorId, email: `${actorId}@example.test`, roleId: role.id },
     ]);
@@ -761,7 +775,7 @@ test("a blocked production feed history query does not retain the advisory barri
       .where(eq(rolesTable.name, "viewer"))
       .limit(1);
     assert.ok(role);
-    await db.insert(usersTable).values({
+    await insertNotificationUsers({
       id: userId,
       email: `${userId}@example.test`,
       roleId: role.id,
@@ -827,7 +841,7 @@ test("notification feed excludes own actions, counts globally, and advances only
       .limit(1);
     assert.ok(role, "viewer role must be seeded for database tests");
     const now = Date.now();
-    await db.insert(usersTable).values([
+    await insertNotificationUsers([
       {
         id: userId,
         email: `${userId}@example.test`,
@@ -946,12 +960,12 @@ test("notification feed excludes own actions, counts globally, and advances only
       db
         .select({
           cursor: sql<string>`to_char(
-            ${usersTable.notificationsReadAt} AT TIME ZONE 'UTC',
+            ${workspaceMembersTable.notificationsReadAt} AT TIME ZONE 'UTC',
             'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
           )`,
         })
-        .from(usersTable)
-        .where(eq(usersTable.id, userId));
+      .from(workspaceMembersTable)
+      .where(eq(workspaceMembersTable.userId, userId));
     const [cursorAfterRead] = await readCursorQuery();
     assert.equal(cursorAfterRead.cursor, feed.readThrough);
 
@@ -1006,7 +1020,7 @@ test("notification feed waits for in-flight activity writers before capturing it
       .where(eq(rolesTable.name, "viewer"))
       .limit(1);
     assert.ok(role, "viewer role must be seeded for database tests");
-    await db.insert(usersTable).values([
+    await insertNotificationUsers([
       {
         id: userId,
         email: `${userId}@example.test`,

@@ -49,6 +49,15 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 
 ## Zasada dodawania kolejnych testów
 
+### Przestrzenie, role i cofnięty dostęp
+
+- **Status:** oczekuje na gotowość użytkownika; nie uruchamiano na telefonach.
+- **Platformy:** fizyczne iOS i Android.
+- **Warunki:** konto operatora w dwóch przestrzeniach, drugie konto bez dostępu oraz administrator w web.
+- **Instrukcja:** zapisz osobne szkice w obu przestrzeniach offline, wymuś zamknięcie i uruchom ponownie. Wróć online i sprawdź przestrzeń docelową oraz jeden zapis na szkic. W trakcie oczekującej synchronizacji odbierz członkostwo, a następnie przywróć je. Przełącz konta i przestrzenie; sprawdź też odebranie grupy, zmianę roli oraz regułę ograniczającą dokument i jego zdjęcie.
+- **Kryteria:** żadnych cudzych rekordów, zdjęć, tagów ani liczników; po odmowie brak dalszych zapisów; lokalne szkice i pierwotne klucze ponowienia pozostają. Otwarty przegląd OCR nigdy nie kopiuje treści do innej przestrzeni. Po przywróceniu dostępu użytkownik może wrócić do właściwego szkicu.
+- **Automatyzacja:** testy API dwóch przestrzeni i testy mobilnych kolejek wykonują część scenariusza bez urządzeń. Nie zastępują sprawdzenia natywnego magazynu i logowania.
+
 Każdy nowo wymagany test na urządzeniu mobilnym dopisujemy do sekcji
 „Oczekujące” wraz z platformą, zależnościami, kryteriami zaliczenia i odnośnikiem
 do instrukcji. Zmieniamy status na wykonywany dopiero po tym, jak użytkownik

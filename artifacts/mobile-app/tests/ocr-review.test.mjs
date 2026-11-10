@@ -123,6 +123,11 @@ function screenHarness(params = {}, options = {}) {
     },
   };
   const mocks = {
+    "@/lib/WorkspaceProvider": { useWorkspace: () => ({ workspaceId: 1 }) },
+    "@/lib/useWorkspaceDraft": { useWorkspaceDraft: (_key, initial) => {
+      const [draft, setDraft] = React.useState(initial);
+        return { draft, setDraft, ready: true, error: null, clear: async () => {} };
+    } },
     react: React,
     "@clerk/expo": {
       useAuth: () => ({
@@ -187,6 +192,7 @@ function screenHarness(params = {}, options = {}) {
     effects = [];
     effectCursor = 0;
     tree = module.exports.default();
+    while (typeof tree?.type === "function") tree = tree.type(tree.props);
     effects.forEach((fn) => fn());
     return tree;
   }
@@ -258,7 +264,7 @@ test("reopened OCR jobs wait for auth and use it for the original and zoomed pho
 
   const expectedSource = {
     uri: imageUri,
-    headers: { Authorization: "Bearer private-image-token" },
+    headers: { Authorization: "Bearer private-image-token", "X-Workspace-Id": "1" },
   };
   assert.equal(JSON.stringify(h.byId("verify-photo").props.source), JSON.stringify(expectedSource));
   assert.equal(h.byId("verify-title").props.value, "Recovered OCR result");

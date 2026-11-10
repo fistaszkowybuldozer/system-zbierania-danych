@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk, useAuth, useUser } from "@clerk/react";
+import { ClerkProvider, SignIn, SignUp, Show, useClerk, useAuth } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
-import { setAuthTokenGetter, useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { Loader2 } from "lucide-react";
 
 // Pages
@@ -22,6 +22,8 @@ import TagsManage from "@/pages/tags";
 import UsersManage from "@/pages/admin/users";
 import NotFound from "@/pages/not-found";
 import NotificationSettings from "@/pages/notification-settings";
+import WorkspacesManage from "@/pages/workspaces";
+import { WorkspaceProvider, useWorkspace } from "@/lib/workspace-context";
 
 const queryClient = new QueryClient();
 
@@ -144,20 +146,17 @@ function RoleProtectedRoute({
   component: React.ComponentType;
   allowedRoles: string[];
 }) {
-  const { user } = useUser();
-  const { data: me, isLoading } = useGetMe({
-    query: { enabled: !!user, queryKey: getGetMeQueryKey() },
-  });
+  const { role, status } = useWorkspace();
 
   return (
     <>
       <Show when="signed-in">
         <Layout>
-          {isLoading || (!me && !!user) ? (
+          {status === "loading" ? (
             <div className="flex justify-center py-10">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-          ) : me && allowedRoles.includes(me.role) ? (
+          ) : role && allowedRoles.includes(role) ? (
             <Component />
           ) : (
             <Redirect to="/dashboard" />
@@ -169,6 +168,50 @@ function RoleProtectedRoute({
       </Show>
     </>
   );
+}
+
+function GlobalAdminRoute({ component: Component }: { component: React.ComponentType }) {
+  const ws = useWorkspace();
+  return (
+    <>
+      <Show when="signed-in">
+        <Layout>
+          {ws.status === "loading" ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : ws.globalAdministrator ? (
+            <Component />
+          ) : (
+            <Redirect to="/dashboard" />
+          )}
+        </Layout>
+      </Show>
+      <Show when="signed-out">
+        <Redirect to="/" />
+      </Show>
+    </>
+  );
+}
+
+function WorkspaceManagementRoute() {
+  return (
+    <>
+      <Show when="signed-in">
+        <Layout requireWorkspace={false}>
+          <WorkspacesManage />
+        </Layout>
+      </Show>
+      <Show when="signed-out">
+        <Redirect to="/" />
+      </Show>
+    </>
+  );
+}
+
+function AccountScopedWorkspaces({ children }: { children: React.ReactNode }) {
+  const { userId } = useAuth();
+  return <WorkspaceProvider key={userId ?? "signed-out"}>{children}</WorkspaceProvider>;
 }
 
 function ClerkQueryClientCacheInvalidator() {
@@ -240,7 +283,10 @@ function Router() {
         <RoleProtectedRoute component={TagsManage} allowedRoles={["administrator", "operator"]} />
       </Route>
       <Route path="/admin/users">
-        <RoleProtectedRoute component={UsersManage} allowedRoles={["administrator"]} />
+        <GlobalAdminRoute component={UsersManage} />
+      </Route>
+      <Route path="/settings/workspaces">
+        <WorkspaceManagementRoute />
       </Route>
       <Route>
         <NotFound />
@@ -281,7 +327,9 @@ function App() {
           <AuthTokenSetup />
           <ClerkQueryClientCacheInvalidator />
           <WouterRouter base={basePath}>
-            <Router />
+            <AccountScopedWorkspaces>
+              <Router />
+            </AccountScopedWorkspaces>
           </WouterRouter>
           <Toaster />
         </TooltipProvider>

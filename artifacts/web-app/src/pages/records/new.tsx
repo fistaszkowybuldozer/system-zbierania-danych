@@ -11,16 +11,20 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Plus, X } from "lucide-react";
 import { Link } from "wouter";
+import { useScopedDraft } from "@/hooks/use-scoped-draft";
 
 export default function RecordNew() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [location, setStorageLocation] = useState("");
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const savedDraft = useScopedDraft("new-record", { title: "", content: "", location: "", selectedTagIds: [] as number[] });
+  const { title, content, location, selectedTagIds } = savedDraft.draft;
+  const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
+  const setContent = (value: string) => savedDraft.setDraft((d) => ({ ...d, content: value }));
+  const setStorageLocation = (value: string) => savedDraft.setDraft((d) => ({ ...d, location: value }));
+  const setSelectedTagIds = (value: number[] | ((previous: number[]) => number[])) =>
+    savedDraft.setDraft((d) => ({ ...d, selectedTagIds: typeof value === "function" ? value(d.selectedTagIds) : value }));
   const [newTagName, setNewTagName] = useState("");
 
   const { data: tags } = useListTags();
@@ -82,6 +86,7 @@ export default function RecordNew() {
       queryClient.invalidateQueries({ queryKey: getGetRecordsSummaryQueryKey() });
       
       toast({ title: "Sukces", description: "Rekord dodany pomyślnie." });
+      savedDraft.clear();
       setLocation("/records");
     } catch (err) {
       toast({
@@ -94,6 +99,7 @@ export default function RecordNew() {
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
+      {savedDraft.error && <p role="alert" className="text-destructive">{savedDraft.error}</p>}
       <div className="flex items-center gap-4">
         <Link href="/records">
           <Button variant="outline" size="icon">

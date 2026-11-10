@@ -1,6 +1,7 @@
 import { pgTable, integer, primaryKey } from "drizzle-orm/pg-core";
 import { recordsTable } from "./records";
 import { tagsTable } from "./tags";
+import { linkPolicies } from "./workspace-policies";
 
 export const recordTagsTable = pgTable(
   "record_tags",
@@ -12,5 +13,5 @@ export const recordTagsTable = pgTable(
       .notNull()
       .references(() => tagsTable.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.recordId, t.tagId] })],
+  (t) => [...linkPolicies("record_tags"), primaryKey({ columns: [t.recordId, t.tagId] })],
 );

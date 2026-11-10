@@ -6,6 +6,17 @@ pnpm workspace monorepo using TypeScript. Multi-source data collection system wi
 
 ## Stack
 
+### Workspace access
+
+- The existing database content belongs to the default workspace (`1`). Bootstrap copies existing roles and notification settings once; it never restores revoked memberships.
+- Each request uses `X-Workspace-Id` (legacy clients default to `1`) and an active membership. Workspace roles are administrator/operator/viewer. Global administrators manage the control plane; their global role does not bypass record permissions without workspace membership.
+- Record/collection rules are restrictive: every matching rule must grant access. Empty grants mean administrator-only; a grant may allow reading without editing. Groups are workspace-local. A collection is an explicit set of record IDs, not a tag filter, so retagging cannot bypass a restriction.
+- PostgreSQL RLS runs request and worker queries as a non-owner role with transaction-local account/workspace settings. Unscoped access is reserved for identity, membership management, bootstrap and system discovery/retention. Preserve that boundary for new features.
+- Existing primary IDs, audit history and source files remain intact. Background OCR and tag jobs re-check current membership and record access, and private source retrieval goes through authorized API routes.
+- Web/mobile use separate query caches per account, workspace, access revision and role. Membership/rule changes are polled every 15 seconds; the server enforces access on every operation. Mobile queues retain their original retry IDs and pause on revoked write access. Local form drafts are account/workspace-scoped.
+- Schema synchronization is development-only. Verify the actual database identity first, then use `pnpm --filter @workspace/db push`. The installed Drizzle `push` omits policy conditions, so the guarded development step reapplies conditions from canonical schema export and grants the runtime role. Startup checks fail closed if the role, RLS, policy conditions or grants are missing. Do not run this development grant installer in production or add startup DDL; production schema/security changes require a separately approved deployment procedure.
+- Physical iOS/Android acceptance remains queued in `artifacts/mobile-app/tests/DEVICE-TEST-QUEUE.md` until the user confirms readiness. Browser tests do not prove native login or storage.
+
 - **Monorepo tool**: pnpm workspaces
 - **Node.js version**: 24
 - **Package manager**: pnpm

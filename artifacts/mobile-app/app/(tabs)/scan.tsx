@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useAuth } from "@clerk/expo";
+import { useWorkspace } from "@/lib/WorkspaceProvider";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -46,6 +47,7 @@ export default function ScanScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { userId } = useAuth();
+  const { workspaceId } = useWorkspace();
   const extractText = useExtractTextFromImage();
   const retryOcr = useRetryOcrJob();
   const jobsQuery = useListOcrJobs({
@@ -123,6 +125,8 @@ export default function ScanScreen() {
     router.push({
       pathname: "/verify",
       params: {
+        workspaceId: String(workspaceId),
+        accountId: userId ?? "",
         imageUri,
         ocrTitle: job.result.title,
         ocrContent: job.result.content,
@@ -261,6 +265,8 @@ export default function ScanScreen() {
     router.push({
       pathname: "/verify",
       params: {
+        workspaceId: String(workspaceId),
+        accountId: userId ?? "",
         imageUri: selectedImage?.uri ?? remoteImageUri(job.id),
         ocrTitle: "",
         ocrContent: "",

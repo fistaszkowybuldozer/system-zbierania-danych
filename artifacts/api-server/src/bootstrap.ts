@@ -4,11 +4,15 @@ import {
   rolesTable,
   tagsTable,
   reportDefinitionsTable,
+  workspacesTable,
+  workspaceMembersTable,
+  usersTable,
 } from "@workspace/db/schema";
-import { inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { diffEntityHistoryChanges } from "./lib/entity-history";
 import { logger } from "./lib/logger";
 import { seedDefaultRoles } from "./lib/role-seeding";
+import { verifyWorkspaceSecurity } from "./lib/workspace-security";
 
 const DEFAULT_TAGS = [
   { name: "Faktura", color: "#EF4444" },
@@ -45,6 +49,7 @@ const DEFAULT_REPORTS = [
  */
 export async function bootstrap(): Promise<void> {
   logger.info("Running database bootstrap...");
+  await verifyWorkspaceSecurity();
 
   // 1. Seed roles — critical for auth to work
   let roles;
@@ -75,6 +80,29 @@ export async function bootstrap(): Promise<void> {
     return;
   }
   logger.info({ count: roles.length }, "Roles verified");
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(7264387102092)`);
+    const created = await tx.insert(workspacesTable).values({ id: 1, name: "Przestrzeń domyślna" })
+      .onConflictDoNothing().returning();
+    if (created.length) {
+      const legacyUsers = await tx.select({
+        userId: usersTable.id, role: rolesTable.name,
+        notificationsReadAt: usersTable.notificationsReadAt,
+        notificationsOnCreated: usersTable.notificationsOnCreated,
+        notificationsOnUpdated: usersTable.notificationsOnUpdated,
+        notificationsOnDeleted: usersTable.notificationsOnDeleted,
+        notificationsTagIds: usersTable.notificationsTagIds,
+      }).from(usersTable).innerJoin(rolesTable, eq(usersTable.roleId, rolesTable.id));
+      if (legacyUsers.length) await tx.insert(workspaceMembersTable).values(legacyUsers.map((u) => ({
+        ...u, workspaceId: 1, role: u.role as "administrator" | "operator" | "viewer",
+      })));
+      await tx.execute(sql`SELECT setval(pg_get_serial_sequence('workspaces','id'), greatest(1,(SELECT max(id) FROM workspaces)))`);
+    }
+    // Backfill legacy pending/final jobs without changing their retained results.
+    await tx.execute(sql`UPDATE bulk_tag_jobs j SET record_ids=ARRAY(
+      SELECT record_id FROM bulk_tag_job_records r WHERE r.job_id=j.id ORDER BY record_id
+    ) WHERE cardinality(j.record_ids)=0 AND j.target_count>0`);
+  });
 
   // 2. Seed default tags and report definitions, auditing only new rows.
   await db.transaction(async (tx) => {

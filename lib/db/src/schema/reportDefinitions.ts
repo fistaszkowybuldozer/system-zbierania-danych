@@ -1,8 +1,11 @@
 import { pgTable, serial, text, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export const reportDefinitionsTable = pgTable("report_definitions", {
+  workspaceId: workspaceColumn(),
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
@@ -14,7 +17,7 @@ export const reportDefinitionsTable = pgTable("report_definitions", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, () => tenantPolicies("report_definitions")).enableRLS();
 
 export const insertReportDefinitionSchema = createInsertSchema(
   reportDefinitionsTable,

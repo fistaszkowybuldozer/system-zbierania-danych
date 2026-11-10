@@ -8,10 +8,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { recordsTable } from "./records";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export const recordSourceAttachmentsTable = pgTable(
   "record_source_attachments",
   {
+    workspaceId: workspaceColumn(),
     id: uuid("id").primaryKey(),
     ownerId: text("owner_id")
       .notNull()
@@ -28,11 +31,12 @@ export const recordSourceAttachmentsTable = pgTable(
       .defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (table) => ({
-    oneSourcePerRecord: uniqueIndex("record_source_attachments_record_id_unique").on(
+  (table) => [
+    ...tenantPolicies("record_source_attachments", "attachment"),
+    uniqueIndex("record_source_attachments_record_id_unique").on(
       table.recordId,
     ),
-  }),
+  ],
 );
 
 export type RecordSourceAttachment =

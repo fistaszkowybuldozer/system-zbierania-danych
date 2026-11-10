@@ -26,6 +26,7 @@ import { RecordEditModal } from "@/components/RecordEditModal";
 import { useColors } from "@/hooks/useColors";
 import { canEditRecords } from "@/lib/record-edit";
 import { formatHistoryDate } from "@/lib/record-history";
+import { useWorkspace } from "@/lib/WorkspaceProvider";
 
 const sourceLabels: Record<string, string> = {
   mobile: "Aplikacja mobilna",
@@ -35,6 +36,7 @@ const sourceLabels: Record<string, string> = {
 
 export default function RecordDetailsScreen() {
   const colors = useColors();
+  const { workspaceId } = useWorkspace();
   const { getToken } = useAuth();
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const recordId = Number(rawId);
@@ -158,7 +160,7 @@ export default function RecordDetailsScreen() {
                 <Image
                   source={{
                     uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/records/${recordId}/source`,
-                    headers: { Authorization: `Bearer ${sourceToken}` },
+                    headers: { Authorization: `Bearer ${sourceToken}`, "X-Workspace-Id": String(workspaceId) },
                   }}
                   style={[styles.sourceImage, { backgroundColor: colors.muted }]}
                   contentFit="contain"

@@ -42,8 +42,13 @@ import { useUser } from "@clerk/react";
 import { format } from "date-fns";
 import { RecordHistorySection } from "@/components/record-history-section";
 import { RecordSourcePreview } from "@/components/record-source-preview";
+import { useScopedDraft } from "@/hooks/use-scoped-draft";
 
 export default function RecordEdit() {
+  const { id } = useParams();
+  return <RecordEditForm key={id} />;
+}
+function RecordEditForm() {
   const { id: idStr } = useParams();
   const id = Number(idStr);
   const [, setLocation] = useLocation();
@@ -52,12 +57,17 @@ export default function RecordEdit() {
   const { user } = useUser();
   const { data: me } = useGetMe({ query: { enabled: !!user, queryKey: getGetMeQueryKey() } });
 
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [location, setStorageLocation] = useState("");
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const savedDraft = useScopedDraft(`edit-record:${id}`, {
+    title: "", content: "", location: "", selectedTagIds: [] as number[], expectedVersion: null as number | null,
+  });
+  const { title, content, location, selectedTagIds, expectedVersion } = savedDraft.draft;
+  const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
+  const setContent = (value: string) => savedDraft.setDraft((d) => ({ ...d, content: value }));
+  const setStorageLocation = (value: string) => savedDraft.setDraft((d) => ({ ...d, location: value }));
+  const setExpectedVersion = (value: number) => savedDraft.setDraft((d) => ({ ...d, expectedVersion: value }));
+  const setSelectedTagIds = (value: number[] | ((previous: number[]) => number[])) =>
+    savedDraft.setDraft((d) => ({ ...d, selectedTagIds: typeof value === "function" ? value(d.selectedTagIds) : value }));
   const [newTagName, setNewTagName] = useState("");
-  const [expectedVersion, setExpectedVersion] = useState<number | null>(null);
   const [conflictRecord, setConflictRecord] = useState<RecordWithTags | null>(null);
   const initializedRecordId = useRef<number | null>(null);
   
@@ -72,11 +82,10 @@ export default function RecordEdit() {
   useEffect(() => {
     if (record && initializedRecordId.current !== id) {
       initializedRecordId.current = id;
-      setTitle(record.title);
-      setContent(record.content);
-      setStorageLocation(record.location ?? "");
-      setSelectedTagIds(record.tags.map((t) => t.id));
-      setExpectedVersion(record.version);
+      if (expectedVersion === null) savedDraft.setDraft({
+        title: record.title, content: record.content, location: record.location ?? "",
+        selectedTagIds: record.tags.map((t) => t.id), expectedVersion: record.version,
+      });
       setConflictRecord(null);
     }
   }, [id, record]);
@@ -115,6 +124,7 @@ export default function RecordEdit() {
     });
     try {
       await saveDraft(expectedVersion);
+      savedDraft.clear();
       queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
@@ -165,6 +175,7 @@ export default function RecordEdit() {
           tagIds: selectedTagIds,
         },
       });
+      savedDraft.clear();
       queryClient.invalidateQueries({ queryKey: getListRecordsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
@@ -292,6 +303,7 @@ export default function RecordEdit() {
 
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
+      {savedDraft.error && <p role="alert" className="text-destructive">{savedDraft.error}</p>}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link href="/records">

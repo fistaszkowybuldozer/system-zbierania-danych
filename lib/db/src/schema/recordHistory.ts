@@ -12,6 +12,8 @@ import {
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export const recordHistoryActionEnum = pgEnum("record_history_action", [
   "created",
@@ -31,6 +33,7 @@ export type RecordChangeSet = {
 // (it's what lets us show "record X was deleted" in the log) and must not
 // block a DELETE with a referential integrity error.
 export const recordHistoryTable = pgTable("record_history", {
+  workspaceId: workspaceColumn(),
   id: serial("id").primaryKey(),
   recordId: integer("record_id").notNull(),
   // Snapshot of the record's title at the time of the event, so entries stay
@@ -48,6 +51,7 @@ export const recordHistoryTable = pgTable("record_history", {
     // read-through cursor.
     .default(sql`clock_timestamp()`),
 }, (table) => [
+  ...tenantPolicies("record_history", "history"),
   // Supports the per-record history endpoint's equality filter and stable
   // newest-first ordering without sorting the record's matching events.
   index("record_history_record_created_id_idx").on(

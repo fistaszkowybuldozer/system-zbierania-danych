@@ -3,13 +3,21 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: |
+    Authenticated data operations accept X-Workspace-Id. It must identify an
+    active membership. Legacy clients without this header use workspace 1.
+    Roles apply within that workspace; access rules further restrict records
+    and named collections. Denied resources never reveal their metadata.
+security:
+  - bearerAuth: []
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: workspaces
+    description: Workspace membership, groups and restrictive access rules
   - name: users
     description: User management
   - name: tags
@@ -24,8 +32,206 @@ tags:
     description: Activity feed and unread notifications
 
 paths:
+  /workspaces:
+    get:
+      operationId: listWorkspaces
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Accessible workspaces
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceList"
+    post:
+      operationId: createWorkspace
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInput"
+      responses:
+        "201":
+          description: Created workspace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+  /workspaces/{workspaceId}:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+    patch:
+      operationId: renameWorkspace
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInput"
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+  /workspaces/{workspaceId}/members:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: listWorkspaceMembers
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WorkspaceMember" }
+    put:
+      operationId: saveWorkspaceMember
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceMemberInput" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSuccess" }
+  /workspaces/{workspaceId}/members/{userId}:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: removeWorkspaceMember
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSuccess" }
+  /workspaces/{workspaceId}/groups:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: listWorkspaceGroups
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WorkspaceGroup" }
+    post:
+      operationId: createWorkspaceGroup
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceGroupInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceGroup" }
+  /workspaces/{workspaceId}/groups/{groupId}:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+      - { name: groupId, in: path, required: true, schema: { type: integer } }
+    put:
+      operationId: updateWorkspaceGroup
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceGroupInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceGroup" }
+    delete:
+      operationId: deleteWorkspaceGroup
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSuccess" }
+  /workspaces/{workspaceId}/access-rules:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: listWorkspaceAccessRules
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Restrictive access rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WorkspaceAccessRule" }
+    post:
+      operationId: createWorkspaceAccessRule
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceAccessRuleInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceAccessRule" }
+  /workspaces/{workspaceId}/access-rules/{ruleId}:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: integer } }
+      - { name: ruleId, in: path, required: true, schema: { type: integer } }
+    put:
+      operationId: updateWorkspaceAccessRule
+      tags: [workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceAccessRuleInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceAccessRule" }
+    delete:
+      operationId: deleteWorkspaceAccessRule
+      tags: [workspaces]
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSuccess" }
   /healthz:
     get:
+      security: []
       operationId: healthCheck
       tags: [health]
       summary: Health check
@@ -1244,6 +1450,90 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    Workspace:
+      type: object
+      required: [id, name, role, accessRevision]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        accessRevision: { type: integer }
+        role: { type: string, enum: [administrator, operator, viewer] }
+    WorkspaceInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+    WorkspaceList:
+      type: object
+      required: [workspaces, globalAdministrator]
+      properties:
+        workspaces:
+          type: array
+          items: { $ref: "#/components/schemas/Workspace" }
+        globalAdministrator: { type: boolean }
+    WorkspaceSuccess:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+    WorkspaceMember:
+      type: object
+      required: [userId, email, role]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [administrator, operator, viewer] }
+    WorkspaceMemberInput:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email }
+        role: { type: string, enum: [administrator, operator, viewer] }
+    WorkspaceGroupInput:
+      type: object
+      required: [name, userIds]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        userIds:
+          type: array
+          maxItems: 500
+          items: { type: string }
+    WorkspaceGroup:
+      allOf:
+        - { $ref: "#/components/schemas/WorkspaceGroupInput" }
+        - type: object
+          required: [id]
+          properties:
+            id: { type: integer }
+    WorkspaceAccessGrant:
+      type: object
+      required: [kind, id, write]
+      properties:
+        kind: { type: string, enum: [user, group] }
+        id: { type: string }
+        write: { type: boolean }
+    WorkspaceAccessRuleInput:
+      type: object
+      required: [name, targetType, targetId, recordIds, grants]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        targetType: { type: string, enum: [record, collection] }
+        targetId: { type: integer, minimum: 0 }
+        recordIds:
+          type: array
+          maxItems: 2000
+          items: { type: integer, minimum: 1 }
+        grants:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/WorkspaceAccessGrant" }
+    WorkspaceAccessRule:
+      allOf:
+        - { $ref: "#/components/schemas/WorkspaceAccessRuleInput" }
+        - type: object
+          required: [id]
+          properties:
+            id: { type: integer }
     OcrJobSummary:
       type: object
       properties:

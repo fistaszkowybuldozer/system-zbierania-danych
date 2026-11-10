@@ -16,6 +16,7 @@ import {
   rolesTable,
   tagsTable,
   usersTable,
+  workspaceMembersTable,
 } from "@workspace/db/schema";
 import ocrRouter from "../routes/ocr";
 import recordsRouter from "../routes/records";
@@ -263,6 +264,12 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
       { id: viewerUserId, email: viewerEmail, roleId: viewerRole.id },
       { id: administratorUserId, email: administratorEmail, roleId: administratorRole.id },
       { id: otherOperatorUserId, email: otherOperatorEmail, roleId: operatorRole.id },
+    ]);
+    await db.insert(workspaceMembersTable).values([
+      { userId, workspaceId: 1, role: "operator" },
+      { userId: viewerUserId, workspaceId: 1, role: "viewer" },
+      { userId: administratorUserId, workspaceId: 1, role: "administrator" },
+      { userId: otherOperatorUserId, workspaceId: 1, role: "operator" },
     ]);
     const [csvTag] = await db
       .insert(tagsTable)

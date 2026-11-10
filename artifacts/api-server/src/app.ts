@@ -73,5 +73,11 @@ app.use(
 );
 
 app.use("/api", router);
+app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const cause = (error as { cause?: { code?: string }; code?: string })?.cause ?? error as { code?: string };
+  const denied = cause?.code === "42501";
+  req.log.error({ code: cause?.code ?? "request_failed" }, "API request failed");
+  if (!res.headersSent) res.status(denied ? 404 : 503).json({ error: denied ? "Not found" : "Service unavailable" });
+});
 
 export default app;

@@ -1,5 +1,7 @@
 import { pgTable, serial, text, jsonb, timestamp, index } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 export type RecordViewFilters = {
   source?: "web_form" | "mobile" | "api";
@@ -11,6 +13,7 @@ export type RecordViewFilters = {
 export const recordViewsTable = pgTable(
   "record_views",
   {
+    workspaceId: workspaceColumn(),
     id: serial("id").primaryKey(),
     ownerId: text("owner_id")
       .notNull()
@@ -25,7 +28,7 @@ export const recordViewsTable = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [index("record_views_owner_id_idx").on(table.ownerId)],
+  (table) => [...tenantPolicies("record_views", "owner"), index("record_views_owner_id_idx").on(table.ownerId)],
 );
 
 export type RecordView = typeof recordViewsTable.$inferSelect;

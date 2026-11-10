@@ -25,6 +25,7 @@ import { TagPicker } from "@/components/TagPicker";
 import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { getRecordVersionConflict } from "@/lib/record-edit";
 import { useColors } from "@/hooks/useColors";
+import { useWorkspaceDraft } from "@/lib/useWorkspaceDraft";
 
 interface RecordEditModalProps {
   record: RecordWithTags;
@@ -37,13 +38,17 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
   const queryClient = useQueryClient();
   const tagsQuery = useListTags();
   const updateRecord = useUpdateRecord();
-  const [title, setTitle] = useState(record.title);
-  const [content, setContent] = useState(record.content);
-  const [location, setLocation] = useState(record.location ?? "");
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>(
-    record.tags.map((tag) => tag.id),
-  );
-  const [expectedVersion, setExpectedVersion] = useState(record.version);
+  const savedDraft = useWorkspaceDraft(`edit-record:${record.id}`, {
+    title: record.title, content: record.content, location: record.location ?? "",
+    selectedTagIds: record.tags.map((tag) => tag.id), expectedVersion: record.version,
+  });
+  const { title, content, location, selectedTagIds, expectedVersion } = savedDraft.draft;
+  const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
+  const setContent = (value: string) => savedDraft.setDraft((d) => ({ ...d, content: value }));
+  const setLocation = (value: string) => savedDraft.setDraft((d) => ({ ...d, location: value }));
+  const setExpectedVersion = (value: number) => savedDraft.setDraft((d) => ({ ...d, expectedVersion: value }));
+  const setSelectedTagIds = (value: number[] | ((previous: number[]) => number[])) =>
+    savedDraft.setDraft((d) => ({ ...d, selectedTagIds: typeof value === "function" ? value(d.selectedTagIds) : value }));
   const [conflictRecord, setConflictRecord] = useState<RecordWithTags | null>(null);
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
@@ -66,7 +71,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
   };
 
   const save = async (version = expectedVersion) => {
-    if (savingRef.current) return;
+    if (savingRef.current || !savedDraft.ready || savedDraft.error) return;
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError("Tytuł jest wymagany.");
@@ -96,6 +101,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
           queryKey: getGetRecordHistoryQueryKey(record.id),
         }),
       ]);
+      await savedDraft.clear();
       onClose();
     } catch (cause) {
       const latest = getRecordVersionConflict(cause);
@@ -186,7 +192,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
               accessibilityLabel="Tytuł rekordu"
               value={title}
               onChangeText={setTitle}
-              editable={!updateRecord.isPending}
+              editable={!updateRecord.isPending && savedDraft.ready && !savedDraft.error}
               maxLength={500}
               placeholder="Wpisz tytuł"
               placeholderTextColor={colors.mutedForeground}
@@ -201,7 +207,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
               accessibilityLabel="Treść rekordu"
               value={content}
               onChangeText={setContent}
-              editable={!updateRecord.isPending}
+              editable={!updateRecord.isPending && savedDraft.ready && !savedDraft.error}
               multiline
               textAlignVertical="top"
               placeholder="Dodaj treść"
@@ -210,7 +216,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
             />
           </View>
 
-          <RecordLocationInput value={location} onChange={setLocation} disabled={updateRecord.isPending} testID="record-edit-location" />
+          <RecordLocationInput value={location} onChange={setLocation} disabled={updateRecord.isPending || !savedDraft.ready || !!savedDraft.error} testID="record-edit-location" />
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.text }]}>Tagi</Text>
             {tagsQuery.isLoading ? (
@@ -341,13 +347,13 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
             </View>
           )}
 
-          {error && (
+          {(error || savedDraft.error) && (
             <Text
               testID="record-edit-error"
               accessibilityRole="alert"
               style={[styles.error, { color: colors.destructive }]}
             >
-              {error}
+              {error ?? savedDraft.error}
             </Text>
           )}
 

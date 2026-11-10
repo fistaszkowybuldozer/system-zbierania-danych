@@ -260,6 +260,7 @@ function makeHarness({ platform = "ios", fixture, picker = {}, nativeFormData = 
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
     "@/hooks/useColors": { useColors: () => colors },
     "@clerk/expo": { useAuth: () => ({ userId: currentUserId }) },
+    "@/lib/WorkspaceProvider": { useWorkspace: () => ({ workspaceId: 1, canWrite: true }) },
     "@workspace/api-client-react": generatedClient,
   }, {
     fetch: async (input, init) => {
@@ -432,6 +433,8 @@ test("native URI descriptor becomes an image multipart upload and the original U
     assert.equal(JSON.stringify(h.calls.routes[0]), JSON.stringify({
       pathname: "/verify",
       params: {
+        workspaceId: "1",
+        accountId: "test-user",
         imageUri: file.asset.uri,
         ocrTitle: "Fixture title",
         ocrContent: "Fixture OCR content",

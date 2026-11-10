@@ -1,0 +1,12 @@
+-- Development database grants for the non-owner RLS role declared in Drizzle.
+-- This file is NOT a production migration and must never run at app startup.
+GRANT USAGE ON SCHEMA public TO workspace_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  records, tags, record_tags, record_history, record_creation_idempotency,
+  record_source_attachments, entity_history, report_definitions, record_views,
+  ocr_jobs, bulk_tag_jobs, bulk_tag_job_records, push_devices TO workspace_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO workspace_runtime;
+GRANT SELECT ON users, roles, workspaces, workspace_members, workspace_groups, workspace_access_rules TO workspace_runtime;
+GRANT UPDATE (notifications_read_at, notifications_on_created, notifications_on_updated,
+  notifications_on_deleted, notifications_tag_ids) ON workspace_members TO workspace_runtime;
+GRANT UPDATE (expo_push_token) ON users TO workspace_runtime;

@@ -8,10 +8,15 @@ import reportsRouter from "./reports";
 import ocrRouter from "./ocr";
 import notificationsRouter from "./notifications";
 import recordViewsRouter from "./recordViews";
+import workspacesRouter from "./workspaces";
+import { requireAuth } from "../middlewares/auth";
+import { requireWorkspace } from "../middlewares/workspace";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(workspacesRouter);
+router.use(requireAuth, requireWorkspace);
 router.use(usersRouter);
 router.use(rolesRouter);
 router.use(tagsRouter);

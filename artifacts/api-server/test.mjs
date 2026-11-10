@@ -26,6 +26,7 @@ if (
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
 const testBundles = [
+  "workspaces.test",
   "roles.test",
   "record-history.test",
   "record-idempotency.test",
@@ -34,11 +35,12 @@ const testBundles = [
   "reports.test",
   "record-views.test",
   "bulk-tag-retention.test",
-].map((name) => path.join(tempDir, `${name}.cjs`));
+].filter((name) => !process.argv[2] || name.includes(process.argv[2])).map((name) => path.join(tempDir, `${name}.cjs`));
 
 try {
   await build({
     entryPoints: [
+      path.join(apiDir, "src/test/workspaces.test.ts"),
       path.join(apiDir, "src/test/roles.test.ts"),
       path.join(apiDir, "src/test/record-history.test.ts"),
       path.join(apiDir, "src/test/record-idempotency.test.ts"),

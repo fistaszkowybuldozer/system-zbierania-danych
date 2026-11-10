@@ -120,6 +120,7 @@ function providerHarness(options = {}) {
     async invalidateQueries(options) { calls.invalidations.push(options.queryKey); },
   };
   const mocks = {
+    "./WorkspaceProvider": { useWorkspace: () => ({ workspaceId: options.workspaceId ?? 1, canWrite: options.canWrite ?? true }) },
     react: React,
     "@react-native-async-storage/async-storage": storage,
     "@clerk/expo": { useAuth: () => auth },
@@ -276,6 +277,11 @@ function providerHarness(options = {}) {
       await flush();
       render();
     },
+    async setWorkspace(workspaceId, canWrite = true) {
+      options.workspaceId = workspaceId;
+      options.canWrite = canWrite;
+      render(); await flush(); render();
+    },
     setCreateHandler(handler) { createHandler = handler; },
     setHealthHandler(handler) { healthHandler = handler; },
     setTagsQueryState(next) { tagsQueryState = { ...tagsQueryState, ...next }; },
@@ -311,6 +317,43 @@ function deferred() {
   const promise = new Promise((done) => { resolve = done; });
   return { promise, resolve };
 }
+
+test("workspace switch partitions tags and uploads and revocation retains pending drafts", async () => {
+  const h = providerHarness({ initialStorage: {
+    "offline-records:v1:user-a": JSON.stringify([record("default-draft")]),
+    "offline-records:v2:user-a:2": JSON.stringify([record("second-draft")]),
+    "offline-tags:v2:user-a:2": JSON.stringify([{ id: 20, name: "Second space", color: "#123456" }]),
+  } });
+  await h.mount();
+  assert.equal(h.calls.creates[0].request.headers["X-Workspace-Id"], "1");
+  await h.setWorkspace(2);
+  assert.equal(h.calls.creates[1].request.headers["X-Workspace-Id"], "2");
+  assert.equal(h.calls.creates[1].request.headers["Idempotency-Key"], "second-draft");
+  assert.equal(h.storage.get("offline-records:v2:user-a:2"), "[]");
+  assert.equal(h.storage.get("offline-records:v1:user-a"), "[]");
+  await h.setWorkspace(2, false);
+  await h.value.enqueue({ title: "Local draft after revocation", content: "kept", tagIds: [], source: "mobile" });
+  await h.flush(); h.render();
+  assert.equal(h.calls.creates.length, 2, "revoked membership must not upload");
+  assert.ok(h.storage.get("offline-records:v2:user-a:2").includes("Local draft after revocation"));
+  await h.setWorkspace(1);
+  assert.equal(h.value.items.length, 0, "second workspace drafts must stay hidden in the default space");
+  await h.setWorkspace(2, false);
+  assert.equal(h.value.items.length, 1, "revoked draft must survive switching away and back");
+});
+
+test("403 pauses the remaining workspace uploads without deleting or re-keying the draft", async () => {
+  const h = providerHarness({
+    initialStorage: { "offline-records:v2:user-a:2": JSON.stringify([record("first"), record("second")]) },
+    workspaceId: 2,
+    createRecord: async () => { throw { status: 403 }; },
+  });
+  await h.mount();
+  assert.equal(h.calls.creates.length, 1);
+  assert.equal(h.value.items.length, 2);
+  assert.equal(h.value.items[0].id, "first");
+  assert.ok(h.value.syncError.includes("wstrzymano"));
+});
 
 test("timer retries after offline startup with account auth, stable idempotency, and cache invalidation", async () => {
   const stored = JSON.stringify([record("stable-record-id")]);
@@ -356,6 +399,7 @@ test("account changes use that account's queue and token", async () => {
   assert.equal(JSON.stringify(h.calls.creates.map(({ request }) => request.headers)), JSON.stringify([{
     Authorization: "Bearer token-user-a",
     "Idempotency-Key": "a-record",
+    "X-Workspace-Id": "1",
   }]));
 
   await h.setUser("user-b");
@@ -363,6 +407,7 @@ test("account changes use that account's queue and token", async () => {
   assert.equal(JSON.stringify(h.calls.creates[1].request.headers), JSON.stringify({
     Authorization: "Bearer token-user-b",
     "Idempotency-Key": "b-record",
+    "X-Workspace-Id": "1",
   }));
   assert.equal(h.storage.get("offline-records:v1:user-a"), "[]");
   assert.equal(h.storage.get("offline-records:v1:user-b"), "[]");

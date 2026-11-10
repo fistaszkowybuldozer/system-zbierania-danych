@@ -21,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { OfflineRecordsProvider } from "@/lib/OfflineRecordsProvider";
+import { WorkspaceProvider } from "@/lib/WorkspaceProvider";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -71,7 +72,8 @@ function RootLayoutNav() {
 
   useEffect(() => {
     if (!isLoaded) return;
-    queryClient.clear();
+    // WorkspaceProvider clears account/workspace-scoped queries before mounting
+    // screens. Clearing here would also remove the membership query and loop.
     setCacheReadyForScope(authCacheScope);
   }, [authCacheScope, isLoaded, queryClient]);
 
@@ -109,10 +111,10 @@ function RootLayoutNav() {
     <>
       <TokenSync />
       <Stack screenOptions={{ headerBackTitle: "Wróć" }}>
-        {!isSignedIn ? (
+        <Stack.Protected guard={!isSignedIn}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-        ) : (
-          <>
+        </Stack.Protected>
+        <Stack.Protected guard={!!isSignedIn}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="activity" options={{ title: "Aktywność" }} />
             <Stack.Screen
@@ -127,8 +129,7 @@ function RootLayoutNav() {
               name="verify"
               options={{ title: "Weryfikuj skan", presentation: "modal" }}
             />
-          </>
-        )}
+        </Stack.Protected>
       </Stack>
     </>
   );
@@ -162,9 +163,12 @@ export default function RootLayout() {
             <QueryClientProvider client={queryClient}>
               <GestureHandlerRootView>
                 <KeyboardProvider>
-                  <OfflineRecordsProvider>
-                    <RootLayoutNav />
-                  </OfflineRecordsProvider>
+                  <TokenSync />
+                  <WorkspaceProvider>
+                    <OfflineRecordsProvider>
+                      <RootLayoutNav />
+                    </OfflineRecordsProvider>
+                  </WorkspaceProvider>
                 </KeyboardProvider>
               </GestureHandlerRootView>
             </QueryClientProvider>

@@ -50,6 +50,7 @@ function layout(platform) {
     "react-native-safe-area-context": { SafeAreaProvider: Symbol() },
     "@/components/ErrorBoundary": { ErrorBoundary: Symbol() },
     "@/lib/OfflineRecordsProvider": { OfflineRecordsProvider },
+    "@/lib/WorkspaceProvider": { WorkspaceProvider: Symbol("WorkspaceProvider") },
     "@workspace/api-client-react": { setBaseUrl() {} },
   };
   const module = { exports: {} };

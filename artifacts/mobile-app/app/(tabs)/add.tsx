@@ -15,15 +15,19 @@ import { TagPicker } from "@/components/TagPicker";
 import { RecordLocationInput } from "@/components/RecordLocationInput";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
+import { useWorkspaceDraft } from "@/lib/useWorkspaceDraft";
 
 export default function AddScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
 
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [location, setLocation] = useState("");
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const form = useWorkspaceDraft("new-record", { title: "", content: "", location: "", selectedTagIds: [] as number[] });
+  const { title, content, location, selectedTagIds } = form.draft;
+  const setTitle = (value: string) => form.setDraft((d) => ({ ...d, title: value }));
+  const setContent = (value: string) => form.setDraft((d) => ({ ...d, content: value }));
+  const setLocation = (value: string) => form.setDraft((d) => ({ ...d, location: value }));
+  const setSelectedTagIds = (value: number[] | ((prev: number[]) => number[])) =>
+    form.setDraft((d) => ({ ...d, selectedTagIds: typeof value === "function" ? value(d.selectedTagIds) : value }));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -38,7 +42,7 @@ export default function AddScreen() {
   };
 
   const handleSave = async () => {
-    if (savingRef.current || !ready || storageError) return;
+    if (savingRef.current || !ready || storageError || !form.ready || form.error) return;
     if (!title.trim()) {
       setError("Tytuł jest wymagany");
       return;
@@ -80,10 +84,10 @@ export default function AddScreen() {
       keyboardShouldPersistTaps="handled"
       bottomOffset={16}
     >
-      {storageError && (
+      {(storageError || form.error) && (
         <View testID="offline-storage-error" style={[styles.errorBox, { backgroundColor: colors.destructive + "15" }]}>
           <Text style={[styles.errorText, { color: colors.destructive }]}>
-            Nie można bezpiecznie zapisać danych offline: {storageError}
+            Nie można bezpiecznie zapisać danych offline: {storageError ?? form.error}
           </Text>
         </View>
       )}
@@ -103,7 +107,7 @@ export default function AddScreen() {
           placeholder="Nazwa rekordu..."
           placeholderTextColor={colors.mutedForeground}
           value={title}
-          editable={!saving}
+          editable={!saving && form.ready && !form.error}
           onChangeText={setTitle}
           returnKeyType="next"
         />
@@ -120,7 +124,7 @@ export default function AddScreen() {
           placeholder="Wprowadź treść rekordu..."
           placeholderTextColor={colors.mutedForeground}
           value={content}
-          editable={!saving}
+          editable={!saving && form.ready && !form.error}
           onChangeText={setContent}
           multiline
           textAlignVertical="top"
@@ -128,7 +132,7 @@ export default function AddScreen() {
         />
       </View>
 
-      <RecordLocationInput value={location} onChange={setLocation} disabled={saving} testID="add-location" />
+      <RecordLocationInput value={location} onChange={setLocation} disabled={saving || !form.ready || !!form.error} testID="add-location" />
       <View style={styles.section}>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>Tagi</Text>
         {tags.length > 0 ? (
@@ -136,7 +140,7 @@ export default function AddScreen() {
             tags={tags}
             selected={selectedTagIds}
             onToggle={toggleTag}
-            disabled={saving}
+            disabled={saving || !form.ready || !!form.error}
           />
         ) : (
           <Text testID="add-tags-unavailable" style={[styles.tagHint, { color: colors.mutedForeground }]}>
@@ -152,10 +156,10 @@ export default function AddScreen() {
         style={[
           styles.saveButton,
           { backgroundColor: colors.primary },
-          (saving || !ready || !!storageError) && styles.disabled,
+          (saving || !ready || !!storageError || !form.ready || !!form.error) && styles.disabled,
         ]}
         onPress={handleSave}
-        disabled={saving || !ready || !!storageError}
+        disabled={saving || !ready || !!storageError || !form.ready || !!form.error}
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityState={{ disabled: saving || !ready || !!storageError, busy: saving }}

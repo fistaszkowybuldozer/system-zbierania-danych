@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { and, eq, lt, lte, sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { db, runInWorkspace, workspaceContext, workspaceMembersTable } from "@workspace/db";
 import {
   ocrJobsTable,
   recordSourceAttachmentsTable,
@@ -45,6 +45,9 @@ function getRetryMessage(error: unknown): string {
 
 async function processClaimedJob(job: typeof ocrJobsTable.$inferSelect) {
   try {
+    const [member] = await db.select().from(workspaceMembersTable)
+      .where(and(eq(workspaceMembersTable.userId, job.ownerId), eq(workspaceMembersTable.workspaceId, job.workspaceId)));
+    if (!member || !["administrator", "operator"].includes(member.role)) throw new Error("Workspace access revoked");
     const [attachment] = await db
       .select()
       .from(recordSourceAttachmentsTable)
@@ -169,7 +172,7 @@ export function createOcrQueuePump(): () => Promise<void> {
 
       for (const job of claimedJobs) {
         activeJobs.add(job.id);
-        void processClaimedJob(job)
+        void runInWorkspace({ userId: job.ownerId, workspaceId: job.workspaceId }, () => processClaimedJob(job))
           .catch((error) => {
             logger.error(
               { err: error, jobId: job.id },
@@ -192,7 +195,8 @@ export function createOcrQueuePump(): () => Promise<void> {
   };
 }
 
-export const pumpOcrQueue = createOcrQueuePump();
+const systemOcrPump = createOcrQueuePump();
+export const pumpOcrQueue = () => workspaceContext.exit(systemOcrPump);
 
 async function recoverStaleJobs() {
   const cutoff = new Date(Date.now() - STALE_JOB_AFTER_MS);

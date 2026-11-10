@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { db } from "@workspace/db";
-import { usersTable, rolesTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { db, workspaceContext } from "@workspace/db";
+import { usersTable, rolesTable, workspaceMembersTable } from "@workspace/db/schema";
+import { and, eq } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
   updateUserRole as applyUserRole,
@@ -35,6 +35,13 @@ function createUserRoleUpdateRepository(
         .set({ roleId, updatedAt: new Date() })
         .where(eq(usersTable.id, userId))
         .returning({ id: usersTable.id });
+      const [role] = await executor.select({ name: rolesTable.name }).from(rolesTable).where(eq(rolesTable.id, roleId));
+      if (updated.length && role && ["administrator", "operator", "viewer"].includes(role.name)) {
+        // Preserve the legacy role editor's effect in the legacy workspace.
+        // UPDATE only: a role change must never resurrect revoked membership.
+        await executor.update(workspaceMembersTable).set({ role: role.name as "administrator" | "operator" | "viewer" })
+          .where(and(eq(workspaceMembersTable.userId, userId), eq(workspaceMembersTable.workspaceId, 1)));
+      }
       return updated.length > 0;
     },
   };
@@ -109,15 +116,15 @@ router.get("/users/me", requireAuth, async (req, res) => {
     .where(eq(usersTable.id, req.userId!))
     .limit(1);
   if (!user) return void res.status(404).json({ error: "User not found" });
-  res.json(user);
+  res.json({ ...user, role: req.userRole });
 });
 
 // GET /users — list all users with role names (admin only)
 router.get(
   "/users",
   requireAuth,
-  requireRole(["administrator"]),
-  async (_req, res) => {
+  async (req, res) => {
+    if (req.globalRole !== "administrator") return void res.status(403).json({ error: "Forbidden" });
     const users = await db
       .select({
         id: usersTable.id,
@@ -140,10 +147,11 @@ router.get(
 router.put(
   "/users/:id/role",
   requireAuth,
-  requireRole(["administrator"]),
   async (req, res) => {
+    if (req.globalRole !== "administrator") return void res.status(403).json({ error: "Forbidden" });
     const userId = String(req.params.id);
-    const result = await updateUserRole(userId, req.body);
+    // Global account administration is never delegated to a workspace admin.
+    const result = await workspaceContext.exit(() => updateUserRole(userId, req.body));
     res.status(result.status).json(result.body);
   },
 );

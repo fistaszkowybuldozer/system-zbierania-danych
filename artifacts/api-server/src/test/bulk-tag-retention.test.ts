@@ -59,11 +59,11 @@ test("retention removes only expired final results in bounded batches, cascading
     for (const job of expired) assert.equal(visibleIds.has(job.id), false);
     for (const job of protectedJobs) assert.equal(visibleIds.has(job.id), true);
 
-    assert.equal(await cleanupExpiredBulkTagJobs(tx), BULK_TAG_CLEANUP_BATCH_SIZE);
+    assert.equal(await cleanupExpiredBulkTagJobs(tx, eq(bulkTagJobsTable.ownerId, ownerId)), BULK_TAG_CLEANUP_BATCH_SIZE);
     const remainingExpired = await tx.select().from(bulkTagJobsTable)
       .where(inArray(bulkTagJobsTable.id, expired.map((job) => job.id)));
     assert.equal(remainingExpired.length, 1);
-    await cleanupExpiredBulkTagJobs(tx);
+    await cleanupExpiredBulkTagJobs(tx, eq(bulkTagJobsTable.ownerId, ownerId));
     const remaining = await tx.select({ id: bulkTagJobsTable.id }).from(bulkTagJobsTable)
       .where(eq(bulkTagJobsTable.ownerId, ownerId));
     assert.deepEqual(new Set(remaining.map((row) => row.id)), new Set(protectedJobs.map((job) => job.id)));

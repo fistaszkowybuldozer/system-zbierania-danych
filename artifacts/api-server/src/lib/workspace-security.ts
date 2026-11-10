@@ -1,0 +1,34 @@
+import { db } from "@workspace/db";
+import { sql } from "drizzle-orm";
+
+// Fail closed when a database copy/publish omitted role privileges or RLS.
+// No schema changes or grants are made by the running application.
+export async function verifyWorkspaceSecurity(): Promise<void> {
+  const result = await db.execute(sql`
+    SELECT NOT rolsuper AND NOT rolbypassrls AS safe
+    FROM pg_roles WHERE rolname='workspace_runtime'
+  `);
+  if (result.rows[0]?.safe !== true) throw new Error("Workspace runtime role is absent or unsafe");
+  const policies = await db.execute(sql`
+    SELECT count(*)::integer AS count FROM pg_class
+    WHERE relnamespace='public'::regnamespace AND relrowsecurity
+    AND relname IN ('records','record_history','record_tags','record_creation_idempotency',
+      'record_source_attachments','entity_history','report_definitions','record_views',
+      'ocr_jobs','bulk_tag_jobs','bulk_tag_job_records','tags')
+  `);
+  if (policies.rows[0]?.count !== 12) throw new Error("Workspace row security is incomplete");
+  const conditions = await db.execute(sql`
+    SELECT count(*)::integer AS count FROM pg_policy p
+    JOIN pg_class c ON c.oid=p.polrelid
+    WHERE c.relnamespace='public'::regnamespace
+    AND p.polname LIKE '%\\_%' AND (p.polqual IS NOT NULL OR p.polwithcheck IS NOT NULL)
+    AND c.relname IN ('records','record_history','record_tags','record_creation_idempotency',
+      'record_source_attachments','entity_history','report_definitions','record_views',
+      'ocr_jobs','bulk_tag_jobs','bulk_tag_job_records','tags')
+  `);
+  if (conditions.rows[0]?.count !== 46) throw new Error("Workspace policy conditions are missing");
+  const grants = await db.execute(sql`
+    SELECT has_table_privilege('workspace_runtime','records','SELECT,INSERT,UPDATE,DELETE') AS allowed
+  `);
+  if (grants.rows[0]?.allowed !== true) throw new Error("Workspace runtime database grants are missing");
+}

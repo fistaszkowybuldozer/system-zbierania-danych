@@ -4,9 +4,11 @@ import {
   serial,
   text,
   timestamp,
-  unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { workspaceColumn } from "./workspace-column";
+import { tenantPolicies } from "./workspace-policies";
 
 /**
  * Durable receipt for a successful keyed record creation. Intentionally has
@@ -16,6 +18,7 @@ import {
 export const recordCreationIdempotencyTable = pgTable(
   "record_creation_idempotency",
   {
+    workspaceId: workspaceColumn(),
     id: serial("id").primaryKey(),
     ownerId: text("owner_id").notNull(),
     idempotencyKey: uuid("idempotency_key").notNull(),
@@ -26,7 +29,9 @@ export const recordCreationIdempotencyTable = pgTable(
       .defaultNow(),
   },
   (table) => [
-    unique("record_creation_idempotency_owner_key_unique").on(
+    ...tenantPolicies("record_creation_idempotency", "owner"),
+    uniqueIndex("record_creation_idempotency_owner_key_unique").on(
+      table.workspaceId,
       table.ownerId,
       table.idempotencyKey,
     ),

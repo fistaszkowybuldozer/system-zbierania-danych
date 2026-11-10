@@ -6,6 +6,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from "react-native";
 import { createRecord, healthCheck, getListRecordsQueryKey, getListNotificationsQueryKey, useListTags, type CreateRecordBody, type Tag } from "@workspace/api-client-react";
 import { OfflineQueue, QueueStorageError, type OfflineRecord } from "./offline-queue";
+import { useWorkspace } from "./WorkspaceProvider";
 
 type QueueContext = {
   items: OfflineRecord[];
@@ -34,12 +35,13 @@ function isQueueStorageError(error: unknown): boolean {
 // Mount at the root, but remount the account queue on identity changes.
 export function OfflineRecordsProvider({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
-  return <AccountQueue key={userId ?? "signed-out"} userId={isLoaded && isSignedIn ? userId : null}>
+  const { workspaceId, canWrite } = useWorkspace();
+  return <AccountQueue key={`${userId ?? "signed-out"}:${workspaceId}`} userId={isLoaded && isSignedIn ? userId : null} workspaceId={workspaceId} canWrite={canWrite}>
     {children}
   </AccountQueue>;
 }
 
-function AccountQueue({ userId, children }: { userId: string | null | undefined; children: React.ReactNode }) {
+function AccountQueue({ userId, workspaceId, canWrite, children }: { userId: string | null | undefined; workspaceId: number | null; canWrite: boolean; children: React.ReactNode }) {
   const { getToken } = useAuth();
   const client = useQueryClient();
   const [, render] = useState(0);
@@ -49,29 +51,34 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
   const [isSyncing, setSyncing] = useState(false);
   const [cachedTags, setCachedTags] = useState<Tag[]>([]);
   const active = useRef(false);
+  const writable = useRef(canWrite);
+  writable.current = canWrite;
+  const denied = useRef(false);
   const tokenGetter = useRef(getToken);
   tokenGetter.current = getToken;
   const queue = useMemo(() => new OfflineQueue(AsyncStorage,
-    `offline-records:v1:${userId ?? "none"}`, () => { if (active.current) render((n) => n + 1); }), [userId]);
-  const tagKey = `offline-tags:v1:${userId ?? "none"}`;
-  const tagsQuery = useListTags({ query: { queryKey: ["/api/tags", userId], enabled: !!userId, retry: false } });
+    // Keep the old key for the default workspace: no copying or deletion of legacy drafts.
+    workspaceId === 1 ? `offline-records:v1:${userId ?? "none"}` : `offline-records:v2:${userId ?? "none"}:${workspaceId}`,
+    () => { if (active.current) render((n) => n + 1); }), [userId, workspaceId]);
+  const tagKey = workspaceId === 1 ? `offline-tags:v1:${userId ?? "none"}` : `offline-tags:v2:${userId ?? "none"}:${workspaceId}`;
+  const tagsQuery = useListTags({ query: { queryKey: ["/api/tags", userId, workspaceId], enabled: !!userId && !!workspaceId, retry: false } });
 
   const sync = useCallback(async () => {
-    if (!userId || !queue.ready || !active.current) return;
+    if (!userId || !workspaceId || !writable.current || denied.current || !queue.ready || !active.current) return;
     setSyncing(true);
     setSyncError(null);
     try {
       await queue.checkStorage();
       if (active.current) setStorageError(null);
       await queue.sync(async (item) => {
-        if (!active.current) throw new Error("Konto zostało zmienione.");
+        if (!active.current || !writable.current || denied.current) throw new Error("Dostęp został zmieniony.");
         const token = await tokenGetter.current();
         if (!token || !active.current) throw new Error("Zaloguj się ponownie, aby zsynchronizować.");
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15000);
         try {
           await createRecord(item.data, {
-            headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": item.id },
+            headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": item.id, "X-Workspace-Id": String(workspaceId) },
             signal: controller.signal,
           });
           if (active.current) {
@@ -79,8 +86,14 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
             void client.invalidateQueries({ queryKey: getListRecordsQueryKey() }).catch(() => {});
             void client.invalidateQueries({ queryKey: getListNotificationsQueryKey() }).catch(() => {});
           }
+        } catch (error) {
+          if ((error as { status?: number })?.status === 403) {
+            denied.current = true;
+            if (active.current) setSyncError("Dostęp został cofnięty. Zapis wstrzymano; szkice zachowano lokalnie.");
+          }
+          throw error;
         } finally { clearTimeout(timeout); }
-      }, () => active.current);
+      }, () => active.current && writable.current && !denied.current);
     } catch (error) {
       if (active.current) {
         if (error instanceof TypeError || (error as Error)?.name === "AbortError") setOnline(false);
@@ -90,7 +103,7 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
           : "Nie udało się zsynchronizować. Rekordy zachowano; ponowimy automatycznie.");
       }
     } finally { if (active.current) setSyncing(false); }
-  }, [queue, client, userId]);
+  }, [queue, client, userId, workspaceId]);
 
   useEffect(() => {
     active.current = true;
@@ -114,7 +127,7 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
         if (!active.current) return;
         setOnline(true);
         await sync();
-        void client.invalidateQueries({ queryKey: ["/api/tags", userId] }).catch(() => {});
+        void client.invalidateQueries({ queryKey: ["/api/tags", userId, workspaceId] }).catch(() => {});
       } catch { if (active.current) setOnline(false); }
       finally { clearTimeout(timeout); probing = false; }
     };
@@ -122,7 +135,7 @@ function AccountQueue({ userId, children }: { userId: string | null | undefined;
     const timer = setInterval(() => { void probe(); }, 15000);
     const subscription = AppState.addEventListener("change", (state) => { if (state === "active") void probe(); });
     return () => { active.current = false; clearInterval(timer); subscription.remove(); };
-  }, [queue, sync, userId, tagKey, client]);
+   }, [queue, sync, userId, workspaceId, tagKey, client]);
 
   useEffect(() => {
     if (!userId || !tagsQuery.data) return;
