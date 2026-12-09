@@ -11,6 +11,46 @@ and named collections. Denied resources never reveal their metadata.
  */
 import * as zod from "zod";
 
+export const ListPreviewFormatsResponseItem = zod.object({
+  id: zod.string(),
+  category: zod.string(),
+  label: zod.string(),
+  extensions: zod.array(zod.string()),
+  mimeTypes: zod.array(zod.string()),
+  support: zod.enum(["native", "conversion", "download_only"]),
+  renderer: zod.enum([
+    "pdf",
+    "text",
+    "markdown",
+    "code",
+    "html",
+    "image",
+    "svg",
+    "tiff",
+    "spreadsheet",
+    "document",
+    "slides",
+    "audio",
+    "video",
+    "unsupported",
+  ]),
+  limits: zod.object({
+    maxUploadBytes: zod.number(),
+    maxPreviewBytes: zod.number(),
+    maxPages: zod.number().optional(),
+    maxRows: zod.number().optional(),
+    maxCols: zod.number().optional(),
+    maxSheets: zod.number().optional(),
+    maxSlides: zod.number().optional(),
+    maxChars: zod.number().optional(),
+    timeoutMs: zod.number().optional(),
+  }),
+  notes: zod.string(),
+});
+export const ListPreviewFormatsResponse = zod.array(
+  ListPreviewFormatsResponseItem,
+);
+
 export const ListDocumentVersionsParams = zod.object({
   id: zod.coerce.number().min(1),
 });
@@ -49,13 +89,50 @@ export const RequestDocumentUploadBody = zod.object({
   contentType: zod.enum([
     "image/jpeg",
     "image/png",
+    "image/gif",
     "image/webp",
+    "image/bmp",
+    "image/tiff",
+    "image/svg+xml",
     "application/pdf",
+    "text/plain",
+    "text/markdown",
+    "application/json",
+    "application/xml",
+    "text/xml",
+    "application/yaml",
+    "text/yaml",
+    "text/html",
+    "text/csv",
+    "text/tab-separated-values",
+    "text/javascript",
+    "text/typescript",
+    "text/css",
+    "text/x-python",
+    "text/x-sql",
+    "text/x-shellscript",
+    "text/x-java-source",
+    "text/x-c",
+    "text/x-go",
+    "text/x-rust",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.oasis.opendocument.text",
+    "application/rtf",
+    "text/rtf",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
     "audio/mpeg",
     "audio/wav",
     "audio/ogg",
+    "audio/mp4",
     "video/mp4",
     "video/webm",
+    "video/quicktime",
   ]),
   size: zod.number().min(1).max(requestDocumentUploadBodySizeMax),
   sha256: zod.string().regex(requestDocumentUploadBodySha256RegExp),
@@ -100,6 +177,125 @@ export const DeleteDocumentVersionParams = zod.object({
 
 export const DeleteDocumentVersionResponse = zod.object({
   success: zod.boolean(),
+});
+
+export const GetDocumentPreviewParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const GetDocumentPreviewResponse = zod.object({
+  status: zod.enum([
+    "ready",
+    "too_large",
+    "encrypted",
+    "corrupted",
+    "unsupported",
+  ]),
+  renderer: zod.enum([
+    "pdf",
+    "text",
+    "markdown",
+    "code",
+    "html",
+    "image",
+    "svg",
+    "tiff",
+    "spreadsheet",
+    "document",
+    "slides",
+    "audio",
+    "video",
+    "unsupported",
+  ]),
+  support: zod.enum(["native", "conversion", "download_only"]),
+  verifiedContentType: zod.string(),
+  fileName: zod.string(),
+  size: zod.number(),
+  limits: zod.object({
+    maxUploadBytes: zod.number(),
+    maxPreviewBytes: zod.number(),
+    maxPages: zod.number().optional(),
+    maxRows: zod.number().optional(),
+    maxCols: zod.number().optional(),
+    maxSheets: zod.number().optional(),
+    maxSlides: zod.number().optional(),
+    maxChars: zod.number().optional(),
+    timeoutMs: zod.number().optional(),
+  }),
+  warnings: zod.array(zod.string()),
+  truncated: zod.boolean(),
+  errorMessage: zod.string().optional(),
+  text: zod.string().optional(),
+  language: zod.string().optional(),
+  sanitizedHtml: zod.string().optional(),
+  sanitizedSvg: zod.string().optional(),
+  sheets: zod
+    .array(
+      zod.object({
+        name: zod.string(),
+        rows: zod.array(zod.array(zod.string())),
+        totalRows: zod.number(),
+        totalCols: zod.number(),
+        truncated: zod.boolean(),
+      }),
+    )
+    .optional(),
+  blocks: zod
+    .array(
+      zod.object({
+        type: zod.enum(["heading", "paragraph", "list_item", "table"]),
+        level: zod.number().optional(),
+        text: zod.string().optional(),
+        rows: zod.array(zod.array(zod.string())).optional(),
+      }),
+    )
+    .optional(),
+  slides: zod
+    .array(
+      zod.object({
+        index: zod.number(),
+        title: zod.string(),
+        blocks: zod.array(
+          zod.object({
+            type: zod.enum(["heading", "paragraph", "list_item", "table"]),
+            level: zod.number().optional(),
+            text: zod.string().optional(),
+            rows: zod.array(zod.array(zod.string())).optional(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
+  pageCount: zod.number().optional(),
+  totalPages: zod.number().optional(),
+  pageUrlTemplate: zod.string().optional(),
+  streamUrl: zod.string().optional(),
+});
+
+export const getDocumentPreviewPagePathPageMax = 50;
+
+export const GetDocumentPreviewPageParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+  page: zod.coerce.number().min(1).max(getDocumentPreviewPagePathPageMax),
+});
+
+export const GetDocumentPreviewPageQueryParams = zod.object({
+  token: zod.coerce.string().optional(),
+});
+
+export const StreamDocumentMediaParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const StreamDocumentMediaQueryParams = zod.object({
+  token: zod.coerce.string().optional(),
+});
+
+export const StreamDocumentMediaHeader = zod.object({
+  Range: zod.string().optional(),
 });
 
 export const ListFoldersResponseItem = zod.object({

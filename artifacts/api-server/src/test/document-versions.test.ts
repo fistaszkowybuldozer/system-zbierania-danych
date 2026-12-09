@@ -81,7 +81,7 @@ test("private versions preserve originals, share case links, retry safely and is
     const base=`/records/${recordId}/attachments`;
     assert.equal((await request(base,"POST",metadata({size:536870913}))).status,400);
     assert.equal((await request(base,"POST",metadata({sha256:"invalid"}))).status,400);
-    assert.equal((await request(base,"POST",metadata({contentType:"text/html"}))).status,400);
+    assert.equal((await request(base,"POST",metadata({contentType:"application/x-msdownload"}))).status,400);
     assert.equal((await request(base,"POST",body,2)).status,403);
     const firstResponse=await request(base,"POST",body);
     assert.equal(firstResponse.status,200);

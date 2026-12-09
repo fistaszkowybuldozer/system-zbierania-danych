@@ -1,14 +1,51 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { randomUUID } from "node:crypto";
 import { and, eq, desc, sql } from "drizzle-orm";
-import { db, recordPermissionSql, documentVersionsTable as versions, recordsTable, recordSourceAttachmentsTable as sources, recordHistoryTable } from "@workspace/db";
-import { RequestDocumentUploadBody, RequestDocumentUploadParams, CompleteDocumentUploadParams, ListDocumentVersionsResponse } from "@workspace/api-zod";
-import { requireRole } from "../middlewares/auth";
-import { documentUploadUrl, verifyAndFreezeDocument, InvalidDocumentError, safeDocumentName, streamDocument } from "../lib/document-files";
-import { streamPrivateSourceImage } from "../lib/sourceAttachmentStorage";
+import {
+  db,
+  runInWorkspace,
+  recordPermissionSql,
+  documentVersionsTable as versions,
+  recordsTable,
+  recordSourceAttachmentsTable as sources,
+  recordHistoryTable,
+  workspaceMembersTable,
+} from "@workspace/db";
+import {
+  RequestDocumentUploadBody,
+  RequestDocumentUploadParams,
+  CompleteDocumentUploadParams,
+  ListDocumentVersionsResponse,
+  ListPreviewFormatsResponse,
+  GetDocumentPreviewParams,
+  GetDocumentPreviewResponse,
+  GetDocumentPreviewPageParams,
+} from "@workspace/api-zod";
+import { requireAuth, requireRole } from "../middlewares/auth";
+import { requireWorkspace } from "../middlewares/workspace";
+import { isUserRole } from "../lib/role-management";
+import {
+  documentUploadUrl,
+  verifyAndFreezeDocument,
+  InvalidDocumentError,
+  safeDocumentName,
+  streamDocument,
+  readDocumentBytes,
+} from "../lib/document-files";
+import { readPrivateSourceImage, streamPrivateSourceImage } from "../lib/sourceAttachmentStorage";
 import { recordActivityWriteLock } from "../lib/record-activity-lock";
+import {
+  buildDocumentPreview,
+  getFormatMatrix,
+  renderPdfPagePng,
+  renderTiffPagePng,
+  verifyMediaStreamToken,
+} from "../lib/document-preview";
+import { findFormatByMime } from "../lib/preview-registry";
+import { PreviewCorruptedError, PreviewEncryptedError } from "../lib/zip-office-parser";
 
 const router: IRouter = Router();
+export const documentPreviewStreamRouter: IRouter = Router();
 const writers = requireRole(["administrator", "operator"]);
 const view = (r: typeof versions.$inferSelect) => ({
   id:r.id, attachmentId:r.attachmentId, version:r.version, fileName:r.fileName,
@@ -124,4 +161,168 @@ router.delete("/records/:id/attachments/:versionId",writers,async(req,res): Prom
   if(!result){res.sendStatus(404);return;}
   res.json({success:true});
 });
+
+router.get("/attachments/formats", (_req, res): void => {
+  res.json(ListPreviewFormatsResponse.parse(getFormatMatrix()));
+});
+
+router.get("/records/:id/attachments/:versionId/preview", async (req, res): Promise<void> => {
+  const p = GetDocumentPreviewParams.safeParse(req.params);
+  if (!p.success) { res.sendStatus(400); return; }
+  const [record] = await db.select().from(recordsTable).where(eq(recordsTable.id, p.data.id));
+  if (!record) { res.sendStatus(404); return; }
+
+  const [row] = await db
+    .select()
+    .from(versions)
+    .where(and(eq(versions.recordId, record.id), eq(versions.id, p.data.versionId), eq(versions.status, "ready")));
+
+  if (row) {
+    const payload = await buildDocumentPreview({
+      recordId: record.id,
+      versionId: row.id,
+      fileName: row.fileName,
+      contentType: row.contentType,
+      size: row.size,
+      userId: req.userId!,
+      workspaceId: req.workspaceId!,
+      readBytes: (maxBytes) => readDocumentBytes(row.id, maxBytes),
+    });
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(GetDocumentPreviewResponse.parse(payload));
+    return;
+  }
+
+  const [legacy] = await db
+    .select()
+    .from(sources)
+    .where(and(eq(sources.recordId, record.id), eq(sources.id, p.data.versionId)));
+  if (!legacy) { res.sendStatus(404); return; }
+
+  const payload = await buildDocumentPreview({
+    recordId: record.id,
+    versionId: legacy.id,
+    fileName: legacy.fileName,
+    contentType: legacy.contentType,
+    size: legacy.size,
+    userId: req.userId!,
+    workspaceId: req.workspaceId!,
+    readBytes: async (maxBytes) => {
+      const buf = await readPrivateSourceImage(legacy.objectPath);
+      return buf.length > maxBytes ? buf.subarray(0, maxBytes) : buf;
+    },
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(GetDocumentPreviewResponse.parse(payload));
+});
+
+function authorizeMediaOrPage(expectedKind: "media" | "page") {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const rawToken = typeof req.query.token === "string" ? req.query.token : undefined;
+    if (!rawToken) {
+      requireAuth(req, res, (authErr?: unknown) => {
+        if (authErr) { next(authErr); return; }
+        void requireWorkspace(req, res, next);
+      });
+      return;
+    }
+
+    const token = verifyMediaStreamToken(rawToken);
+    if (!token) {
+      res.status(401).json({ error: "Token podglądu wygasł lub jest nieprawidłowy." });
+      return;
+    }
+    const recordId = Number(req.params.id);
+    const versionId = String(req.params.versionId ?? "");
+    if (token.kind !== expectedKind || token.recordId !== recordId || token.versionId !== versionId) {
+      res.status(403).json({ error: "Token podglądu nie pasuje do żądanego zasobu." });
+      return;
+    }
+    const [member] = await db
+      .select({ role: workspaceMembersTable.role })
+      .from(workspaceMembersTable)
+      .where(and(eq(workspaceMembersTable.userId, token.userId), eq(workspaceMembersTable.workspaceId, token.workspaceId)));
+    if (!member || !isUserRole(member.role)) {
+      res.status(403).json({ error: "Brak dostępu do przestrzeni roboczej." });
+      return;
+    }
+    req.userId = token.userId;
+    req.workspaceId = token.workspaceId;
+    req.userRole = member.role;
+    runInWorkspace({ userId: token.userId, workspaceId: token.workspaceId }, next);
+  };
+}
+
+documentPreviewStreamRouter.get(
+  "/records/:id/attachments/:versionId/stream",
+  authorizeMediaOrPage("media"),
+  async (req, res): Promise<void> => {
+    const p = CompleteDocumentUploadParams.safeParse(req.params);
+    if (!p.success) { res.sendStatus(400); return; }
+    const [record] = await db.select().from(recordsTable).where(eq(recordsTable.id, p.data.id));
+    if (!record) { res.sendStatus(404); return; }
+    const [row] = await db
+      .select()
+      .from(versions)
+      .where(and(eq(versions.recordId, record.id), eq(versions.id, p.data.versionId), eq(versions.status, "ready")));
+    if (row) {
+      await streamDocument(row, req.get("Range"), res, "inline");
+      return;
+    }
+    const [legacy] = await db
+      .select()
+      .from(sources)
+      .where(and(eq(sources.recordId, record.id), eq(sources.id, p.data.versionId)));
+    if (!legacy) { res.sendStatus(404); return; }
+    if (!(await streamPrivateSourceImage(legacy.objectPath, legacy.fileName, res))) res.sendStatus(404);
+  },
+);
+
+documentPreviewStreamRouter.get(
+  "/records/:id/attachments/:versionId/preview/page/:page",
+  authorizeMediaOrPage("page"),
+  async (req, res): Promise<void> => {
+    const p = GetDocumentPreviewPageParams.safeParse(req.params);
+    if (!p.success) { res.sendStatus(400); return; }
+    const [record] = await db.select().from(recordsTable).where(eq(recordsTable.id, p.data.id));
+    if (!record) { res.sendStatus(404); return; }
+    const [row] = await db
+      .select()
+      .from(versions)
+      .where(and(eq(versions.recordId, record.id), eq(versions.id, p.data.versionId), eq(versions.status, "ready")));
+    if (!row) { res.sendStatus(404); return; }
+    const format = findFormatByMime(row.contentType);
+    if (!format || (format.renderer !== "pdf" && format.renderer !== "tiff")) {
+      res.status(400).json({ error: "Ten format nie obsługuje podglądu stronicowanego." });
+      return;
+    }
+    if (row.size > format.limits.maxPreviewBytes) {
+      res.status(413).json({ error: "Plik przekracza limit podglądu." });
+      return;
+    }
+    try {
+      const buffer = await readDocumentBytes(row.id, format.limits.maxPreviewBytes);
+      const png =
+        format.renderer === "pdf"
+          ? await renderPdfPagePng(buffer, p.data.page, format.limits.timeoutMs)
+          : await renderTiffPagePng(buffer, p.data.page, format.limits.timeoutMs);
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Content-Length", String(png.length));
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.send(png);
+    } catch (err) {
+      if (err instanceof PreviewEncryptedError) {
+        res.status(422).json({ error: err.message });
+        return;
+      }
+      if (err instanceof PreviewCorruptedError) {
+        res.status(422).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  },
+);
+
 export default router;

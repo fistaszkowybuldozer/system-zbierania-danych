@@ -32,6 +32,16 @@ tags:
     description: Activity feed and unread notifications
 
 paths:
+  /attachments/formats:
+    get:
+      operationId: listPreviewFormats
+      tags: [records]
+      responses:
+        "200":
+          description: Supported format matrix with native, conversion, or download-only status and limits
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/FormatMatrixEntry" } }
   /records/{id}/attachments:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
@@ -101,6 +111,55 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceSuccess" }
+  /records/{id}/attachments/{versionId}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getDocumentPreview
+      tags: [records]
+      responses:
+        "200":
+          description: Verified in-app preview payload or explicit limitation/error status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentPreview" }
+  /records/{id}/attachments/{versionId}/preview/page/{page}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: page, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 50 } }
+      - { name: token, in: query, required: false, schema: { type: string } }
+    get:
+      operationId: getDocumentPreviewPage
+      tags: [records]
+      responses:
+        "200":
+          description: Authorized rendered PNG page for PDF or TIFF preview
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+  /records/{id}/attachments/{versionId}/stream:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: token, in: query, required: false, schema: { type: string } }
+      - { name: Range, in: header, schema: { type: string } }
+    get:
+      operationId: streamDocumentMedia
+      tags: [records]
+      responses:
+        "200":
+          description: Authorized inline media stream
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "206":
+          description: Authorized single byte range for audio/video playback
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "416": { description: Invalid or unsatisfiable range }
   /folders:
     get:
       operationId: listFolders
@@ -1786,9 +1845,138 @@ components:
         fileName: { type: string, minLength: 1, maxLength: 255 }
         contentType:
           type: string
-          enum: [image/jpeg, image/png, image/webp, application/pdf, audio/mpeg, audio/wav, audio/ogg, video/mp4, video/webm]
+          enum:
+            - image/jpeg
+            - image/png
+            - image/gif
+            - image/webp
+            - image/bmp
+            - image/tiff
+            - image/svg+xml
+            - application/pdf
+            - text/plain
+            - text/markdown
+            - application/json
+            - application/xml
+            - text/xml
+            - application/yaml
+            - text/yaml
+            - text/html
+            - text/csv
+            - text/tab-separated-values
+            - text/javascript
+            - text/typescript
+            - text/css
+            - text/x-python
+            - text/x-sql
+            - text/x-shellscript
+            - text/x-java-source
+            - text/x-c
+            - text/x-go
+            - text/x-rust
+            - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+            - application/vnd.oasis.opendocument.spreadsheet
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+            - application/vnd.oasis.opendocument.text
+            - application/rtf
+            - text/rtf
+            - application/vnd.openxmlformats-officedocument.presentationml.presentation
+            - application/vnd.oasis.opendocument.presentation
+            - application/msword
+            - application/vnd.ms-excel
+            - application/vnd.ms-powerpoint
+            - audio/mpeg
+            - audio/wav
+            - audio/ogg
+            - audio/mp4
+            - video/mp4
+            - video/webm
+            - video/quicktime
         size: { type: integer, minimum: 1, maximum: 536870912 }
         sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+    FormatLimits:
+      type: object
+      required: [maxUploadBytes, maxPreviewBytes]
+      properties:
+        maxUploadBytes: { type: integer }
+        maxPreviewBytes: { type: integer }
+        maxPages: { type: integer }
+        maxRows: { type: integer }
+        maxCols: { type: integer }
+        maxSheets: { type: integer }
+        maxSlides: { type: integer }
+        maxChars: { type: integer }
+        timeoutMs: { type: integer }
+    FormatMatrixEntry:
+      type: object
+      required: [id, category, label, extensions, mimeTypes, support, renderer, limits, notes]
+      properties:
+        id: { type: string }
+        category: { type: string }
+        label: { type: string }
+        extensions: { type: array, items: { type: string } }
+        mimeTypes: { type: array, items: { type: string } }
+        support: { type: string, enum: [native, conversion, download_only] }
+        renderer: { type: string, enum: [pdf, text, markdown, code, html, image, svg, tiff, spreadsheet, document, slides, audio, video, unsupported] }
+        limits: { $ref: "#/components/schemas/FormatLimits" }
+        notes: { type: string }
+    PreviewSheet:
+      type: object
+      required: [name, rows, totalRows, totalCols, truncated]
+      properties:
+        name: { type: string }
+        rows:
+          type: array
+          items:
+            type: array
+            items: { type: string }
+        totalRows: { type: integer }
+        totalCols: { type: integer }
+        truncated: { type: boolean }
+    PreviewDocumentBlock:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [heading, paragraph, list_item, table] }
+        level: { type: integer }
+        text: { type: string }
+        rows:
+          type: array
+          items:
+            type: array
+            items: { type: string }
+    PreviewSlide:
+      type: object
+      required: [index, title, blocks]
+      properties:
+        index: { type: integer }
+        title: { type: string }
+        blocks: { type: array, items: { $ref: "#/components/schemas/PreviewDocumentBlock" } }
+    DocumentPreview:
+      type: object
+      required: [status, renderer, support, verifiedContentType, fileName, size, limits, warnings, truncated]
+      properties:
+        status: { type: string, enum: [ready, too_large, encrypted, corrupted, unsupported] }
+        renderer: { type: string, enum: [pdf, text, markdown, code, html, image, svg, tiff, spreadsheet, document, slides, audio, video, unsupported] }
+        support: { type: string, enum: [native, conversion, download_only] }
+        verifiedContentType: { type: string }
+        fileName: { type: string }
+        size: { type: integer }
+        limits: { $ref: "#/components/schemas/FormatLimits" }
+        warnings: { type: array, items: { type: string } }
+        truncated: { type: boolean }
+        errorMessage: { type: string }
+        text: { type: string }
+        language: { type: string }
+        sanitizedHtml: { type: string }
+        sanitizedSvg: { type: string }
+        sheets: { type: array, items: { $ref: "#/components/schemas/PreviewSheet" } }
+        blocks: { type: array, items: { $ref: "#/components/schemas/PreviewDocumentBlock" } }
+        slides: { type: array, items: { $ref: "#/components/schemas/PreviewSlide" } }
+        pageCount: { type: integer }
+        totalPages: { type: integer }
+        pageUrlTemplate: { type: string }
+        streamUrl: { type: string }
     DocumentVersion:
       type: object
       required: [id, attachmentId, version, fileName, contentType, size, sha256, createdAt, legacy]

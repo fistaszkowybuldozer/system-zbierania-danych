@@ -27,6 +27,7 @@ import {
 } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
+import { DocumentPreviewModal, MobileFormatMatrixModal } from "@/components/DocumentPreviewModal";
 import {
   PICKER_TYPES,
   UploadError,
@@ -102,6 +103,8 @@ export function RecordAttachments({
   const [jobs, setJobs] = useState<UploadJob[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [confirmDelete, setConfirmDelete] = useState<DocumentVersion | null>(null);
+  const [previewVersion, setPreviewVersion] = useState<DocumentVersion | null>(null);
+  const [showFormatMatrix, setShowFormatMatrix] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -380,6 +383,15 @@ export function RecordAttachments({
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity
+            onPress={() => setShowFormatMatrix(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Obsługiwane formaty"
+            testID={`button-format-matrix-${recordId}`}
+            style={[styles.iconButton, { borderColor: colors.border }]}
+          >
+            <Feather name="info" size={15} color={colors.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
             onPress={() => void query.refetch()}
             disabled={query.isFetching}
             accessibilityRole="button"
@@ -589,6 +601,16 @@ export function RecordAttachments({
 
                 <View style={styles.groupQuickActions}>
                   <TouchableOpacity
+                    onPress={() => setPreviewVersion(group.latest)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Podgląd ${group.latest.fileName}`}
+                    testID={`button-preview-latest-${group.attachmentId}`}
+                    style={[styles.smallBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  >
+                    <Feather name="eye" size={14} color={colors.primary} />
+                    <Text style={[styles.smallBtnText, { color: colors.text }]}>Podgląd</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
                     disabled={downloadingId === group.latest.id}
                     onPress={() => void downloadVersion(group.latest)}
                     accessibilityRole="button"
@@ -640,6 +662,15 @@ export function RecordAttachments({
                           SHA-256: {v.sha256 ?? "brak (plik historyczny)"}
                         </Text>
                         <View style={styles.versionActions}>
+                          <TouchableOpacity
+                            onPress={() => setPreviewVersion(v)}
+                            accessibilityRole="button"
+                            testID={`button-preview-${v.id}`}
+                            style={[styles.smallBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                          >
+                            <Feather name="eye" size={13} color={colors.primary} />
+                            <Text style={[styles.smallBtnText, { color: colors.text }]}>Podgląd</Text>
+                          </TouchableOpacity>
                           <TouchableOpacity
                             disabled={downloadingId === v.id}
                             onPress={() => void downloadVersion(v)}
@@ -731,6 +762,22 @@ export function RecordAttachments({
           </View>
         </View>
       </Modal>
+
+      <DocumentPreviewModal
+        recordId={recordId}
+        groups={groups}
+        activeVersion={previewVersion}
+        onSelectVersion={setPreviewVersion}
+        onClose={() => setPreviewVersion(null)}
+        onDownload={(v) => void downloadVersion(v)}
+        downloadingId={downloadingId}
+        onOpenFormatMatrix={() => setShowFormatMatrix(true)}
+      />
+
+      <MobileFormatMatrixModal
+        visible={showFormatMatrix}
+        onClose={() => setShowFormatMatrix(false)}
+      />
     </View>
   );
 }

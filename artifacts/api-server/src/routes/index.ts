@@ -11,7 +11,7 @@ import notificationsRouter from "./notifications";
 import recordViewsRouter from "./recordViews";
 import workspacesRouter from "./workspaces";
 import organizationRouter from "./organization";
-import documentVersionsRouter from "./documentVersions";
+import documentVersionsRouter, { documentPreviewStreamRouter } from "./documentVersions";
 import { requireAuth } from "../middlewares/auth";
 import { requireWorkspace } from "../middlewares/workspace";
 
@@ -19,6 +19,7 @@ const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(workspacesRouter);
+router.use(documentPreviewStreamRouter);
 router.use(requireAuth, requireWorkspace);
 router.use(usersRouter);
 router.use(rolesRouter);

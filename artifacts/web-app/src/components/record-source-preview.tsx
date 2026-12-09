@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getRecordSourceDocument } from "@workspace/api-client-react";
-import { FileImage, Loader2 } from "lucide-react";
+import { FileImage, Loader2, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function RecordSourcePreview({
@@ -13,6 +13,7 @@ export function RecordSourcePreview({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number | "fit">("fit");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,11 +67,30 @@ export function RecordSourcePreview({
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {open && imageUrl && (
-        <img
-          src={imageUrl}
-          alt="Oryginalne zdjęcie dokumentu"
-          className="max-h-[70vh] w-full rounded-md border bg-muted object-contain"
-        />
+        <div className="space-y-2">
+          <div className="flex items-center justify-end gap-1">
+            <Button type="button" size="sm" variant="outline" onClick={() => setZoom((z) => (z === "fit" ? 75 : Math.max(25, z - 25)))} aria-label="Pomniejsz">
+              <ZoomOut className="h-3.5 w-3.5" />
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setZoom(100)}>
+              {zoom === "fit" ? "Dopasuj" : `${zoom}%`}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setZoom((z) => (z === "fit" ? 125 : Math.min(300, z + 25)))} aria-label="Powiększ">
+              <ZoomIn className="h-3.5 w-3.5" />
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setZoom("fit")} aria-label="Dopasuj do okna">
+              <Maximize2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <div className="max-h-[70vh] overflow-auto rounded-md border bg-muted p-2">
+            <img
+              src={imageUrl}
+              alt="Oryginalne zdjęcie dokumentu"
+              style={zoom === "fit" ? undefined : { width: `${zoom}%`, maxWidth: "none" }}
+              className={zoom === "fit" ? "max-h-[66vh] w-full object-contain" : "h-auto"}
+            />
+          </div>
+        </div>
       )}
     </section>
   );

@@ -11,7 +11,7 @@ import {
   type DocumentVersion,
 } from "@workspace/api-client-react";
 import {
-  AlertCircle, ChevronDown, Download, FilePlus2, FileStack, Loader2, Paperclip, RotateCw, Trash2, Upload, X,
+  AlertCircle, ChevronDown, Download, Eye, FilePlus2, FileStack, Info, Loader2, Paperclip, RotateCw, Trash2, Upload, X,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { DocumentPreviewModal } from "@/components/document-preview-modal";
+import { FormatMatrixDialog } from "@/components/format-matrix-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { sha256File } from "@/lib/sha256";
 import { useWorkspace } from "@/lib/workspace-context";
@@ -93,6 +95,8 @@ export function RecordAttachments({
   const versionTarget = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<DocumentVersion | null>(null);
+  const [previewVersion, setPreviewVersion] = useState<DocumentVersion | null>(null);
+  const [showFormatMatrix, setShowFormatMatrix] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -301,6 +305,9 @@ export function RecordAttachments({
           {groups.length > 0 && <span className="tabular-nums normal-case">({groups.length})</span>}
         </h2>
         <div className="flex items-center gap-1">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setShowFormatMatrix(true)} data-testid={`button-format-matrix-${recordId}`}>
+            <Info className="mr-1.5 h-3.5 w-3.5" /> Formaty
+          </Button>
           <Button type="button" variant="ghost" size="sm" onClick={() => void query.refetch()} disabled={query.isFetching} aria-label="Odśwież załączniki" data-testid={`button-refresh-attachments-${recordId}`}>
             <RotateCw className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />
           </Button>
@@ -373,7 +380,7 @@ export function RecordAttachments({
         <div className="flex flex-col items-center gap-1 rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground" data-testid={`empty-attachments-${recordId}`}>
           <FileStack className="h-5 w-5" />
           <span>Brak załączników.</span>
-          {canEdit && <span className="text-xs">JPEG, PNG, WebP, PDF, MP3, WAV, OGG, MP4, WebM do 512 MiB. Można przeciągnąć pliki tutaj.</span>}
+          {canEdit && <span className="text-xs">PDF, obrazy (PNG/JPG/WebP/GIF/BMP/SVG/TIFF), tekst/kod/HTML/Markdown, arkusze (CSV/TSV/XLSX/ODS), Office (DOCX/ODT/RTF/PPTX/ODP), audio/wideo do 512 MiB.</span>}
         </div>
       ) : (
         <ul className="divide-y rounded-md border" data-testid={`list-attachments-${recordId}`}>
@@ -389,6 +396,9 @@ export function RecordAttachments({
                     {g.latest.legacy && <Badge variant="secondary" className="shrink-0 text-[10px]">OCR</Badge>}
                   </button>
                   <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(g.latest.size)} · {g.versions.length} {g.versions.length === 1 ? "wersja" : g.versions.length < 5 ? "wersje" : "wersji"}</span>
+                  <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setPreviewVersion(g.latest)} data-testid={`button-preview-latest-${g.attachmentId}`}>
+                    <Eye className="mr-1 h-3.5 w-3.5" /> Podgląd
+                  </Button>
                   <Button type="button" size="sm" variant="ghost" className="h-7" disabled={downloading === g.latest.id} onClick={() => void download(g.latest)} data-testid={`button-download-latest-${g.attachmentId}`}>
                     {downloading === g.latest.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                   </Button>
@@ -411,6 +421,9 @@ export function RecordAttachments({
                           SHA-256: {v.sha256 ?? "brak (plik historyczny)"}
                         </span>
                         <div className="flex w-full gap-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setPreviewVersion(v)} data-testid={`button-preview-${v.id}`}>
+                            <Eye className="mr-1 h-3.5 w-3.5" /> Podgląd
+                          </Button>
                           <Button type="button" size="sm" variant="outline" className="h-7" disabled={downloading === v.id} onClick={() => void download(v)} data-testid={`button-download-${v.id}`}>
                             {downloading === v.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1 h-3.5 w-3.5" />} Pobierz oryginał
                           </Button>
@@ -453,6 +466,19 @@ export function RecordAttachments({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DocumentPreviewModal
+        recordId={recordId}
+        groups={groups}
+        activeVersion={previewVersion}
+        onSelectVersion={setPreviewVersion}
+        onClose={() => setPreviewVersion(null)}
+        onDownload={(v) => void download(v)}
+        downloadingId={downloading}
+        onOpenFormatMatrix={() => setShowFormatMatrix(true)}
+      />
+
+      <FormatMatrixDialog open={showFormatMatrix} onOpenChange={setShowFormatMatrix} />
     </section>
   );
 }

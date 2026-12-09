@@ -33,6 +33,7 @@ import type {
   CreateTagBody,
   DeleteCaseParams,
   DeleteFolderParams,
+  DocumentPreview,
   DocumentUpload,
   DocumentUploadInput,
   DocumentVersion,
@@ -46,6 +47,8 @@ import type {
   FormVersion,
   FormVersionInput,
   FormVersionStatusInput,
+  FormatMatrixEntry,
+  GetDocumentPreviewPageParams,
   GetNotificationPushSettingsParams,
   GetReportDefinitionHistoryByIdParams,
   GetReportDefinitionHistoryParams,
@@ -84,6 +87,7 @@ import type {
   ReportPreviewResult,
   ReportRunResult,
   Role,
+  StreamDocumentMediaParams,
   SuccessResponse,
   Tag,
   UnauthorizedResponse,
@@ -112,6 +116,74 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getListPreviewFormatsUrl = () => {
+  return `/api/attachments/formats`;
+};
+
+export const listPreviewFormats = async (
+  options?: RequestInit,
+): Promise<FormatMatrixEntry[]> => {
+  return customFetch<FormatMatrixEntry[]>(getListPreviewFormatsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListPreviewFormatsQueryKey = () => {
+  return [`/api/attachments/formats`] as const;
+};
+
+export const getListPreviewFormatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPreviewFormats>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listPreviewFormats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListPreviewFormatsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listPreviewFormats>>
+  > = ({ signal }) => listPreviewFormats({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPreviewFormats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPreviewFormatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPreviewFormats>>
+>;
+export type ListPreviewFormatsQueryError = ErrorType<unknown>;
+
+export function useListPreviewFormats<
+  TData = Awaited<ReturnType<typeof listPreviewFormats>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listPreviewFormats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPreviewFormatsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 export const getListDocumentVersionsUrl = (id: number) => {
   return `/api/records/${id}/attachments`;
@@ -533,6 +605,336 @@ export const useDeleteDocumentVersion = <
 > => {
   return useMutation(getDeleteDocumentVersionMutationOptions(options));
 };
+
+export const getGetDocumentPreviewUrl = (id: number, versionId: string) => {
+  return `/api/records/${id}/attachments/${versionId}/preview`;
+};
+
+export const getDocumentPreview = async (
+  id: number,
+  versionId: string,
+  options?: RequestInit,
+): Promise<DocumentPreview> => {
+  return customFetch<DocumentPreview>(getGetDocumentPreviewUrl(id, versionId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDocumentPreviewQueryKey = (
+  id: number,
+  versionId: string,
+) => {
+  return [`/api/records/${id}/attachments/${versionId}/preview`] as const;
+};
+
+export const getGetDocumentPreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDocumentPreview>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  versionId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDocumentPreview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDocumentPreviewQueryKey(id, versionId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDocumentPreview>>
+  > = ({ signal }) =>
+    getDocumentPreview(id, versionId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(id && versionId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDocumentPreview>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDocumentPreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDocumentPreview>>
+>;
+export type GetDocumentPreviewQueryError = ErrorType<unknown>;
+
+export function useGetDocumentPreview<
+  TData = Awaited<ReturnType<typeof getDocumentPreview>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  versionId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDocumentPreview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDocumentPreviewQueryOptions(
+    id,
+    versionId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetDocumentPreviewPageUrl = (
+  id: number,
+  versionId: string,
+  page: number,
+  params?: GetDocumentPreviewPageParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {});
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/records/${id}/attachments/${versionId}/preview/page/${page}?${stringifiedParams}`
+    : `/api/records/${id}/attachments/${versionId}/preview/page/${page}`;
+};
+
+export const getDocumentPreviewPage = async (
+  id: number,
+  versionId: string,
+  page: number,
+  params?: GetDocumentPreviewPageParams,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(
+    getGetDocumentPreviewPageUrl(id, versionId, page, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetDocumentPreviewPageQueryKey = (
+  id: number,
+  versionId: string,
+  page: number,
+  params?: GetDocumentPreviewPageParams,
+) => {
+  return [
+    `/api/records/${id}/attachments/${versionId}/preview/page/${page}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetDocumentPreviewPageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDocumentPreviewPage>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  versionId: string,
+  page: number,
+  params?: GetDocumentPreviewPageParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDocumentPreviewPage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetDocumentPreviewPageQueryKey(id, versionId, page, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDocumentPreviewPage>>
+  > = ({ signal }) =>
+    getDocumentPreviewPage(id, versionId, page, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(id && versionId && page),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDocumentPreviewPage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDocumentPreviewPageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDocumentPreviewPage>>
+>;
+export type GetDocumentPreviewPageQueryError = ErrorType<unknown>;
+
+export function useGetDocumentPreviewPage<
+  TData = Awaited<ReturnType<typeof getDocumentPreviewPage>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  versionId: string,
+  page: number,
+  params?: GetDocumentPreviewPageParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDocumentPreviewPage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDocumentPreviewPageQueryOptions(
+    id,
+    versionId,
+    page,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getStreamDocumentMediaUrl = (
+  id: number,
+  versionId: string,
+  params?: StreamDocumentMediaParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {});
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/records/${id}/attachments/${versionId}/stream?${stringifiedParams}`
+    : `/api/records/${id}/attachments/${versionId}/stream`;
+};
+
+export const streamDocumentMedia = async (
+  id: number,
+  versionId: string,
+  params?: StreamDocumentMediaParams,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getStreamDocumentMediaUrl(id, versionId, params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getStreamDocumentMediaQueryKey = (
+  id: number,
+  versionId: string,
+  params?: StreamDocumentMediaParams,
+) => {
+  return [
+    `/api/records/${id}/attachments/${versionId}/stream`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getStreamDocumentMediaQueryOptions = <
+  TData = Awaited<ReturnType<typeof streamDocumentMedia>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  versionId: string,
+  params?: StreamDocumentMediaParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof streamDocumentMedia>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getStreamDocumentMediaQueryKey(id, versionId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof streamDocumentMedia>>
+  > = ({ signal }) =>
+    streamDocumentMedia(id, versionId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(id && versionId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof streamDocumentMedia>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type StreamDocumentMediaQueryResult = NonNullable<
+  Awaited<ReturnType<typeof streamDocumentMedia>>
+>;
+export type StreamDocumentMediaQueryError = ErrorType<void>;
+
+export function useStreamDocumentMedia<
+  TData = Awaited<ReturnType<typeof streamDocumentMedia>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  versionId: string,
+  params?: StreamDocumentMediaParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof streamDocumentMedia>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getStreamDocumentMediaQueryOptions(
+    id,
+    versionId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 export const getListFoldersUrl = () => {
   return `/api/folders`;

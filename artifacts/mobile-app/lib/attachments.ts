@@ -11,39 +11,93 @@ export const MAX_ATTACHMENT_BYTES = 536870912;
 const HASH_CHUNK = 2 * 1024 * 1024;
 
 export const ACCEPTED_TYPES: Record<DocumentUploadInputContentType, readonly string[]> = {
+  "application/pdf": [".pdf"],
+  "text/plain": [".txt", ".log", ".ini", ".conf"],
+  "text/markdown": [".md", ".markdown"],
+  "application/json": [".json"],
+  "application/xml": [".xml"],
+  "text/xml": [".xml"],
+  "application/yaml": [".yaml", ".yml"],
+  "text/yaml": [".yaml", ".yml"],
+  "text/html": [".html", ".htm"],
+  "text/csv": [".csv"],
+  "text/tab-separated-values": [".tsv"],
+  "text/javascript": [".js", ".mjs", ".jsx"],
+  "text/typescript": [".ts", ".tsx"],
+  "text/css": [".css"],
+  "text/x-python": [".py"],
+  "text/x-sql": [".sql"],
+  "text/x-shellscript": [".sh"],
+  "text/x-java-source": [".java"],
+  "text/x-c": [".c", ".cpp", ".h"],
+  "text/x-go": [".go"],
+  "text/x-rust": [".rs"],
   "image/jpeg": [".jpg", ".jpeg"],
   "image/png": [".png"],
+  "image/gif": [".gif"],
   "image/webp": [".webp"],
-  "application/pdf": [".pdf"],
+  "image/bmp": [".bmp"],
+  "image/tiff": [".tif", ".tiff"],
+  "image/svg+xml": [".svg"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.oasis.opendocument.spreadsheet": [".ods"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+  "application/vnd.oasis.opendocument.text": [".odt"],
+  "application/rtf": [".rtf"],
+  "text/rtf": [".rtf"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+  "application/vnd.oasis.opendocument.presentation": [".odp"],
+  "application/msword": [".doc"],
+  "application/vnd.ms-excel": [".xls"],
+  "application/vnd.ms-powerpoint": [".ppt"],
   "audio/mpeg": [".mp3"],
   "audio/wav": [".wav"],
   "audio/ogg": [".ogg", ".oga"],
+  "audio/mp4": [".m4a"],
   "video/mp4": [".mp4"],
   "video/webm": [".webm"],
+  "video/quicktime": [".mov"],
 };
 
-export const PICKER_TYPES = [...Object.keys(ACCEPTED_TYPES), "image/jpg", "audio/mp3", "audio/x-wav"];
+export const PICKER_TYPES = ["*/*"];
 
 const ALIASES: Record<string, DocumentUploadInputContentType> = {
   "image/jpg": "image/jpeg",
+  "image/x-ms-bmp": "image/bmp",
   "audio/mp3": "audio/mpeg",
   "audio/x-wav": "audio/wav",
   "audio/wave": "audio/wav",
   "audio/vnd.wave": "audio/wav",
+  "audio/x-m4a": "audio/mp4",
+  "application/javascript": "text/javascript",
+  "application/x-javascript": "text/javascript",
+  "application/typescript": "text/typescript",
+  "application/x-yaml": "application/yaml",
+  "text/x-yaml": "text/yaml",
+  "text/x-markdown": "text/markdown",
+  "application/x-sh": "text/x-shellscript",
+  "text/x-sh": "text/x-shellscript",
+  "application/sql": "text/x-sql",
+  "text/x-log": "text/plain",
 };
 
 export function resolveContentType(name: string, type: string | null | undefined): DocumentUploadInputContentType | null {
-  const t = (type ?? "").toLowerCase();
+  const t = (type ?? "").split(";", 1)[0].trim().toLowerCase();
+  const ext = name.toLowerCase().match(/\.[a-z0-9]+$/)?.[0];
+  if (ext && (!t || t === "text/plain" || t === "application/octet-stream")) {
+    for (const [ct, exts] of Object.entries(ACCEPTED_TYPES)) {
+      if (exts.includes(ext)) return ct as DocumentUploadInputContentType;
+    }
+  }
   if (t in ACCEPTED_TYPES) return t as DocumentUploadInputContentType;
   if (ALIASES[t]) return ALIASES[t];
-  const ext = name.toLowerCase().match(/\.[a-z0-9]+$/)?.[0];
   if (!ext) return null;
   for (const [ct, exts] of Object.entries(ACCEPTED_TYPES)) if (exts.includes(ext)) return ct as DocumentUploadInputContentType;
   return null;
 }
 
 export function validateAttachment(name: string, type: string | null | undefined, size: number): string | null {
-  if (!resolveContentType(name, type)) return "Nieobsługiwany format. Dozwolone: PDF, JPG, PNG, WebP, MP3, WAV, OGG, MP4, WebM.";
+  if (!resolveContentType(name, type)) return "Nieobsługiwany format. Sprawdź macierz obsługiwanych formatów.";
   if (!(size > 0)) return "Plik jest pusty lub nie można odczytać jego rozmiaru.";
   if (size > MAX_ATTACHMENT_BYTES) return "Plik przekracza limit 512 MiB.";
   if (!name.trim() || name.length > 255) return "Nazwa pliku musi mieć od 1 do 255 znaków.";

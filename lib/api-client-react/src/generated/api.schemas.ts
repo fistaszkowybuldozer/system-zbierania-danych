@@ -15,13 +15,56 @@ export type DocumentUploadInputContentType =
 export const DocumentUploadInputContentType = {
   "image/jpeg": "image/jpeg",
   "image/png": "image/png",
+  "image/gif": "image/gif",
   "image/webp": "image/webp",
+  "image/bmp": "image/bmp",
+  "image/tiff": "image/tiff",
+  "image/svg+xml": "image/svg+xml",
   "application/pdf": "application/pdf",
+  "text/plain": "text/plain",
+  "text/markdown": "text/markdown",
+  "application/json": "application/json",
+  "application/xml": "application/xml",
+  "text/xml": "text/xml",
+  "application/yaml": "application/yaml",
+  "text/yaml": "text/yaml",
+  "text/html": "text/html",
+  "text/csv": "text/csv",
+  "text/tab-separated-values": "text/tab-separated-values",
+  "text/javascript": "text/javascript",
+  "text/typescript": "text/typescript",
+  "text/css": "text/css",
+  "text/x-python": "text/x-python",
+  "text/x-sql": "text/x-sql",
+  "text/x-shellscript": "text/x-shellscript",
+  "text/x-java-source": "text/x-java-source",
+  "text/x-c": "text/x-c",
+  "text/x-go": "text/x-go",
+  "text/x-rust": "text/x-rust",
+  "application/vndopenxmlformats-officedocumentspreadsheetmlsheet":
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vndoasisopendocumentspreadsheet":
+    "application/vnd.oasis.opendocument.spreadsheet",
+  "application/vndopenxmlformats-officedocumentwordprocessingmldocument":
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vndoasisopendocumenttext":
+    "application/vnd.oasis.opendocument.text",
+  "application/rtf": "application/rtf",
+  "text/rtf": "text/rtf",
+  "application/vndopenxmlformats-officedocumentpresentationmlpresentation":
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vndoasisopendocumentpresentation":
+    "application/vnd.oasis.opendocument.presentation",
+  "application/msword": "application/msword",
+  "application/vndms-excel": "application/vnd.ms-excel",
+  "application/vndms-powerpoint": "application/vnd.ms-powerpoint",
   "audio/mpeg": "audio/mpeg",
   "audio/wav": "audio/wav",
   "audio/ogg": "audio/ogg",
+  "audio/mp4": "audio/mp4",
   "video/mp4": "video/mp4",
   "video/webm": "video/webm",
+  "video/quicktime": "video/quicktime",
 } as const;
 
 export interface DocumentUploadInput {
@@ -40,6 +83,154 @@ export interface DocumentUploadInput {
   size: number;
   /** @pattern ^[a-f0-9]{64}$ */
   sha256: string;
+}
+
+export interface FormatLimits {
+  maxUploadBytes: number;
+  maxPreviewBytes: number;
+  maxPages?: number;
+  maxRows?: number;
+  maxCols?: number;
+  maxSheets?: number;
+  maxSlides?: number;
+  maxChars?: number;
+  timeoutMs?: number;
+}
+
+export type FormatMatrixEntrySupport =
+  (typeof FormatMatrixEntrySupport)[keyof typeof FormatMatrixEntrySupport];
+
+export const FormatMatrixEntrySupport = {
+  native: "native",
+  conversion: "conversion",
+  download_only: "download_only",
+} as const;
+
+export type FormatMatrixEntryRenderer =
+  (typeof FormatMatrixEntryRenderer)[keyof typeof FormatMatrixEntryRenderer];
+
+export const FormatMatrixEntryRenderer = {
+  pdf: "pdf",
+  text: "text",
+  markdown: "markdown",
+  code: "code",
+  html: "html",
+  image: "image",
+  svg: "svg",
+  tiff: "tiff",
+  spreadsheet: "spreadsheet",
+  document: "document",
+  slides: "slides",
+  audio: "audio",
+  video: "video",
+  unsupported: "unsupported",
+} as const;
+
+export interface FormatMatrixEntry {
+  id: string;
+  category: string;
+  label: string;
+  extensions: string[];
+  mimeTypes: string[];
+  support: FormatMatrixEntrySupport;
+  renderer: FormatMatrixEntryRenderer;
+  limits: FormatLimits;
+  notes: string;
+}
+
+export interface PreviewSheet {
+  name: string;
+  rows: string[][];
+  totalRows: number;
+  totalCols: number;
+  truncated: boolean;
+}
+
+export type PreviewDocumentBlockType =
+  (typeof PreviewDocumentBlockType)[keyof typeof PreviewDocumentBlockType];
+
+export const PreviewDocumentBlockType = {
+  heading: "heading",
+  paragraph: "paragraph",
+  list_item: "list_item",
+  table: "table",
+} as const;
+
+export interface PreviewDocumentBlock {
+  type: PreviewDocumentBlockType;
+  level?: number;
+  text?: string;
+  rows?: string[][];
+}
+
+export interface PreviewSlide {
+  index: number;
+  title: string;
+  blocks: PreviewDocumentBlock[];
+}
+
+export type DocumentPreviewStatus =
+  (typeof DocumentPreviewStatus)[keyof typeof DocumentPreviewStatus];
+
+export const DocumentPreviewStatus = {
+  ready: "ready",
+  too_large: "too_large",
+  encrypted: "encrypted",
+  corrupted: "corrupted",
+  unsupported: "unsupported",
+} as const;
+
+export type DocumentPreviewRenderer =
+  (typeof DocumentPreviewRenderer)[keyof typeof DocumentPreviewRenderer];
+
+export const DocumentPreviewRenderer = {
+  pdf: "pdf",
+  text: "text",
+  markdown: "markdown",
+  code: "code",
+  html: "html",
+  image: "image",
+  svg: "svg",
+  tiff: "tiff",
+  spreadsheet: "spreadsheet",
+  document: "document",
+  slides: "slides",
+  audio: "audio",
+  video: "video",
+  unsupported: "unsupported",
+} as const;
+
+export type DocumentPreviewSupport =
+  (typeof DocumentPreviewSupport)[keyof typeof DocumentPreviewSupport];
+
+export const DocumentPreviewSupport = {
+  native: "native",
+  conversion: "conversion",
+  download_only: "download_only",
+} as const;
+
+export interface DocumentPreview {
+  status: DocumentPreviewStatus;
+  renderer: DocumentPreviewRenderer;
+  support: DocumentPreviewSupport;
+  verifiedContentType: string;
+  fileName: string;
+  size: number;
+  limits: FormatLimits;
+  warnings: string[];
+  truncated: boolean;
+  errorMessage?: string;
+  text?: string;
+  language?: string;
+  sanitizedHtml?: string;
+  sanitizedSvg?: string;
+  sheets?: PreviewSheet[];
+  blocks?: PreviewDocumentBlock[];
+  slides?: PreviewSlide[];
+  pageCount?: number;
+  totalPages?: number;
+  pageUrlTemplate?: string;
+  streamUrl?: string;
 }
 
 export interface DocumentVersion {
@@ -1001,6 +1192,14 @@ export type BadRequestResponse = ErrorResponse;
  * Idempotency-Key was already used with a different request body
  */
 export type ConflictResponse = ErrorResponse;
+
+export type GetDocumentPreviewPageParams = {
+  token?: string;
+};
+
+export type StreamDocumentMediaParams = {
+  token?: string;
+};
 
 export type DeleteFolderParams = {
   /**
