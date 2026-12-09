@@ -4,6 +4,7 @@ import { workspaceColumn } from "./workspace-column";
 import { tenantPolicies } from "./workspace-policies";
 import { foldersTable } from "./folders";
 import type { recordsTable } from "./records";
+import type { WorkflowState } from "./approvalWorkflows";
 
 export const casesTable = pgTable("cases", {
   workspaceId: workspaceColumn(),
@@ -15,6 +16,7 @@ export const casesTable = pgTable("cases", {
   archived: boolean("archived").notNull().default(false),
   version: integer("version").notNull().default(1),
   typedObject: jsonb("typed_object").$type<typeof recordsTable.$inferSelect.typedObject>(),
+  workflowState: jsonb("workflow_state").$type<WorkflowState | null>(),
 }, (t) => [
   unique("cases_workspace_id_unique").on(t.workspaceId, t.id),
   foreignKey({ columns: [t.workspaceId, t.folderId], foreignColumns: [foldersTable.workspaceId, foldersTable.id] }),

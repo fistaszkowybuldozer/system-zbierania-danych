@@ -38,7 +38,7 @@ export function tenantPolicies(table: string, kind: "record" | "history" | "atta
     return "true";
   };
   const read = `${base} AND ${access(false)}`;
-  const write = `${base} AND ${["object_types", "object_type_versions"].includes(table) ? `${membership} = 'administrator'` : table === "record_views" ? "true" : `${membership} IN ('administrator','operator')`} AND ${access(true)}`;
+  const write = `${base} AND ${["object_types", "object_type_versions", "approval_workflows", "approval_workflow_versions"].includes(table) ? `${membership} = 'administrator'` : table === "record_views" ? "true" : `${membership} IN ('administrator','operator')`} AND ${access(true)}`;
   return [
     pgPolicy(`${table}_read`, { for: "select", to: workspaceRuntimeRole, using: sql.raw(read) }),
     pgPolicy(`${table}_insert`, { for: "insert", to: workspaceRuntimeRole, withCheck: sql.raw(write) }),

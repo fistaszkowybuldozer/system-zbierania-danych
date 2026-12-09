@@ -25,6 +25,7 @@ import { RecordHistoryList } from "@/components/RecordHistoryList";
 import { RecordEditModal } from "@/components/RecordEditModal";
 import { RecordAttachments } from "@/components/RecordAttachments";
 import { RecordCasesSection } from "@/components/CaseOrganization";
+import { WorkflowPanel } from "@/components/WorkflowPanel";
 import { ObjectValues } from "@/components/ObjectForm";
 import { useColors } from "@/hooks/useColors";
 import { canEditRecords } from "@/lib/record-edit";
@@ -251,6 +252,8 @@ export default function RecordDetailsScreen() {
       {record && editing && canEdit && (
         <RecordEditModal record={record} onClose={() => setEditing(false)} />
       )}
+
+      {record && <WorkflowPanel entityType="record" entityId={recordId} />}
 
       {recordQuery.isError && record && (
         <Text style={[styles.errorNote, { color: colors.destructive }]}>

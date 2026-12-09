@@ -418,6 +418,151 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FormVersion" }
+  /workflows:
+    get:
+      operationId: listApprovalWorkflows
+      tags: [records]
+      responses:
+        "200":
+          description: Approval workflows and immutable versions in the active workspace
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ApprovalWorkflow" }
+    post:
+      operationId: createApprovalWorkflow
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalWorkflowInput" }
+      responses:
+        "201":
+          description: Created approval workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalWorkflow" }
+  /workflows/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    put:
+      operationId: updateApprovalWorkflow
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalWorkflowInput" }
+      responses:
+        "200":
+          description: Updated workflow metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalWorkflow" }
+  /workflows/{id}/versions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: saveApprovalWorkflowVersion
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalWorkflowVersionInput" }
+      responses:
+        "201":
+          description: New immutable draft workflow version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalWorkflowVersion" }
+  /workflows/{id}/versions/{version}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    put:
+      operationId: setApprovalWorkflowVersionStatus
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalWorkflowVersionStatusInput" }
+      responses:
+        "200":
+          description: Updated publication status without migrating existing entities
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalWorkflowVersion" }
+  /workflows/entity/{entityType}/{entityId}:
+    parameters:
+      - { name: entityType, in: path, required: true, schema: { type: string, enum: [case, record] } }
+      - { name: entityId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: getEntityWorkflow
+      tags: [records]
+      responses:
+        "200":
+          description: Current workflow state, allowed transitions for caller role, and transition history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityWorkflowDetail" }
+  /workflows/entity/{entityType}/{entityId}/assign:
+    parameters:
+      - { name: entityType, in: path, required: true, schema: { type: string, enum: [case, record] } }
+      - { name: entityId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: assignEntityWorkflow
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignEntityWorkflowInput" }
+      responses:
+        "200":
+          description: Assigned active published workflow to an existing case or record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityWorkflowDetail" }
+  /workflows/entity/{entityType}/{entityId}/transition:
+    parameters:
+      - { name: entityType, in: path, required: true, schema: { type: string, enum: [case, record] } }
+      - { name: entityId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: executeEntityWorkflowTransition
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExecuteWorkflowTransitionInput" }
+      responses:
+        "200":
+          description: Executed allowed workflow transition
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityWorkflowDetail" }
+  /workflows/entity/{entityType}/{entityId}/migrate:
+    parameters:
+      - { name: entityType, in: path, required: true, schema: { type: string, enum: [case, record] } }
+      - { name: entityId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: migrateEntityWorkflowVersion
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MigrateWorkflowVersionInput" }
+      responses:
+        "200":
+          description: Explicitly migrated entity to a newer published workflow version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityWorkflowDetail" }
   /workspaces:
     get:
       operationId: listWorkspaces
@@ -2054,6 +2199,10 @@ components:
           anyOf:
             - { $ref: "#/components/schemas/TypedObject" }
             - { type: "null" }
+        workflowState:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkflowState" }
+            - { type: "null" }
     CaseLinkInput:
       type: object
       additionalProperties: false
@@ -2486,6 +2635,10 @@ components:
           anyOf:
             - { $ref: "#/components/schemas/TypedObject" }
             - { type: "null" }
+        workflowState:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkflowState" }
+            - { type: "null" }
         id:
           type: integer
         title:
@@ -2865,6 +3018,16 @@ components:
           $ref: "#/components/schemas/RecordHistoryFieldChange"
         tags:
           $ref: "#/components/schemas/RecordHistoryTagChange"
+        workflowTransition:
+          type: object
+          properties:
+            fromStatus: { type: [string, "null"] }
+            toStatus: { type: string }
+            transitionLabel: { type: string }
+            kind: { type: string }
+            reason: { type: [string, "null"] }
+            contentVersion: { type: integer }
+          required: [toStatus, transitionLabel, kind]
 
     RecordHistoryEntry:
       type: object
@@ -3220,3 +3383,253 @@ components:
             type: object
             additionalProperties: true
       required: [report, data]
+
+    WorkflowRole:
+      type: string
+      enum: [administrator, operator]
+
+    WorkflowTransitionKind:
+      type: string
+      enum: [standard, approve, reject]
+
+    WorkflowHistoryKind:
+      type: string
+      enum: [standard, approve, reject, assigned, migrated]
+
+    WorkflowStatusDef:
+      type: object
+      required: [key, label]
+      properties:
+        key: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" }
+        label: { type: string, minLength: 1, maxLength: 120 }
+        color: { type: string, maxLength: 32 }
+        isInitial: { type: boolean }
+        isFinal: { type: boolean }
+
+    WorkflowTransitionDef:
+      type: object
+      required: [key, label, fromStatus, toStatus, allowedRoles, kind]
+      properties:
+        key: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" }
+        label: { type: string, minLength: 1, maxLength: 120 }
+        fromStatus: { type: string, minLength: 1, maxLength: 64 }
+        toStatus: { type: string, minLength: 1, maxLength: 64 }
+        allowedRoles:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/WorkflowRole" }
+        kind: { $ref: "#/components/schemas/WorkflowTransitionKind" }
+        requireReason: { type: boolean }
+        requireAttachment: { type: boolean }
+        requiredFields:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 64 }
+
+    WorkflowDefinition:
+      type: object
+      required: [statuses, transitions]
+      properties:
+        statuses:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/WorkflowStatusDef" }
+        transitions:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/WorkflowTransitionDef" }
+
+    WorkflowApprovalStamp:
+      type: object
+      required: [approvedBy, approvedByName, approvedAt, approvedVersion, transitionKey, transitionLabel, statusKey, statusLabel]
+      properties:
+        approvedBy: { type: string }
+        approvedByName: { type: string }
+        approvedAt: { type: string, format: date-time }
+        approvedVersion: { type: integer }
+        transitionKey: { type: string }
+        transitionLabel: { type: string }
+        statusKey: { type: string }
+        statusLabel: { type: string }
+
+    WorkflowState:
+      type: object
+      required: [workflowId, workflowVersion, statusKey, statusLabel, isFinal, updatedAt, updatedBy, updatedByName]
+      properties:
+        workflowId: { type: integer }
+        workflowVersion: { type: integer }
+        statusKey: { type: string }
+        statusLabel: { type: string }
+        statusColor: { type: [string, "null"] }
+        isFinal: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: [string, "null"] }
+        updatedByName: { type: [string, "null"] }
+        lastReason: { type: [string, "null"] }
+        lastTransitionKind: { $ref: "#/components/schemas/WorkflowHistoryKind" }
+        approval:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkflowApprovalStamp" }
+            - { type: "null" }
+
+    ApprovalWorkflowInput:
+      type: object
+      required: [name, targetKind, active]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        targetKind: { type: string, enum: [case, object_type] }
+        objectTypeId: { type: [integer, "null"] }
+        active: { type: boolean }
+
+    ApprovalWorkflowVersionInput:
+      type: object
+      required: [definition]
+      properties:
+        definition: { $ref: "#/components/schemas/WorkflowDefinition" }
+
+    ApprovalWorkflowVersionStatusInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [published, withdrawn] }
+
+    ApprovalWorkflowVersion:
+      type: object
+      required: [id, workflowId, version, status, definition, createdAt]
+      properties:
+        id: { type: integer }
+        workflowId: { type: integer }
+        version: { type: integer }
+        status: { type: string, enum: [draft, published, withdrawn] }
+        definition: { $ref: "#/components/schemas/WorkflowDefinition" }
+        createdAt: { type: string, format: date-time }
+
+    ApprovalWorkflow:
+      type: object
+      required: [id, name, targetKind, objectTypeId, active, versions]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        targetKind: { type: string, enum: [case, object_type] }
+        objectTypeId: { type: [integer, "null"] }
+        active: { type: boolean }
+        versions:
+          type: array
+          items: { $ref: "#/components/schemas/ApprovalWorkflowVersion" }
+
+    WorkflowUnmetCondition:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [reason_required, attachment_required, field_required] }
+        field: { type: string }
+        message: { type: string }
+
+    AvailableWorkflowTransition:
+      type: object
+      required: [key, label, fromStatus, toStatus, toStatusLabel, kind, requireReason, requireAttachment, requiredFields, unmetConditions]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        fromStatus: { type: string }
+        toStatus: { type: string }
+        toStatusLabel: { type: string }
+        kind: { $ref: "#/components/schemas/WorkflowTransitionKind" }
+        requireReason: { type: boolean }
+        requireAttachment: { type: boolean }
+        requiredFields:
+          type: array
+          items: { type: string }
+        unmetConditions:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowUnmetCondition" }
+
+    WorkflowTransitionHistoryEntry:
+      type: object
+      required: [id, entityType, entityId, workflowId, workflowVersion, transitionKey, transitionLabel, transitionKind, fromStatus, fromStatusLabel, toStatus, toStatusLabel, reason, actorId, actorName, contentVersion, createdAt]
+      properties:
+        id: { type: integer }
+        entityType: { type: string, enum: [case, record] }
+        entityId: { type: integer }
+        workflowId: { type: integer }
+        workflowVersion: { type: integer }
+        transitionKey: { type: string }
+        transitionLabel: { type: string }
+        transitionKind: { $ref: "#/components/schemas/WorkflowHistoryKind" }
+        fromStatus: { type: [string, "null"] }
+        fromStatusLabel: { type: [string, "null"] }
+        toStatus: { type: string }
+        toStatusLabel: { type: string }
+        reason: { type: [string, "null"] }
+        actorId: { type: [string, "null"] }
+        actorName: { type: string }
+        contentVersion: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    AvailableWorkflowToAssign:
+      type: object
+      required: [workflowId, workflowName, version, initialStatusLabel]
+      properties:
+        workflowId: { type: integer }
+        workflowName: { type: string }
+        version: { type: integer }
+        initialStatusLabel: { type: string }
+
+    NewerPublishedWorkflowVersion:
+      type: object
+      required: [version, statuses]
+      properties:
+        version: { type: integer }
+        statuses:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowStatusDef" }
+
+    EntityWorkflowDetail:
+      type: object
+      required: [entityType, entityId, entityVersion, state, workflowName, availableTransitions, availableWorkflowToAssign, newerPublishedVersion, history]
+      properties:
+        entityType: { type: string, enum: [case, record] }
+        entityId: { type: integer }
+        entityVersion: { type: integer }
+        state:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkflowState" }
+            - { type: "null" }
+        workflowName: { type: [string, "null"] }
+        availableTransitions:
+          type: array
+          items: { $ref: "#/components/schemas/AvailableWorkflowTransition" }
+        availableWorkflowToAssign:
+          anyOf:
+            - { $ref: "#/components/schemas/AvailableWorkflowToAssign" }
+            - { type: "null" }
+        newerPublishedVersion:
+          anyOf:
+            - { $ref: "#/components/schemas/NewerPublishedWorkflowVersion" }
+            - { type: "null" }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowTransitionHistoryEntry" }
+
+    AssignEntityWorkflowInput:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+
+    ExecuteWorkflowTransitionInput:
+      type: object
+      required: [transitionKey, expectedVersion]
+      properties:
+        transitionKey: { type: string, minLength: 1, maxLength: 64 }
+        expectedVersion: { type: integer, minimum: 1 }
+        reason: { type: string, maxLength: 2000 }
+
+    MigrateWorkflowVersionInput:
+      type: object
+      required: [targetVersion, targetStatusKey, expectedVersion]
+      properties:
+        targetVersion: { type: integer, minimum: 1 }
+        targetStatusKey: { type: string, minLength: 1, maxLength: 64 }
+        expectedVersion: { type: integer, minimum: 1 }
+        reason: { type: string, maxLength: 2000 }

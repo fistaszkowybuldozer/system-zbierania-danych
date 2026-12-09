@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Layers,
   Briefcase,
+  GitBranch,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -146,6 +147,7 @@ export function Layout({ children, requireWorkspace = true }: LayoutProps) {
 
   if (ws.role === "administrator") {
     navigation.push({ name: "Typy obiektów", href: "/admin/object-types", icon: Layers });
+    navigation.push({ name: "Procesy zatwierdzania", href: "/admin/workflows", icon: GitBranch });
   }
 
   if (ws.role === "administrator" || ws.globalAdministrator) {

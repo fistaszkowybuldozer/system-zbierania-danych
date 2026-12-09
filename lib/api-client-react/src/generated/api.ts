@@ -21,6 +21,12 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ApprovalWorkflow,
+  ApprovalWorkflowInput,
+  ApprovalWorkflowVersion,
+  ApprovalWorkflowVersionInput,
+  ApprovalWorkflowVersionStatusInput,
+  AssignEntityWorkflowInput,
   BadRequestResponse,
   Case,
   CaseDetail,
@@ -38,7 +44,9 @@ import type {
   DocumentUploadInput,
   DocumentVersion,
   EntityHistoryResponse,
+  EntityWorkflowDetail,
   ErrorResponse,
+  ExecuteWorkflowTransitionInput,
   ExtractTextFromImageBody,
   Folder,
   FolderInput,
@@ -56,6 +64,7 @@ import type {
   GetTagHistoryParams,
   HealthStatus,
   ListRecordsParams,
+  MigrateWorkflowVersionInput,
   NotFoundResponse,
   NotificationPreferences,
   NotificationPreferencesUpdate,
@@ -2433,6 +2442,871 @@ export const useSetObjectTypeVersionStatus = <
   TContext
 > => {
   return useMutation(getSetObjectTypeVersionStatusMutationOptions(options));
+};
+
+export const getListApprovalWorkflowsUrl = () => {
+  return `/api/workflows`;
+};
+
+export const listApprovalWorkflows = async (
+  options?: RequestInit,
+): Promise<ApprovalWorkflow[]> => {
+  return customFetch<ApprovalWorkflow[]>(getListApprovalWorkflowsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListApprovalWorkflowsQueryKey = () => {
+  return [`/api/workflows`] as const;
+};
+
+export const getListApprovalWorkflowsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listApprovalWorkflows>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listApprovalWorkflows>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListApprovalWorkflowsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listApprovalWorkflows>>
+  > = ({ signal }) => listApprovalWorkflows({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listApprovalWorkflows>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListApprovalWorkflowsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listApprovalWorkflows>>
+>;
+export type ListApprovalWorkflowsQueryError = ErrorType<unknown>;
+
+export function useListApprovalWorkflows<
+  TData = Awaited<ReturnType<typeof listApprovalWorkflows>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listApprovalWorkflows>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListApprovalWorkflowsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateApprovalWorkflowUrl = () => {
+  return `/api/workflows`;
+};
+
+export const createApprovalWorkflow = async (
+  approvalWorkflowInput: ApprovalWorkflowInput,
+  options?: RequestInit,
+): Promise<ApprovalWorkflow> => {
+  return customFetch<ApprovalWorkflow>(getCreateApprovalWorkflowUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(approvalWorkflowInput),
+  });
+};
+
+export const getCreateApprovalWorkflowMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createApprovalWorkflow>>,
+    TError,
+    { data: BodyType<ApprovalWorkflowInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createApprovalWorkflow>>,
+  TError,
+  { data: BodyType<ApprovalWorkflowInput> },
+  TContext
+> => {
+  const mutationKey = ["createApprovalWorkflow"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createApprovalWorkflow>>,
+    { data: BodyType<ApprovalWorkflowInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createApprovalWorkflow(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateApprovalWorkflowMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createApprovalWorkflow>>
+>;
+export type CreateApprovalWorkflowMutationBody =
+  BodyType<ApprovalWorkflowInput>;
+export type CreateApprovalWorkflowMutationError = ErrorType<unknown>;
+
+export const useCreateApprovalWorkflow = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createApprovalWorkflow>>,
+    TError,
+    { data: BodyType<ApprovalWorkflowInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createApprovalWorkflow>>,
+  TError,
+  { data: BodyType<ApprovalWorkflowInput> },
+  TContext
+> => {
+  return useMutation(getCreateApprovalWorkflowMutationOptions(options));
+};
+
+export const getUpdateApprovalWorkflowUrl = (id: number) => {
+  return `/api/workflows/${id}`;
+};
+
+export const updateApprovalWorkflow = async (
+  id: number,
+  approvalWorkflowInput: ApprovalWorkflowInput,
+  options?: RequestInit,
+): Promise<ApprovalWorkflow> => {
+  return customFetch<ApprovalWorkflow>(getUpdateApprovalWorkflowUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(approvalWorkflowInput),
+  });
+};
+
+export const getUpdateApprovalWorkflowMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateApprovalWorkflow>>,
+    TError,
+    { id: number; data: BodyType<ApprovalWorkflowInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateApprovalWorkflow>>,
+  TError,
+  { id: number; data: BodyType<ApprovalWorkflowInput> },
+  TContext
+> => {
+  const mutationKey = ["updateApprovalWorkflow"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateApprovalWorkflow>>,
+    { id: number; data: BodyType<ApprovalWorkflowInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateApprovalWorkflow(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateApprovalWorkflowMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateApprovalWorkflow>>
+>;
+export type UpdateApprovalWorkflowMutationBody =
+  BodyType<ApprovalWorkflowInput>;
+export type UpdateApprovalWorkflowMutationError = ErrorType<unknown>;
+
+export const useUpdateApprovalWorkflow = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateApprovalWorkflow>>,
+    TError,
+    { id: number; data: BodyType<ApprovalWorkflowInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateApprovalWorkflow>>,
+  TError,
+  { id: number; data: BodyType<ApprovalWorkflowInput> },
+  TContext
+> => {
+  return useMutation(getUpdateApprovalWorkflowMutationOptions(options));
+};
+
+export const getSaveApprovalWorkflowVersionUrl = (id: number) => {
+  return `/api/workflows/${id}/versions`;
+};
+
+export const saveApprovalWorkflowVersion = async (
+  id: number,
+  approvalWorkflowVersionInput: ApprovalWorkflowVersionInput,
+  options?: RequestInit,
+): Promise<ApprovalWorkflowVersion> => {
+  return customFetch<ApprovalWorkflowVersion>(
+    getSaveApprovalWorkflowVersionUrl(id),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(approvalWorkflowVersionInput),
+    },
+  );
+};
+
+export const getSaveApprovalWorkflowVersionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveApprovalWorkflowVersion>>,
+    TError,
+    { id: number; data: BodyType<ApprovalWorkflowVersionInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveApprovalWorkflowVersion>>,
+  TError,
+  { id: number; data: BodyType<ApprovalWorkflowVersionInput> },
+  TContext
+> => {
+  const mutationKey = ["saveApprovalWorkflowVersion"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveApprovalWorkflowVersion>>,
+    { id: number; data: BodyType<ApprovalWorkflowVersionInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return saveApprovalWorkflowVersion(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveApprovalWorkflowVersionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveApprovalWorkflowVersion>>
+>;
+export type SaveApprovalWorkflowVersionMutationBody =
+  BodyType<ApprovalWorkflowVersionInput>;
+export type SaveApprovalWorkflowVersionMutationError = ErrorType<unknown>;
+
+export const useSaveApprovalWorkflowVersion = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveApprovalWorkflowVersion>>,
+    TError,
+    { id: number; data: BodyType<ApprovalWorkflowVersionInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveApprovalWorkflowVersion>>,
+  TError,
+  { id: number; data: BodyType<ApprovalWorkflowVersionInput> },
+  TContext
+> => {
+  return useMutation(getSaveApprovalWorkflowVersionMutationOptions(options));
+};
+
+export const getSetApprovalWorkflowVersionStatusUrl = (
+  id: number,
+  version: number,
+) => {
+  return `/api/workflows/${id}/versions/${version}/status`;
+};
+
+export const setApprovalWorkflowVersionStatus = async (
+  id: number,
+  version: number,
+  approvalWorkflowVersionStatusInput: ApprovalWorkflowVersionStatusInput,
+  options?: RequestInit,
+): Promise<ApprovalWorkflowVersion> => {
+  return customFetch<ApprovalWorkflowVersion>(
+    getSetApprovalWorkflowVersionStatusUrl(id, version),
+    {
+      ...options,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(approvalWorkflowVersionStatusInput),
+    },
+  );
+};
+
+export const getSetApprovalWorkflowVersionStatusMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setApprovalWorkflowVersionStatus>>,
+    TError,
+    {
+      id: number;
+      version: number;
+      data: BodyType<ApprovalWorkflowVersionStatusInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setApprovalWorkflowVersionStatus>>,
+  TError,
+  {
+    id: number;
+    version: number;
+    data: BodyType<ApprovalWorkflowVersionStatusInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["setApprovalWorkflowVersionStatus"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setApprovalWorkflowVersionStatus>>,
+    {
+      id: number;
+      version: number;
+      data: BodyType<ApprovalWorkflowVersionStatusInput>;
+    }
+  > = (props) => {
+    const { id, version, data } = props ?? {};
+
+    return setApprovalWorkflowVersionStatus(id, version, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetApprovalWorkflowVersionStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setApprovalWorkflowVersionStatus>>
+>;
+export type SetApprovalWorkflowVersionStatusMutationBody =
+  BodyType<ApprovalWorkflowVersionStatusInput>;
+export type SetApprovalWorkflowVersionStatusMutationError = ErrorType<unknown>;
+
+export const useSetApprovalWorkflowVersionStatus = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setApprovalWorkflowVersionStatus>>,
+    TError,
+    {
+      id: number;
+      version: number;
+      data: BodyType<ApprovalWorkflowVersionStatusInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setApprovalWorkflowVersionStatus>>,
+  TError,
+  {
+    id: number;
+    version: number;
+    data: BodyType<ApprovalWorkflowVersionStatusInput>;
+  },
+  TContext
+> => {
+  return useMutation(
+    getSetApprovalWorkflowVersionStatusMutationOptions(options),
+  );
+};
+
+export const getGetEntityWorkflowUrl = (
+  entityType: "case" | "record",
+  entityId: number,
+) => {
+  return `/api/workflows/entity/${entityType}/${entityId}`;
+};
+
+export const getEntityWorkflow = async (
+  entityType: "case" | "record",
+  entityId: number,
+  options?: RequestInit,
+): Promise<EntityWorkflowDetail> => {
+  return customFetch<EntityWorkflowDetail>(
+    getGetEntityWorkflowUrl(entityType, entityId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetEntityWorkflowQueryKey = (
+  entityType: "case" | "record",
+  entityId: number,
+) => {
+  return [`/api/workflows/entity/${entityType}/${entityId}`] as const;
+};
+
+export const getGetEntityWorkflowQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEntityWorkflow>>,
+  TError = ErrorType<unknown>,
+>(
+  entityType: "case" | "record",
+  entityId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getEntityWorkflow>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetEntityWorkflowQueryKey(entityType, entityId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getEntityWorkflow>>
+  > = ({ signal }) =>
+    getEntityWorkflow(entityType, entityId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(entityType && entityId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEntityWorkflow>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetEntityWorkflowQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getEntityWorkflow>>
+>;
+export type GetEntityWorkflowQueryError = ErrorType<unknown>;
+
+export function useGetEntityWorkflow<
+  TData = Awaited<ReturnType<typeof getEntityWorkflow>>,
+  TError = ErrorType<unknown>,
+>(
+  entityType: "case" | "record",
+  entityId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getEntityWorkflow>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetEntityWorkflowQueryOptions(
+    entityType,
+    entityId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getAssignEntityWorkflowUrl = (
+  entityType: "case" | "record",
+  entityId: number,
+) => {
+  return `/api/workflows/entity/${entityType}/${entityId}/assign`;
+};
+
+export const assignEntityWorkflow = async (
+  entityType: "case" | "record",
+  entityId: number,
+  assignEntityWorkflowInput: AssignEntityWorkflowInput,
+  options?: RequestInit,
+): Promise<EntityWorkflowDetail> => {
+  return customFetch<EntityWorkflowDetail>(
+    getAssignEntityWorkflowUrl(entityType, entityId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(assignEntityWorkflowInput),
+    },
+  );
+};
+
+export const getAssignEntityWorkflowMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof assignEntityWorkflow>>,
+    TError,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<AssignEntityWorkflowInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof assignEntityWorkflow>>,
+  TError,
+  {
+    entityType: "case" | "record";
+    entityId: number;
+    data: BodyType<AssignEntityWorkflowInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["assignEntityWorkflow"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof assignEntityWorkflow>>,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<AssignEntityWorkflowInput>;
+    }
+  > = (props) => {
+    const { entityType, entityId, data } = props ?? {};
+
+    return assignEntityWorkflow(entityType, entityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AssignEntityWorkflowMutationResult = NonNullable<
+  Awaited<ReturnType<typeof assignEntityWorkflow>>
+>;
+export type AssignEntityWorkflowMutationBody =
+  BodyType<AssignEntityWorkflowInput>;
+export type AssignEntityWorkflowMutationError = ErrorType<unknown>;
+
+export const useAssignEntityWorkflow = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof assignEntityWorkflow>>,
+    TError,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<AssignEntityWorkflowInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof assignEntityWorkflow>>,
+  TError,
+  {
+    entityType: "case" | "record";
+    entityId: number;
+    data: BodyType<AssignEntityWorkflowInput>;
+  },
+  TContext
+> => {
+  return useMutation(getAssignEntityWorkflowMutationOptions(options));
+};
+
+export const getExecuteEntityWorkflowTransitionUrl = (
+  entityType: "case" | "record",
+  entityId: number,
+) => {
+  return `/api/workflows/entity/${entityType}/${entityId}/transition`;
+};
+
+export const executeEntityWorkflowTransition = async (
+  entityType: "case" | "record",
+  entityId: number,
+  executeWorkflowTransitionInput: ExecuteWorkflowTransitionInput,
+  options?: RequestInit,
+): Promise<EntityWorkflowDetail> => {
+  return customFetch<EntityWorkflowDetail>(
+    getExecuteEntityWorkflowTransitionUrl(entityType, entityId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(executeWorkflowTransitionInput),
+    },
+  );
+};
+
+export const getExecuteEntityWorkflowTransitionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof executeEntityWorkflowTransition>>,
+    TError,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<ExecuteWorkflowTransitionInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof executeEntityWorkflowTransition>>,
+  TError,
+  {
+    entityType: "case" | "record";
+    entityId: number;
+    data: BodyType<ExecuteWorkflowTransitionInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["executeEntityWorkflowTransition"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof executeEntityWorkflowTransition>>,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<ExecuteWorkflowTransitionInput>;
+    }
+  > = (props) => {
+    const { entityType, entityId, data } = props ?? {};
+
+    return executeEntityWorkflowTransition(
+      entityType,
+      entityId,
+      data,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ExecuteEntityWorkflowTransitionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof executeEntityWorkflowTransition>>
+>;
+export type ExecuteEntityWorkflowTransitionMutationBody =
+  BodyType<ExecuteWorkflowTransitionInput>;
+export type ExecuteEntityWorkflowTransitionMutationError = ErrorType<unknown>;
+
+export const useExecuteEntityWorkflowTransition = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof executeEntityWorkflowTransition>>,
+    TError,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<ExecuteWorkflowTransitionInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof executeEntityWorkflowTransition>>,
+  TError,
+  {
+    entityType: "case" | "record";
+    entityId: number;
+    data: BodyType<ExecuteWorkflowTransitionInput>;
+  },
+  TContext
+> => {
+  return useMutation(
+    getExecuteEntityWorkflowTransitionMutationOptions(options),
+  );
+};
+
+export const getMigrateEntityWorkflowVersionUrl = (
+  entityType: "case" | "record",
+  entityId: number,
+) => {
+  return `/api/workflows/entity/${entityType}/${entityId}/migrate`;
+};
+
+export const migrateEntityWorkflowVersion = async (
+  entityType: "case" | "record",
+  entityId: number,
+  migrateWorkflowVersionInput: MigrateWorkflowVersionInput,
+  options?: RequestInit,
+): Promise<EntityWorkflowDetail> => {
+  return customFetch<EntityWorkflowDetail>(
+    getMigrateEntityWorkflowVersionUrl(entityType, entityId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(migrateWorkflowVersionInput),
+    },
+  );
+};
+
+export const getMigrateEntityWorkflowVersionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof migrateEntityWorkflowVersion>>,
+    TError,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<MigrateWorkflowVersionInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof migrateEntityWorkflowVersion>>,
+  TError,
+  {
+    entityType: "case" | "record";
+    entityId: number;
+    data: BodyType<MigrateWorkflowVersionInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["migrateEntityWorkflowVersion"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof migrateEntityWorkflowVersion>>,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<MigrateWorkflowVersionInput>;
+    }
+  > = (props) => {
+    const { entityType, entityId, data } = props ?? {};
+
+    return migrateEntityWorkflowVersion(
+      entityType,
+      entityId,
+      data,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MigrateEntityWorkflowVersionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof migrateEntityWorkflowVersion>>
+>;
+export type MigrateEntityWorkflowVersionMutationBody =
+  BodyType<MigrateWorkflowVersionInput>;
+export type MigrateEntityWorkflowVersionMutationError = ErrorType<unknown>;
+
+export const useMigrateEntityWorkflowVersion = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof migrateEntityWorkflowVersion>>,
+    TError,
+    {
+      entityType: "case" | "record";
+      entityId: number;
+      data: BodyType<MigrateWorkflowVersionInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof migrateEntityWorkflowVersion>>,
+  TError,
+  {
+    entityType: "case" | "record";
+    entityId: number;
+    data: BodyType<MigrateWorkflowVersionInput>;
+  },
+  TContext
+> => {
+  return useMutation(getMigrateEntityWorkflowVersionMutationOptions(options));
 };
 
 export const getListWorkspacesUrl = () => {

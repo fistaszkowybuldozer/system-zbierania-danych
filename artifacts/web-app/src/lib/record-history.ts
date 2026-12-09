@@ -53,5 +53,14 @@ export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
       details.push(...changes.tags.removed.map((name) => `Usunięto tag: ${name}`));
     }
   }
+  if (changes.workflowTransition) {
+    const wt = changes.workflowTransition;
+    const statusText = wt.fromStatus ? `${wt.fromStatus} → ${wt.toStatus}` : wt.toStatus;
+    const kindPrefix = wt.kind === "reject" ? "Odrzucono" : wt.kind === "approve" ? "Zatwierdzono" : wt.transitionLabel;
+    details.push(`Status: ${kindPrefix} (${statusText})${wt.contentVersion ? ` · wersja v${wt.contentVersion}` : ""}`);
+    if (wt.reason) {
+      details.push(`${wt.kind === "reject" ? "Przyczyna odrzucenia" : "Uzasadnienie"}: ${wt.reason}`);
+    }
+  }
   return details;
 }

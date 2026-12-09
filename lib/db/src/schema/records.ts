@@ -14,6 +14,7 @@ import { z } from "zod/v4";
 import { usersTable } from "./users";
 import { workspaceColumn } from "./workspace-column";
 import { tenantPolicies } from "./workspace-policies";
+import type { WorkflowState } from "./approvalWorkflows";
 
 export const recordSourceEnum = pgEnum("record_source", [
   "web_form",
@@ -40,6 +41,7 @@ export const recordsTable = pgTable("records", {
     typeId: number; schemaVersion: number;
     values: { [key: string]: string | number | string[] | null };
   }>(),
+  workflowState: jsonb("workflow_state").$type<WorkflowState | null>(),
 }, (t) => [unique("records_workspace_id_unique").on(t.id, t.workspaceId), ...tenantPolicies("records", "record")]).enableRLS();
 
 export const insertRecordSchema = createInsertSchema(recordsTable).omit({

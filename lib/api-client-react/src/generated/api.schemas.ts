@@ -329,6 +329,47 @@ export type CaseUpdate = CaseInput & {
   expectedVersion: number;
 };
 
+export type WorkflowHistoryKind =
+  (typeof WorkflowHistoryKind)[keyof typeof WorkflowHistoryKind];
+
+export const WorkflowHistoryKind = {
+  standard: "standard",
+  approve: "approve",
+  reject: "reject",
+  assigned: "assigned",
+  migrated: "migrated",
+} as const;
+
+export interface WorkflowApprovalStamp {
+  approvedBy: string;
+  approvedByName: string;
+  approvedAt: string;
+  approvedVersion: number;
+  transitionKey: string;
+  transitionLabel: string;
+  statusKey: string;
+  statusLabel: string;
+}
+
+export interface WorkflowState {
+  workflowId: number;
+  workflowVersion: number;
+  statusKey: string;
+  statusLabel: string;
+  /** @nullable */
+  statusColor?: string | null;
+  isFinal: boolean;
+  updatedAt: string;
+  /** @nullable */
+  updatedBy: string | null;
+  /** @nullable */
+  updatedByName: string | null;
+  /** @nullable */
+  lastReason?: string | null;
+  lastTransitionKind?: WorkflowHistoryKind;
+  approval?: WorkflowApprovalStamp | null;
+}
+
 export interface Case {
   id: number;
   subject: string;
@@ -339,6 +380,7 @@ export interface Case {
   archived: boolean;
   version: number;
   typedObject: TypedObject | null;
+  workflowState?: WorkflowState | null;
 }
 
 export type CaseLinkInputKind =
@@ -741,6 +783,7 @@ export type RecordLocation = string | null;
 
 export interface RecordWithTags {
   typedObject?: TypedObject | null;
+  workflowState?: WorkflowState | null;
   id: number;
   title: string;
   content: string;
@@ -976,6 +1019,17 @@ export interface RecordHistoryTagChange {
   removed: string[];
 }
 
+export type RecordHistoryChangesWorkflowTransition = {
+  /** @nullable */
+  fromStatus?: string | null;
+  toStatus: string;
+  transitionLabel: string;
+  kind: string;
+  /** @nullable */
+  reason?: string | null;
+  contentVersion?: number;
+};
+
 /**
  * Field-level diff. Only fields that actually changed are present.
  */
@@ -985,6 +1039,7 @@ export interface RecordHistoryChanges {
   content?: RecordHistoryFieldChange;
   location?: RecordHistoryFieldChange;
   tags?: RecordHistoryTagChange;
+  workflowTransition?: RecordHistoryChangesWorkflowTransition;
 }
 
 export interface RecordHistoryEntry {
@@ -1166,6 +1221,268 @@ export type ReportRunResultDataItem = { [key: string]: unknown };
 export interface ReportRunResult {
   report: ReportDefinition;
   data: ReportRunResultDataItem[];
+}
+
+export type WorkflowRole = (typeof WorkflowRole)[keyof typeof WorkflowRole];
+
+export const WorkflowRole = {
+  administrator: "administrator",
+  operator: "operator",
+} as const;
+
+export type WorkflowTransitionKind =
+  (typeof WorkflowTransitionKind)[keyof typeof WorkflowTransitionKind];
+
+export const WorkflowTransitionKind = {
+  standard: "standard",
+  approve: "approve",
+  reject: "reject",
+} as const;
+
+export interface WorkflowStatusDef {
+  /** @pattern ^[a-z][a-z0-9_]{0,63}$ */
+  key: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  label: string;
+  /** @maxLength 32 */
+  color?: string;
+  isInitial?: boolean;
+  isFinal?: boolean;
+}
+
+export interface WorkflowTransitionDef {
+  /** @pattern ^[a-z][a-z0-9_]{0,63}$ */
+  key: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  label: string;
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  fromStatus: string;
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  toStatus: string;
+  /** @minItems 1 */
+  allowedRoles: WorkflowRole[];
+  kind: WorkflowTransitionKind;
+  requireReason?: boolean;
+  requireAttachment?: boolean;
+  requiredFields?: string[];
+}
+
+export interface WorkflowDefinition {
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  statuses: WorkflowStatusDef[];
+  /** @maxItems 200 */
+  transitions: WorkflowTransitionDef[];
+}
+
+export type ApprovalWorkflowInputTargetKind =
+  (typeof ApprovalWorkflowInputTargetKind)[keyof typeof ApprovalWorkflowInputTargetKind];
+
+export const ApprovalWorkflowInputTargetKind = {
+  case: "case",
+  object_type: "object_type",
+} as const;
+
+export interface ApprovalWorkflowInput {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  targetKind: ApprovalWorkflowInputTargetKind;
+  /** @nullable */
+  objectTypeId?: number | null;
+  active: boolean;
+}
+
+export interface ApprovalWorkflowVersionInput {
+  definition: WorkflowDefinition;
+}
+
+export type ApprovalWorkflowVersionStatusInputStatus =
+  (typeof ApprovalWorkflowVersionStatusInputStatus)[keyof typeof ApprovalWorkflowVersionStatusInputStatus];
+
+export const ApprovalWorkflowVersionStatusInputStatus = {
+  published: "published",
+  withdrawn: "withdrawn",
+} as const;
+
+export interface ApprovalWorkflowVersionStatusInput {
+  status: ApprovalWorkflowVersionStatusInputStatus;
+}
+
+export type ApprovalWorkflowVersionStatus =
+  (typeof ApprovalWorkflowVersionStatus)[keyof typeof ApprovalWorkflowVersionStatus];
+
+export const ApprovalWorkflowVersionStatus = {
+  draft: "draft",
+  published: "published",
+  withdrawn: "withdrawn",
+} as const;
+
+export interface ApprovalWorkflowVersion {
+  id: number;
+  workflowId: number;
+  version: number;
+  status: ApprovalWorkflowVersionStatus;
+  definition: WorkflowDefinition;
+  createdAt: string;
+}
+
+export type ApprovalWorkflowTargetKind =
+  (typeof ApprovalWorkflowTargetKind)[keyof typeof ApprovalWorkflowTargetKind];
+
+export const ApprovalWorkflowTargetKind = {
+  case: "case",
+  object_type: "object_type",
+} as const;
+
+export interface ApprovalWorkflow {
+  id: number;
+  name: string;
+  targetKind: ApprovalWorkflowTargetKind;
+  /** @nullable */
+  objectTypeId: number | null;
+  active: boolean;
+  versions: ApprovalWorkflowVersion[];
+}
+
+export type WorkflowUnmetConditionCode =
+  (typeof WorkflowUnmetConditionCode)[keyof typeof WorkflowUnmetConditionCode];
+
+export const WorkflowUnmetConditionCode = {
+  reason_required: "reason_required",
+  attachment_required: "attachment_required",
+  field_required: "field_required",
+} as const;
+
+export interface WorkflowUnmetCondition {
+  code: WorkflowUnmetConditionCode;
+  field?: string;
+  message: string;
+}
+
+export interface AvailableWorkflowTransition {
+  key: string;
+  label: string;
+  fromStatus: string;
+  toStatus: string;
+  toStatusLabel: string;
+  kind: WorkflowTransitionKind;
+  requireReason: boolean;
+  requireAttachment: boolean;
+  requiredFields: string[];
+  unmetConditions: WorkflowUnmetCondition[];
+}
+
+export type WorkflowTransitionHistoryEntryEntityType =
+  (typeof WorkflowTransitionHistoryEntryEntityType)[keyof typeof WorkflowTransitionHistoryEntryEntityType];
+
+export const WorkflowTransitionHistoryEntryEntityType = {
+  case: "case",
+  record: "record",
+} as const;
+
+export interface WorkflowTransitionHistoryEntry {
+  id: number;
+  entityType: WorkflowTransitionHistoryEntryEntityType;
+  entityId: number;
+  workflowId: number;
+  workflowVersion: number;
+  transitionKey: string;
+  transitionLabel: string;
+  transitionKind: WorkflowHistoryKind;
+  /** @nullable */
+  fromStatus: string | null;
+  /** @nullable */
+  fromStatusLabel: string | null;
+  toStatus: string;
+  toStatusLabel: string;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  actorId: string | null;
+  actorName: string;
+  contentVersion: number;
+  createdAt: string;
+}
+
+export interface AvailableWorkflowToAssign {
+  workflowId: number;
+  workflowName: string;
+  version: number;
+  initialStatusLabel: string;
+}
+
+export interface NewerPublishedWorkflowVersion {
+  version: number;
+  statuses: WorkflowStatusDef[];
+}
+
+export type EntityWorkflowDetailEntityType =
+  (typeof EntityWorkflowDetailEntityType)[keyof typeof EntityWorkflowDetailEntityType];
+
+export const EntityWorkflowDetailEntityType = {
+  case: "case",
+  record: "record",
+} as const;
+
+export interface EntityWorkflowDetail {
+  entityType: EntityWorkflowDetailEntityType;
+  entityId: number;
+  entityVersion: number;
+  state: WorkflowState | null;
+  /** @nullable */
+  workflowName: string | null;
+  availableTransitions: AvailableWorkflowTransition[];
+  availableWorkflowToAssign: AvailableWorkflowToAssign | null;
+  newerPublishedVersion: NewerPublishedWorkflowVersion | null;
+  history: WorkflowTransitionHistoryEntry[];
+}
+
+export interface AssignEntityWorkflowInput {
+  /** @minimum 1 */
+  expectedVersion: number;
+}
+
+export interface ExecuteWorkflowTransitionInput {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  transitionKey: string;
+  /** @minimum 1 */
+  expectedVersion: number;
+  /** @maxLength 2000 */
+  reason?: string;
+}
+
+export interface MigrateWorkflowVersionInput {
+  /** @minimum 1 */
+  targetVersion: number;
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  targetStatusKey: string;
+  /** @minimum 1 */
+  expectedVersion: number;
+  /** @maxLength 2000 */
+  reason?: string;
 }
 
 /**

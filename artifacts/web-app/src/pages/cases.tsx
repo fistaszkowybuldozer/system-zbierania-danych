@@ -10,6 +10,7 @@ import {
 import { renderTemplate, validateValues, defaultValues, type FormDefinition, type FormValues } from "@workspace/api-client-react/forms";
 import { Button } from "@/components/ui/button";
 import { RecordAttachments } from "@/components/record-attachments";
+import { WorkflowPanel } from "@/components/workflow-panel";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -106,7 +107,17 @@ function CasesWorkspace() {
                       className={cn("block rounded-lg border bg-card px-3 py-2.5 transition-colors hover:border-primary/40", caseId === c.id && "border-primary bg-primary/5", c.archived && "opacity-70")}>
                       <div className="flex items-start justify-between gap-2">
                         <p className="line-clamp-2 text-sm font-medium">{c.subject}</p>
-                        {c.archived && <Badge variant="outline" className="shrink-0 text-[10px]">Archiwum</Badge>}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {c.workflowState && (
+                            <Badge
+                              className="text-[10px]"
+                              style={c.workflowState.statusColor ? { backgroundColor: c.workflowState.statusColor, color: "#fff" } : undefined}
+                            >
+                              {c.workflowState.statusLabel}
+                            </Badge>
+                          )}
+                          {c.archived && <Badge variant="outline" className="text-[10px]">Archiwum</Badge>}
+                        </div>
                       </div>
                       <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
                         <FolderIcon className="h-3 w-3 shrink-0" />{c.folderId == null ? "Bez folderu" : folderPath(folderList, c.folderId).join(" / ")}
@@ -442,6 +453,7 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
 
   return (
     <div className="space-y-4">
+      {c && <WorkflowPanel entityType="case" entityId={c.id} />}
       <form onSubmit={save} className="space-y-5 rounded-lg border bg-card p-5" data-testid="form-case">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2">

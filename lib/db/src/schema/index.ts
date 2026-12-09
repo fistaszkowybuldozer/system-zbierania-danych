@@ -19,4 +19,5 @@ export * from "./folders";
 export * from "./cases";
 export * from "./caseLinks";
 export * from "./organizationHistory";
+export * from "./approvalWorkflows";
 export { workspaceRuntimeRole, recordPermissionSql } from "./workspace-policies";

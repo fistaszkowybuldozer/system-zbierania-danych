@@ -26,6 +26,7 @@ import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
 import { retainedBulkTagJobs } from "../lib/bulkTagJobRetention";
 import { recordPermissionSql } from "@workspace/db";
 import { typedObjectSchema, validateTypedObject } from "../lib/object-forms";
+import { initializeWorkflowForNewEntity } from "../lib/workflows";
 import type { TypedObject } from "@workspace/api-client-react/forms";
 
 const router: IRouter = Router();
@@ -305,7 +306,7 @@ export async function createRecordWithHistory(
       }
 
       if (input.typedObject) await validateTypedObject(tx, input.typedObject);
-      const [record] = await tx
+      const [insertedRecord] = await tx
         .insert(recordsTable)
         .values({
           title: input.title,
@@ -316,6 +317,26 @@ export async function createRecordWithHistory(
           typedObject: input.typedObject,
         })
         .returning();
+
+      let record = insertedRecord;
+      if (record.typedObject) {
+        const initialWorkflow = await initializeWorkflowForNewEntity(
+          tx,
+          "record",
+          record.id,
+          record.typedObject.typeId,
+          userId,
+          record.version,
+        );
+        if (initialWorkflow) {
+          const [withWorkflow] = await tx
+            .update(recordsTable)
+            .set({ workflowState: initialWorkflow })
+            .where(eq(recordsTable.id, record.id))
+            .returning();
+          record = withWorkflow;
+        }
+      }
 
       if (sourceAttachment) {
         await tx

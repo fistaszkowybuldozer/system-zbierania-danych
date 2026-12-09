@@ -20,6 +20,7 @@ import { Btn, ImpactSheet, RecordPickerSheet, useInvalidateOrganization, type Im
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { ObjectForm, emptyObjectForm, type ObjectFormDraft } from "@/components/ObjectForm";
 import { RecordAttachments } from "@/components/RecordAttachments";
+import { WorkflowPanel } from "@/components/WorkflowPanel";
 import { useColors } from "@/hooks/useColors";
 import { apiMessage, apiStatus, folderDestinations, folderPath, nextTemplateDescription } from "@/lib/cases";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
@@ -178,6 +179,7 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
         {c.archived && <Text testID="case-archived" style={{ color: colors.warning, fontWeight: "600" }}>Zarchiwizowana</Text>}
         {ro && <Text style={{ color: colors.mutedForeground }}>Tylko odczyt</Text>}
       </View>}
+      {c && <WorkflowPanel entityType="case" entityId={c.id} />}
       {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }} testID="case-notice">{notice}</Text>}
 
       <Text style={[styles.label, { color: colors.text }]}>Temat</Text>

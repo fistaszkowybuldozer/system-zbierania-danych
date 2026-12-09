@@ -28,6 +28,14 @@ export type RecordChangeSet = {
   location?: { from: string; to: string };
   typedObject?: { from: string; to: string };
   tags?: { added: string[]; removed: string[] };
+  workflowTransition?: {
+    fromStatus: string | null;
+    toStatus: string;
+    transitionLabel: string;
+    kind: string;
+    reason?: string | null;
+    contentVersion?: number;
+  };
 };
 
 // Intentionally no FK to recordsTable — history must survive record deletion

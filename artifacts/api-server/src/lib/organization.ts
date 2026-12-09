@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db, workspaceContext, foldersTable, casesTable, caseLinksTable, recordsTable, organizationHistoryTable } from "@workspace/db";
 import { validateTypedObject } from "./object-forms";
+import { initializeWorkflowForNewEntity } from "./workflows";
 import type { z } from "zod";
 import type { CreateCaseBody, UpdateCaseBody, CreateFolderBody, UpdateFolderBody } from "@workspace/api-zod";
 type CaseInput = z.infer<typeof CreateCaseBody>;
@@ -72,9 +73,28 @@ export async function saveCase(tx: Tx, input: CaseInput | CaseUpdate, id?: numbe
   const values = { subject: input.subject.trim(), description: input.description, notes: input.notes,
     folderId: input.folderId, typedObject: input.typedObject ?? old?.typedObject ?? null,
     ...(old ? { archived: (input as CaseUpdate).archived, version: old.version + 1 } : {}) };
-  const [row] = old
+  const [insertedOrUpdated] = old
     ? await tx.update(casesTable).set(values).where(eq(casesTable.id, id!)).returning()
     : await tx.insert(casesTable).values(values).returning();
+  let row = insertedOrUpdated;
+  if (!old) {
+    const initialWorkflow = await initializeWorkflowForNewEntity(
+      tx,
+      "case",
+      row.id,
+      row.typedObject?.typeId ?? null,
+      workspaceContext.getStore()?.userId,
+      row.version,
+    );
+    if (initialWorkflow) {
+      const [withWorkflow] = await tx
+        .update(casesTable)
+        .set({ workflowState: initialWorkflow })
+        .where(eq(casesTable.id, row.id))
+        .returning();
+      row = withWorkflow;
+    }
+  }
   await audit(tx, "case", row.id, old ? "updated" : "created", { before: old ?? null, after: row });
   return row;
 }

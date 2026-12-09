@@ -383,6 +383,41 @@ export const ListCasesResponseItem = zod.object({
     }),
     zod.null(),
   ]),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
 });
 export const ListCasesResponse = zod.array(ListCasesResponseItem);
 
@@ -443,6 +478,41 @@ export const GetCaseResponse = zod.object({
       }),
       zod.null(),
     ]),
+    workflowState: zod
+      .union([
+        zod.object({
+          workflowId: zod.number(),
+          workflowVersion: zod.number(),
+          statusKey: zod.string(),
+          statusLabel: zod.string(),
+          statusColor: zod.string().nullish(),
+          isFinal: zod.boolean(),
+          updatedAt: zod.coerce.date(),
+          updatedBy: zod.string().nullable(),
+          updatedByName: zod.string().nullable(),
+          lastReason: zod.string().nullish(),
+          lastTransitionKind: zod
+            .enum(["standard", "approve", "reject", "assigned", "migrated"])
+            .optional(),
+          approval: zod
+            .union([
+              zod.object({
+                approvedBy: zod.string(),
+                approvedByName: zod.string(),
+                approvedAt: zod.coerce.date(),
+                approvedVersion: zod.number(),
+                transitionKey: zod.string(),
+                transitionLabel: zod.string(),
+                statusKey: zod.string(),
+                statusLabel: zod.string(),
+              }),
+              zod.null(),
+            ])
+            .optional(),
+        }),
+        zod.null(),
+      ])
+      .optional(),
   }),
   links: zod.array(
     zod.object({
@@ -517,6 +587,41 @@ export const UpdateCaseResponse = zod.object({
     }),
     zod.null(),
   ]),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
 });
 
 export const DeleteCaseParams = zod.object({
@@ -597,6 +702,41 @@ export const ListRecordCasesResponseItem = zod.object({
     }),
     zod.null(),
   ]),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
 });
 export const ListRecordCasesResponse = zod.array(ListRecordCasesResponseItem);
 
@@ -982,6 +1122,1058 @@ export const SetObjectTypeVersionStatusResponse = zod.object({
       .string()
       .max(setObjectTypeVersionStatusResponseDefinitionCaseTemplateMax),
   }),
+});
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const listApprovalWorkflowsResponseVersionsItemDefinitionStatusesItemLabelMax = 120;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionStatusesItemColorMax = 32;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionStatusesMax = 50;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemLabelMax = 120;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemFromStatusMax = 64;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemToStatusMax = 64;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemRequiredFieldsItemMax = 64;
+
+export const listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsMax = 200;
+
+export const ListApprovalWorkflowsResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  targetKind: zod.enum(["case", "object_type"]),
+  objectTypeId: zod.number().nullable(),
+  active: zod.boolean(),
+  versions: zod.array(
+    zod.object({
+      id: zod.number(),
+      workflowId: zod.number(),
+      version: zod.number(),
+      status: zod.enum(["draft", "published", "withdrawn"]),
+      definition: zod.object({
+        statuses: zod
+          .array(
+            zod.object({
+              key: zod
+                .string()
+                .regex(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionStatusesItemKeyRegExp,
+                ),
+              label: zod
+                .string()
+                .min(1)
+                .max(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionStatusesItemLabelMax,
+                ),
+              color: zod
+                .string()
+                .max(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionStatusesItemColorMax,
+                )
+                .optional(),
+              isInitial: zod.boolean().optional(),
+              isFinal: zod.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(listApprovalWorkflowsResponseVersionsItemDefinitionStatusesMax),
+        transitions: zod
+          .array(
+            zod.object({
+              key: zod
+                .string()
+                .regex(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemKeyRegExp,
+                ),
+              label: zod
+                .string()
+                .min(1)
+                .max(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemLabelMax,
+                ),
+              fromStatus: zod
+                .string()
+                .min(1)
+                .max(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemFromStatusMax,
+                ),
+              toStatus: zod
+                .string()
+                .min(1)
+                .max(
+                  listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemToStatusMax,
+                ),
+              allowedRoles: zod
+                .array(zod.enum(["administrator", "operator"]))
+                .min(1),
+              kind: zod.enum(["standard", "approve", "reject"]),
+              requireReason: zod.boolean().optional(),
+              requireAttachment: zod.boolean().optional(),
+              requiredFields: zod
+                .array(
+                  zod
+                    .string()
+                    .min(1)
+                    .max(
+                      listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsItemRequiredFieldsItemMax,
+                    ),
+                )
+                .optional(),
+            }),
+          )
+          .max(
+            listApprovalWorkflowsResponseVersionsItemDefinitionTransitionsMax,
+          ),
+      }),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+export const ListApprovalWorkflowsResponse = zod.array(
+  ListApprovalWorkflowsResponseItem,
+);
+
+export const createApprovalWorkflowBodyNameMax = 200;
+
+export const CreateApprovalWorkflowBody = zod.object({
+  name: zod.string().min(1).max(createApprovalWorkflowBodyNameMax),
+  targetKind: zod.enum(["case", "object_type"]),
+  objectTypeId: zod.number().nullish(),
+  active: zod.boolean(),
+});
+
+export const UpdateApprovalWorkflowParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const updateApprovalWorkflowBodyNameMax = 200;
+
+export const UpdateApprovalWorkflowBody = zod.object({
+  name: zod.string().min(1).max(updateApprovalWorkflowBodyNameMax),
+  targetKind: zod.enum(["case", "object_type"]),
+  objectTypeId: zod.number().nullish(),
+  active: zod.boolean(),
+});
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const updateApprovalWorkflowResponseVersionsItemDefinitionStatusesItemLabelMax = 120;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionStatusesItemColorMax = 32;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionStatusesMax = 50;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemLabelMax = 120;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemFromStatusMax = 64;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemToStatusMax = 64;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemRequiredFieldsItemMax = 64;
+
+export const updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsMax = 200;
+
+export const UpdateApprovalWorkflowResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  targetKind: zod.enum(["case", "object_type"]),
+  objectTypeId: zod.number().nullable(),
+  active: zod.boolean(),
+  versions: zod.array(
+    zod.object({
+      id: zod.number(),
+      workflowId: zod.number(),
+      version: zod.number(),
+      status: zod.enum(["draft", "published", "withdrawn"]),
+      definition: zod.object({
+        statuses: zod
+          .array(
+            zod.object({
+              key: zod
+                .string()
+                .regex(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionStatusesItemKeyRegExp,
+                ),
+              label: zod
+                .string()
+                .min(1)
+                .max(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionStatusesItemLabelMax,
+                ),
+              color: zod
+                .string()
+                .max(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionStatusesItemColorMax,
+                )
+                .optional(),
+              isInitial: zod.boolean().optional(),
+              isFinal: zod.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(updateApprovalWorkflowResponseVersionsItemDefinitionStatusesMax),
+        transitions: zod
+          .array(
+            zod.object({
+              key: zod
+                .string()
+                .regex(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemKeyRegExp,
+                ),
+              label: zod
+                .string()
+                .min(1)
+                .max(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemLabelMax,
+                ),
+              fromStatus: zod
+                .string()
+                .min(1)
+                .max(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemFromStatusMax,
+                ),
+              toStatus: zod
+                .string()
+                .min(1)
+                .max(
+                  updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemToStatusMax,
+                ),
+              allowedRoles: zod
+                .array(zod.enum(["administrator", "operator"]))
+                .min(1),
+              kind: zod.enum(["standard", "approve", "reject"]),
+              requireReason: zod.boolean().optional(),
+              requireAttachment: zod.boolean().optional(),
+              requiredFields: zod
+                .array(
+                  zod
+                    .string()
+                    .min(1)
+                    .max(
+                      updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsItemRequiredFieldsItemMax,
+                    ),
+                )
+                .optional(),
+            }),
+          )
+          .max(
+            updateApprovalWorkflowResponseVersionsItemDefinitionTransitionsMax,
+          ),
+      }),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+export const SaveApprovalWorkflowVersionParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const saveApprovalWorkflowVersionBodyDefinitionStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const saveApprovalWorkflowVersionBodyDefinitionStatusesItemLabelMax = 120;
+
+export const saveApprovalWorkflowVersionBodyDefinitionStatusesItemColorMax = 32;
+
+export const saveApprovalWorkflowVersionBodyDefinitionStatusesMax = 50;
+
+export const saveApprovalWorkflowVersionBodyDefinitionTransitionsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const saveApprovalWorkflowVersionBodyDefinitionTransitionsItemLabelMax = 120;
+
+export const saveApprovalWorkflowVersionBodyDefinitionTransitionsItemFromStatusMax = 64;
+
+export const saveApprovalWorkflowVersionBodyDefinitionTransitionsItemToStatusMax = 64;
+
+export const saveApprovalWorkflowVersionBodyDefinitionTransitionsItemRequiredFieldsItemMax = 64;
+
+export const saveApprovalWorkflowVersionBodyDefinitionTransitionsMax = 200;
+
+export const SaveApprovalWorkflowVersionBody = zod.object({
+  definition: zod.object({
+    statuses: zod
+      .array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              saveApprovalWorkflowVersionBodyDefinitionStatusesItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(saveApprovalWorkflowVersionBodyDefinitionStatusesItemLabelMax),
+          color: zod
+            .string()
+            .max(saveApprovalWorkflowVersionBodyDefinitionStatusesItemColorMax)
+            .optional(),
+          isInitial: zod.boolean().optional(),
+          isFinal: zod.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(saveApprovalWorkflowVersionBodyDefinitionStatusesMax),
+    transitions: zod
+      .array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              saveApprovalWorkflowVersionBodyDefinitionTransitionsItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              saveApprovalWorkflowVersionBodyDefinitionTransitionsItemLabelMax,
+            ),
+          fromStatus: zod
+            .string()
+            .min(1)
+            .max(
+              saveApprovalWorkflowVersionBodyDefinitionTransitionsItemFromStatusMax,
+            ),
+          toStatus: zod
+            .string()
+            .min(1)
+            .max(
+              saveApprovalWorkflowVersionBodyDefinitionTransitionsItemToStatusMax,
+            ),
+          allowedRoles: zod
+            .array(zod.enum(["administrator", "operator"]))
+            .min(1),
+          kind: zod.enum(["standard", "approve", "reject"]),
+          requireReason: zod.boolean().optional(),
+          requireAttachment: zod.boolean().optional(),
+          requiredFields: zod
+            .array(
+              zod
+                .string()
+                .min(1)
+                .max(
+                  saveApprovalWorkflowVersionBodyDefinitionTransitionsItemRequiredFieldsItemMax,
+                ),
+            )
+            .optional(),
+        }),
+      )
+      .max(saveApprovalWorkflowVersionBodyDefinitionTransitionsMax),
+  }),
+});
+
+export const SetApprovalWorkflowVersionStatusParams = zod.object({
+  id: zod.coerce.number().min(1),
+  version: zod.coerce.number().min(1),
+});
+
+export const SetApprovalWorkflowVersionStatusBody = zod.object({
+  status: zod.enum(["published", "withdrawn"]),
+});
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const setApprovalWorkflowVersionStatusResponseDefinitionStatusesItemLabelMax = 120;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionStatusesItemColorMax = 32;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionStatusesMax = 50;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemLabelMax = 120;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemFromStatusMax = 64;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemToStatusMax = 64;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemRequiredFieldsItemMax = 64;
+
+export const setApprovalWorkflowVersionStatusResponseDefinitionTransitionsMax = 200;
+
+export const SetApprovalWorkflowVersionStatusResponse = zod.object({
+  id: zod.number(),
+  workflowId: zod.number(),
+  version: zod.number(),
+  status: zod.enum(["draft", "published", "withdrawn"]),
+  definition: zod.object({
+    statuses: zod
+      .array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              setApprovalWorkflowVersionStatusResponseDefinitionStatusesItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              setApprovalWorkflowVersionStatusResponseDefinitionStatusesItemLabelMax,
+            ),
+          color: zod
+            .string()
+            .max(
+              setApprovalWorkflowVersionStatusResponseDefinitionStatusesItemColorMax,
+            )
+            .optional(),
+          isInitial: zod.boolean().optional(),
+          isFinal: zod.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(setApprovalWorkflowVersionStatusResponseDefinitionStatusesMax),
+    transitions: zod
+      .array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemLabelMax,
+            ),
+          fromStatus: zod
+            .string()
+            .min(1)
+            .max(
+              setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemFromStatusMax,
+            ),
+          toStatus: zod
+            .string()
+            .min(1)
+            .max(
+              setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemToStatusMax,
+            ),
+          allowedRoles: zod
+            .array(zod.enum(["administrator", "operator"]))
+            .min(1),
+          kind: zod.enum(["standard", "approve", "reject"]),
+          requireReason: zod.boolean().optional(),
+          requireAttachment: zod.boolean().optional(),
+          requiredFields: zod
+            .array(
+              zod
+                .string()
+                .min(1)
+                .max(
+                  setApprovalWorkflowVersionStatusResponseDefinitionTransitionsItemRequiredFieldsItemMax,
+                ),
+            )
+            .optional(),
+        }),
+      )
+      .max(setApprovalWorkflowVersionStatusResponseDefinitionTransitionsMax),
+  }),
+  createdAt: zod.coerce.date(),
+});
+
+export const GetEntityWorkflowParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const getEntityWorkflowResponseNewerPublishedVersionOneStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const getEntityWorkflowResponseNewerPublishedVersionOneStatusesItemLabelMax = 120;
+
+export const getEntityWorkflowResponseNewerPublishedVersionOneStatusesItemColorMax = 32;
+
+export const GetEntityWorkflowResponse = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.number(),
+  entityVersion: zod.number(),
+  state: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      statusKey: zod.string(),
+      statusLabel: zod.string(),
+      statusColor: zod.string().nullish(),
+      isFinal: zod.boolean(),
+      updatedAt: zod.coerce.date(),
+      updatedBy: zod.string().nullable(),
+      updatedByName: zod.string().nullable(),
+      lastReason: zod.string().nullish(),
+      lastTransitionKind: zod
+        .enum(["standard", "approve", "reject", "assigned", "migrated"])
+        .optional(),
+      approval: zod
+        .union([
+          zod.object({
+            approvedBy: zod.string(),
+            approvedByName: zod.string(),
+            approvedAt: zod.coerce.date(),
+            approvedVersion: zod.number(),
+            transitionKey: zod.string(),
+            transitionLabel: zod.string(),
+            statusKey: zod.string(),
+            statusLabel: zod.string(),
+          }),
+          zod.null(),
+        ])
+        .optional(),
+    }),
+    zod.null(),
+  ]),
+  workflowName: zod.string().nullable(),
+  availableTransitions: zod.array(
+    zod.object({
+      key: zod.string(),
+      label: zod.string(),
+      fromStatus: zod.string(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      kind: zod.enum(["standard", "approve", "reject"]),
+      requireReason: zod.boolean(),
+      requireAttachment: zod.boolean(),
+      requiredFields: zod.array(zod.string()),
+      unmetConditions: zod.array(
+        zod.object({
+          code: zod.enum([
+            "reason_required",
+            "attachment_required",
+            "field_required",
+          ]),
+          field: zod.string().optional(),
+          message: zod.string(),
+        }),
+      ),
+    }),
+  ),
+  availableWorkflowToAssign: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowName: zod.string(),
+      version: zod.number(),
+      initialStatusLabel: zod.string(),
+    }),
+    zod.null(),
+  ]),
+  newerPublishedVersion: zod.union([
+    zod.object({
+      version: zod.number(),
+      statuses: zod.array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              getEntityWorkflowResponseNewerPublishedVersionOneStatusesItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              getEntityWorkflowResponseNewerPublishedVersionOneStatusesItemLabelMax,
+            ),
+          color: zod
+            .string()
+            .max(
+              getEntityWorkflowResponseNewerPublishedVersionOneStatusesItemColorMax,
+            )
+            .optional(),
+          isInitial: zod.boolean().optional(),
+          isFinal: zod.boolean().optional(),
+        }),
+      ),
+    }),
+    zod.null(),
+  ]),
+  history: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["case", "record"]),
+      entityId: zod.number(),
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      transitionKey: zod.string(),
+      transitionLabel: zod.string(),
+      transitionKind: zod.enum([
+        "standard",
+        "approve",
+        "reject",
+        "assigned",
+        "migrated",
+      ]),
+      fromStatus: zod.string().nullable(),
+      fromStatusLabel: zod.string().nullable(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      reason: zod.string().nullable(),
+      actorId: zod.string().nullable(),
+      actorName: zod.string(),
+      contentVersion: zod.number(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+export const AssignEntityWorkflowParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const AssignEntityWorkflowBody = zod.object({
+  expectedVersion: zod.number().min(1),
+});
+
+export const assignEntityWorkflowResponseNewerPublishedVersionOneStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const assignEntityWorkflowResponseNewerPublishedVersionOneStatusesItemLabelMax = 120;
+
+export const assignEntityWorkflowResponseNewerPublishedVersionOneStatusesItemColorMax = 32;
+
+export const AssignEntityWorkflowResponse = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.number(),
+  entityVersion: zod.number(),
+  state: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      statusKey: zod.string(),
+      statusLabel: zod.string(),
+      statusColor: zod.string().nullish(),
+      isFinal: zod.boolean(),
+      updatedAt: zod.coerce.date(),
+      updatedBy: zod.string().nullable(),
+      updatedByName: zod.string().nullable(),
+      lastReason: zod.string().nullish(),
+      lastTransitionKind: zod
+        .enum(["standard", "approve", "reject", "assigned", "migrated"])
+        .optional(),
+      approval: zod
+        .union([
+          zod.object({
+            approvedBy: zod.string(),
+            approvedByName: zod.string(),
+            approvedAt: zod.coerce.date(),
+            approvedVersion: zod.number(),
+            transitionKey: zod.string(),
+            transitionLabel: zod.string(),
+            statusKey: zod.string(),
+            statusLabel: zod.string(),
+          }),
+          zod.null(),
+        ])
+        .optional(),
+    }),
+    zod.null(),
+  ]),
+  workflowName: zod.string().nullable(),
+  availableTransitions: zod.array(
+    zod.object({
+      key: zod.string(),
+      label: zod.string(),
+      fromStatus: zod.string(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      kind: zod.enum(["standard", "approve", "reject"]),
+      requireReason: zod.boolean(),
+      requireAttachment: zod.boolean(),
+      requiredFields: zod.array(zod.string()),
+      unmetConditions: zod.array(
+        zod.object({
+          code: zod.enum([
+            "reason_required",
+            "attachment_required",
+            "field_required",
+          ]),
+          field: zod.string().optional(),
+          message: zod.string(),
+        }),
+      ),
+    }),
+  ),
+  availableWorkflowToAssign: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowName: zod.string(),
+      version: zod.number(),
+      initialStatusLabel: zod.string(),
+    }),
+    zod.null(),
+  ]),
+  newerPublishedVersion: zod.union([
+    zod.object({
+      version: zod.number(),
+      statuses: zod.array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              assignEntityWorkflowResponseNewerPublishedVersionOneStatusesItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              assignEntityWorkflowResponseNewerPublishedVersionOneStatusesItemLabelMax,
+            ),
+          color: zod
+            .string()
+            .max(
+              assignEntityWorkflowResponseNewerPublishedVersionOneStatusesItemColorMax,
+            )
+            .optional(),
+          isInitial: zod.boolean().optional(),
+          isFinal: zod.boolean().optional(),
+        }),
+      ),
+    }),
+    zod.null(),
+  ]),
+  history: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["case", "record"]),
+      entityId: zod.number(),
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      transitionKey: zod.string(),
+      transitionLabel: zod.string(),
+      transitionKind: zod.enum([
+        "standard",
+        "approve",
+        "reject",
+        "assigned",
+        "migrated",
+      ]),
+      fromStatus: zod.string().nullable(),
+      fromStatusLabel: zod.string().nullable(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      reason: zod.string().nullable(),
+      actorId: zod.string().nullable(),
+      actorName: zod.string(),
+      contentVersion: zod.number(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+export const ExecuteEntityWorkflowTransitionParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const executeEntityWorkflowTransitionBodyTransitionKeyMax = 64;
+
+export const executeEntityWorkflowTransitionBodyReasonMax = 2000;
+
+export const ExecuteEntityWorkflowTransitionBody = zod.object({
+  transitionKey: zod
+    .string()
+    .min(1)
+    .max(executeEntityWorkflowTransitionBodyTransitionKeyMax),
+  expectedVersion: zod.number().min(1),
+  reason: zod
+    .string()
+    .max(executeEntityWorkflowTransitionBodyReasonMax)
+    .optional(),
+});
+
+export const executeEntityWorkflowTransitionResponseNewerPublishedVersionOneStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const executeEntityWorkflowTransitionResponseNewerPublishedVersionOneStatusesItemLabelMax = 120;
+
+export const executeEntityWorkflowTransitionResponseNewerPublishedVersionOneStatusesItemColorMax = 32;
+
+export const ExecuteEntityWorkflowTransitionResponse = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.number(),
+  entityVersion: zod.number(),
+  state: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      statusKey: zod.string(),
+      statusLabel: zod.string(),
+      statusColor: zod.string().nullish(),
+      isFinal: zod.boolean(),
+      updatedAt: zod.coerce.date(),
+      updatedBy: zod.string().nullable(),
+      updatedByName: zod.string().nullable(),
+      lastReason: zod.string().nullish(),
+      lastTransitionKind: zod
+        .enum(["standard", "approve", "reject", "assigned", "migrated"])
+        .optional(),
+      approval: zod
+        .union([
+          zod.object({
+            approvedBy: zod.string(),
+            approvedByName: zod.string(),
+            approvedAt: zod.coerce.date(),
+            approvedVersion: zod.number(),
+            transitionKey: zod.string(),
+            transitionLabel: zod.string(),
+            statusKey: zod.string(),
+            statusLabel: zod.string(),
+          }),
+          zod.null(),
+        ])
+        .optional(),
+    }),
+    zod.null(),
+  ]),
+  workflowName: zod.string().nullable(),
+  availableTransitions: zod.array(
+    zod.object({
+      key: zod.string(),
+      label: zod.string(),
+      fromStatus: zod.string(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      kind: zod.enum(["standard", "approve", "reject"]),
+      requireReason: zod.boolean(),
+      requireAttachment: zod.boolean(),
+      requiredFields: zod.array(zod.string()),
+      unmetConditions: zod.array(
+        zod.object({
+          code: zod.enum([
+            "reason_required",
+            "attachment_required",
+            "field_required",
+          ]),
+          field: zod.string().optional(),
+          message: zod.string(),
+        }),
+      ),
+    }),
+  ),
+  availableWorkflowToAssign: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowName: zod.string(),
+      version: zod.number(),
+      initialStatusLabel: zod.string(),
+    }),
+    zod.null(),
+  ]),
+  newerPublishedVersion: zod.union([
+    zod.object({
+      version: zod.number(),
+      statuses: zod.array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              executeEntityWorkflowTransitionResponseNewerPublishedVersionOneStatusesItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              executeEntityWorkflowTransitionResponseNewerPublishedVersionOneStatusesItemLabelMax,
+            ),
+          color: zod
+            .string()
+            .max(
+              executeEntityWorkflowTransitionResponseNewerPublishedVersionOneStatusesItemColorMax,
+            )
+            .optional(),
+          isInitial: zod.boolean().optional(),
+          isFinal: zod.boolean().optional(),
+        }),
+      ),
+    }),
+    zod.null(),
+  ]),
+  history: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["case", "record"]),
+      entityId: zod.number(),
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      transitionKey: zod.string(),
+      transitionLabel: zod.string(),
+      transitionKind: zod.enum([
+        "standard",
+        "approve",
+        "reject",
+        "assigned",
+        "migrated",
+      ]),
+      fromStatus: zod.string().nullable(),
+      fromStatusLabel: zod.string().nullable(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      reason: zod.string().nullable(),
+      actorId: zod.string().nullable(),
+      actorName: zod.string(),
+      contentVersion: zod.number(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+export const MigrateEntityWorkflowVersionParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const migrateEntityWorkflowVersionBodyTargetStatusKeyMax = 64;
+
+export const migrateEntityWorkflowVersionBodyReasonMax = 2000;
+
+export const MigrateEntityWorkflowVersionBody = zod.object({
+  targetVersion: zod.number().min(1),
+  targetStatusKey: zod
+    .string()
+    .min(1)
+    .max(migrateEntityWorkflowVersionBodyTargetStatusKeyMax),
+  expectedVersion: zod.number().min(1),
+  reason: zod
+    .string()
+    .max(migrateEntityWorkflowVersionBodyReasonMax)
+    .optional(),
+});
+
+export const migrateEntityWorkflowVersionResponseNewerPublishedVersionOneStatusesItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const migrateEntityWorkflowVersionResponseNewerPublishedVersionOneStatusesItemLabelMax = 120;
+
+export const migrateEntityWorkflowVersionResponseNewerPublishedVersionOneStatusesItemColorMax = 32;
+
+export const MigrateEntityWorkflowVersionResponse = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.number(),
+  entityVersion: zod.number(),
+  state: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      statusKey: zod.string(),
+      statusLabel: zod.string(),
+      statusColor: zod.string().nullish(),
+      isFinal: zod.boolean(),
+      updatedAt: zod.coerce.date(),
+      updatedBy: zod.string().nullable(),
+      updatedByName: zod.string().nullable(),
+      lastReason: zod.string().nullish(),
+      lastTransitionKind: zod
+        .enum(["standard", "approve", "reject", "assigned", "migrated"])
+        .optional(),
+      approval: zod
+        .union([
+          zod.object({
+            approvedBy: zod.string(),
+            approvedByName: zod.string(),
+            approvedAt: zod.coerce.date(),
+            approvedVersion: zod.number(),
+            transitionKey: zod.string(),
+            transitionLabel: zod.string(),
+            statusKey: zod.string(),
+            statusLabel: zod.string(),
+          }),
+          zod.null(),
+        ])
+        .optional(),
+    }),
+    zod.null(),
+  ]),
+  workflowName: zod.string().nullable(),
+  availableTransitions: zod.array(
+    zod.object({
+      key: zod.string(),
+      label: zod.string(),
+      fromStatus: zod.string(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      kind: zod.enum(["standard", "approve", "reject"]),
+      requireReason: zod.boolean(),
+      requireAttachment: zod.boolean(),
+      requiredFields: zod.array(zod.string()),
+      unmetConditions: zod.array(
+        zod.object({
+          code: zod.enum([
+            "reason_required",
+            "attachment_required",
+            "field_required",
+          ]),
+          field: zod.string().optional(),
+          message: zod.string(),
+        }),
+      ),
+    }),
+  ),
+  availableWorkflowToAssign: zod.union([
+    zod.object({
+      workflowId: zod.number(),
+      workflowName: zod.string(),
+      version: zod.number(),
+      initialStatusLabel: zod.string(),
+    }),
+    zod.null(),
+  ]),
+  newerPublishedVersion: zod.union([
+    zod.object({
+      version: zod.number(),
+      statuses: zod.array(
+        zod.object({
+          key: zod
+            .string()
+            .regex(
+              migrateEntityWorkflowVersionResponseNewerPublishedVersionOneStatusesItemKeyRegExp,
+            ),
+          label: zod
+            .string()
+            .min(1)
+            .max(
+              migrateEntityWorkflowVersionResponseNewerPublishedVersionOneStatusesItemLabelMax,
+            ),
+          color: zod
+            .string()
+            .max(
+              migrateEntityWorkflowVersionResponseNewerPublishedVersionOneStatusesItemColorMax,
+            )
+            .optional(),
+          isInitial: zod.boolean().optional(),
+          isFinal: zod.boolean().optional(),
+        }),
+      ),
+    }),
+    zod.null(),
+  ]),
+  history: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["case", "record"]),
+      entityId: zod.number(),
+      workflowId: zod.number(),
+      workflowVersion: zod.number(),
+      transitionKey: zod.string(),
+      transitionLabel: zod.string(),
+      transitionKind: zod.enum([
+        "standard",
+        "approve",
+        "reject",
+        "assigned",
+        "migrated",
+      ]),
+      fromStatus: zod.string().nullable(),
+      fromStatusLabel: zod.string().nullable(),
+      toStatus: zod.string(),
+      toStatusLabel: zod.string(),
+      reason: zod.string().nullable(),
+      actorId: zod.string().nullable(),
+      actorName: zod.string(),
+      contentVersion: zod.number(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
 });
 
 export const ListWorkspacesResponse = zod.object({
@@ -1573,6 +2765,41 @@ export const ListRecordsResponse = zod.object({
           zod.null(),
         ])
         .optional(),
+      workflowState: zod
+        .union([
+          zod.object({
+            workflowId: zod.number(),
+            workflowVersion: zod.number(),
+            statusKey: zod.string(),
+            statusLabel: zod.string(),
+            statusColor: zod.string().nullish(),
+            isFinal: zod.boolean(),
+            updatedAt: zod.coerce.date(),
+            updatedBy: zod.string().nullable(),
+            updatedByName: zod.string().nullable(),
+            lastReason: zod.string().nullish(),
+            lastTransitionKind: zod
+              .enum(["standard", "approve", "reject", "assigned", "migrated"])
+              .optional(),
+            approval: zod
+              .union([
+                zod.object({
+                  approvedBy: zod.string(),
+                  approvedByName: zod.string(),
+                  approvedAt: zod.coerce.date(),
+                  approvedVersion: zod.number(),
+                  transitionKey: zod.string(),
+                  transitionLabel: zod.string(),
+                  statusKey: zod.string(),
+                  statusLabel: zod.string(),
+                }),
+                zod.null(),
+              ])
+              .optional(),
+          }),
+          zod.null(),
+        ])
+        .optional(),
       id: zod.number(),
       title: zod.string(),
       content: zod.string(),
@@ -1912,6 +3139,41 @@ export const GetRecordResponse = zod.object({
       zod.null(),
     ])
     .optional(),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
   id: zod.number(),
   title: zod.string(),
   content: zod.string(),
@@ -1993,6 +3255,41 @@ export const UpdateRecordResponse = zod.object({
             zod.null(),
           ]),
         ),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
       }),
       zod.null(),
     ])
@@ -2086,6 +3383,16 @@ export const GetRecordHistoryResponse = zod.object({
               removed: zod.array(zod.string()),
             })
             .optional(),
+          workflowTransition: zod
+            .object({
+              fromStatus: zod.string().nullish(),
+              toStatus: zod.string(),
+              transitionLabel: zod.string(),
+              kind: zod.string(),
+              reason: zod.string().nullish(),
+              contentVersion: zod.number().optional(),
+            })
+            .optional(),
         })
         .describe(
           "Field-level diff. Only fields that actually changed are present.",
@@ -2140,6 +3447,16 @@ export const ListNotificationsResponse = zod.object({
             .object({
               added: zod.array(zod.string()),
               removed: zod.array(zod.string()),
+            })
+            .optional(),
+          workflowTransition: zod
+            .object({
+              fromStatus: zod.string().nullish(),
+              toStatus: zod.string(),
+              transitionLabel: zod.string(),
+              kind: zod.string(),
+              reason: zod.string().nullish(),
+              contentVersion: zod.number().optional(),
             })
             .optional(),
         })

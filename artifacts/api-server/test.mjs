@@ -20,6 +20,7 @@ assertDevelopmentEnvironment();
 const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
 const testBundles = [
+  "workflows.test",
   "document-versions.test",
   "document-preview.test",
   "organization.test",
@@ -38,6 +39,7 @@ const testBundles = [
 try {
   await build({
     entryPoints: [
+      path.join(apiDir, "src/test/workflows.test.ts"),
       path.join(apiDir, "src/test/document-versions.test.ts"),
       path.join(apiDir, "src/test/document-preview.test.ts"),
       path.join(apiDir, "src/test/organization.test.ts"),

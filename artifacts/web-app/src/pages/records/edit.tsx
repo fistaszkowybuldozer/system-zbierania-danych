@@ -49,6 +49,7 @@ import { RecordHistorySection } from "@/components/record-history-section";
 import { RecordCasesSection } from "@/components/case-shared";
 import { RecordSourcePreview } from "@/components/record-source-preview";
 import { RecordAttachments } from "@/components/record-attachments";
+import { WorkflowPanel } from "@/components/workflow-panel";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
 
 function typedFromRecord(r: RecordWithTags, types: ObjectType[] | undefined): TypedDraft | null {
@@ -322,6 +323,8 @@ function RecordEditForm() {
           <h1 className="text-2xl font-bold tracking-tight">Podgląd rekordu</h1>
         </div>
 
+        <WorkflowPanel entityType="record" entityId={id} />
+
         <Card>
           <CardContent className="pt-6 space-y-6">
             <RecordSourcePreview
@@ -428,6 +431,8 @@ function RecordEditForm() {
           </AlertDialog>
         )}
       </div>
+
+      <WorkflowPanel entityType="record" entityId={id} />
 
       <Card>
         <CardContent className="pt-6">
