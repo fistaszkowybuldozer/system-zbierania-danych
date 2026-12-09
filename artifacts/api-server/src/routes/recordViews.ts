@@ -17,6 +17,9 @@ const filtersSchema = z.object({
   tagId: z.number().int().positive().max(2_147_483_647).optional(),
   from: dateSchema.optional(),
   to: dateSchema.optional(),
+  assigneeId: z.string().min(1).max(200).optional(),
+  priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
+  deadlineStatus: z.enum(["none", "upcoming", "due_soon", "overdue", "closed"]).optional(),
 }).strict();
 
 const createRecordViewSchema = z.object({

@@ -22,6 +22,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace-context";
+import { useListAssignableMembers } from "@workspace/api-client-react";
 import { apiMessage, apiStatus, flattenFolderTree, folderAndDescendants, folderDestinations, folderPath, nextTemplateDescription } from "@/lib/cases";
 import { ImpactConfirmDialog, RecordPickerDialog, useInvalidateOrganization, type ImpactTarget } from "@/components/case-shared";
 import { TemplatePanel, TypedFieldsForm, VersionBadge, appendText, nativeSelectClass, pickKnownValues } from "@/components/typed-form";
@@ -30,6 +31,7 @@ import {
   Layers, Link2, Loader2, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, X,
   Paperclip,
 } from "lucide-react";
+import { WorkFieldsSection, WorkBadges, type WorkFieldsValue } from "@/components/work-fields";
 
 type FolderFilter = "all" | "none" | number;
 
@@ -44,7 +46,7 @@ function CasesWorkspace() {
   const [location, setLocation] = useLocation();
   const isNew = location.endsWith("/cases/new");
   const caseId = !isNew && params.id ? Number(params.id) : null;
-  const { role } = useWorkspace();
+  const { role, accountId } = useWorkspace();
   const canEdit = role === "administrator" || role === "operator";
 
   const folders = useListFolders();
@@ -52,6 +54,10 @@ function CasesWorkspace() {
   const [filter, setFilter] = useState<FolderFilter>("all");
   const [showArchived, setShowArchived] = useState(false);
   const [search, setSearch] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const [deadlineFilter, setDeadlineFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const { data: assignableMembers = [] } = useListAssignableMembers();
 
   const folderList = folders.data ?? [];
   const visibleCases = useMemo(() => {
@@ -60,8 +66,11 @@ function CasesWorkspace() {
       .filter((c) => showArchived || !c.archived)
       .filter((c) => filter === "all" ? true : filter === "none" ? c.folderId == null : c.folderId === filter)
       .filter((c) => !s || c.subject.toLowerCase().includes(s) || c.description.toLowerCase().includes(s))
+      .filter((c) => assigneeFilter === "all" || (assigneeFilter === "me" ? c.assigneeId === accountId : assigneeFilter === "unassigned" ? !c.assigneeId : c.assigneeId === assigneeFilter))
+      .filter((c) => deadlineFilter === "all" || c.deadlineStatus === deadlineFilter)
+      .filter((c) => priorityFilter === "all" || c.priority === priorityFilter)
       .sort((a, b) => Number(a.archived) - Number(b.archived) || b.id - a.id);
-  }, [cases.data, filter, showArchived, search]);
+  }, [cases.data, filter, showArchived, search, assigneeFilter, deadlineFilter, priorityFilter, accountId]);
 
   const detailOpen = isNew || caseId != null;
 
@@ -90,6 +99,29 @@ function CasesWorkspace() {
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <Switch checked={showArchived} onCheckedChange={setShowArchived} aria-label="Pokaż zarchiwizowane" data-testid="switch-show-archived" />Archiwum
             </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <select className={nativeSelectClass} aria-label="Filtr osoby odpowiedzialnej" value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} data-testid="filter-case-assignee">
+              <option value="all">Wszystkie osoby</option>
+              <option value="me">Przypisane do mnie</option>
+              <option value="unassigned">Nieprzypisane</option>
+              {assignableMembers.map((m) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
+            </select>
+            <select className={nativeSelectClass} aria-label="Filtr terminu" value={deadlineFilter} onChange={(e) => setDeadlineFilter(e.target.value)} data-testid="filter-case-deadline">
+              <option value="all">Wszystkie terminy</option>
+              <option value="overdue">Opóźnione</option>
+              <option value="due_soon">Zbliża się termin</option>
+              <option value="upcoming">Zaplanowane</option>
+              <option value="none">Bez terminu</option>
+              <option value="closed">Zamknięte</option>
+            </select>
+            <select className={nativeSelectClass} aria-label="Filtr priorytetu" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} data-testid="filter-case-priority">
+              <option value="all">Wszystkie priorytety</option>
+              <option value="urgent">Pilny</option>
+              <option value="high">Wysoki</option>
+              <option value="normal">Normalny</option>
+              <option value="low">Niski</option>
+            </select>
           </div>
           {cases.isLoading ? <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
             : cases.isError ? <ErrorBox text="Nie udało się pobrać spraw." onRetry={() => void cases.refetch()} />
@@ -123,6 +155,14 @@ function CasesWorkspace() {
                         <FolderIcon className="h-3 w-3 shrink-0" />{c.folderId == null ? "Bez folderu" : folderPath(folderList, c.folderId).join(" / ")}
                         {c.typedObject && <><span className="mx-1">·</span><Layers className="h-3 w-3" />v{c.typedObject.schemaVersion}</>}
                       </p>
+                      <WorkBadges
+                        assigneeName={c.assigneeName}
+                        assigneeActive={c.assigneeActive}
+                        priority={c.priority}
+                        dueAt={c.dueAt}
+                        dueTimezone={c.dueTimezone}
+                        deadlineStatus={c.deadlineStatus}
+                      />
                     </Link>
                   </li>
                 ))}
@@ -332,6 +372,12 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
   const [description, setDescription] = useState(c?.description ?? "");
   const [notes, setNotes] = useState(c?.notes ?? "");
   const [folderId, setFolderId] = useState<number | null>(c ? c.folderId : defaultFolderId);
+  const [workFields, setWorkFields] = useState<WorkFieldsValue>({
+    assigneeId: c?.assigneeId ?? null,
+    dueAt: c?.dueAt ?? null,
+    dueTimezone: c?.dueTimezone ?? null,
+    priority: c?.priority ?? null,
+  });
   const [typed, setTyped] = useState<TypedState | null>(c?.typedObject ? { ...c.typedObject, typeName: "", definition: null } : null);
   const [showErrors, setShowErrors] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -399,7 +445,7 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
     if (!subject.trim()) return setFormError("Podaj temat sprawy.");
     let typedObject;
     try { typedObject = buildTypedObject(); } catch (err) { return setFormError(err instanceof Error ? err.message : "Popraw pola formularza."); }
-    const base = { subject: subject.trim(), description, notes, folderId, ...(typedObject ? { typedObject } : {}) };
+    const base = { subject: subject.trim(), description, notes, folderId, ...workFields, ...(typedObject ? { typedObject } : {}) };
     if (mode === "new") {
       create.mutate({ data: base }, {
         onSuccess: (created) => { invalidate(); toast({ title: "Utworzono sprawę" }); setLocation(`/cases/${created.id}`); },
@@ -417,7 +463,7 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
     if (!c) return;
     let typedObject;
     try { typedObject = c.typedObject ?? undefined; } catch { typedObject = undefined; }
-    update.mutate({ id: c.id, data: { subject: c.subject, description: c.description, notes: c.notes, folderId: c.folderId, ...(typedObject ? { typedObject } : {}), archived, expectedVersion: version } }, {
+    update.mutate({ id: c.id, data: { subject: c.subject, description: c.description, notes: c.notes, folderId: c.folderId, assigneeId: c.assigneeId ?? null, dueAt: c.dueAt ?? null, dueTimezone: c.dueTimezone ?? null, priority: c.priority ?? null, ...(typedObject ? { typedObject } : {}), archived, expectedVersion: version } }, {
       onSuccess: () => { invalidate({ caseId: c.id, recordIds: detail?.links.map((l) => l.recordId) }); setImpact(null); toast({ title: archived ? "Zarchiwizowano sprawę" : "Przywrócono sprawę" }); },
       onError: (e) => { invalidate({ caseId: c.id }); if (impact) setImpactError(apiMessage(e)); else handleError(e); },
     });
@@ -436,12 +482,18 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
   const pending = create.isPending || update.isPending;
   const folderTargets = folderDestinations(folders);
   const b = baseCase.current;
-  const dirty = mode === "new" || !!b && (subject !== b.subject || description !== b.description || notes !== b.notes || folderId !== b.folderId || JSON.stringify(typed?.values ?? null) !== JSON.stringify(b.typedObject?.values ?? null));
+  const dirty = mode === "new" || !!b && (subject !== b.subject || description !== b.description || notes !== b.notes || folderId !== b.folderId || JSON.stringify(workFields) !== JSON.stringify({ assigneeId: b.assigneeId ?? null, dueAt: b.dueAt ?? null, dueTimezone: b.dueTimezone ?? null, priority: b.priority ?? null }) || JSON.stringify(typed?.values ?? null) !== JSON.stringify(b.typedObject?.values ?? null));
   const loadFresh = () => {
     if (!c) return;
     baseCase.current = c;
     setSubject(c.subject); setDescription(c.description); setNotes(c.notes); setFolderId(c.folderId);
     setTyped(c.typedObject ? { ...c.typedObject, typeName: "", definition: null } : null);
+    setWorkFields({
+      assigneeId: c.assigneeId ?? null,
+      dueAt: c.dueAt ?? null,
+      dueTimezone: c.dueTimezone ?? null,
+      priority: c.priority ?? null,
+    });
     setOutdated(false); setFormError(null);
   };
   // Refetched detail (e.g. link changes bump version): re-init when clean, otherwise warn.
@@ -486,6 +538,14 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
             {folderTargets.map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{"\u00A0\u00A0".repeat(depth)}{folder.name}</option>)}
           </select>
         </div>
+        <WorkFieldsSection
+          value={workFields}
+          onChange={setWorkFields}
+          existingAssigneeName={c?.assigneeName}
+          existingAssigneeActive={c?.assigneeActive}
+          deadlineStatus={c?.deadlineStatus}
+          disabled={readOnly}
+        />
 
         <section className="space-y-3 rounded-md border bg-gradient-to-b from-primary/[0.03] to-transparent p-3" data-testid="section-case-typed">
           <div className="flex flex-wrap items-center justify-between gap-2">

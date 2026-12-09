@@ -8,6 +8,9 @@ export type RecordViewFilters = {
   tagId?: number;
   from?: string;
   to?: string;
+  assigneeId?: string;
+  priority?: "low" | "normal" | "high" | "urgent";
+  deadlineStatus?: "overdue" | "due_soon" | "upcoming" | "none" | "closed";
 };
 
 export const recordViewsTable = pgTable(

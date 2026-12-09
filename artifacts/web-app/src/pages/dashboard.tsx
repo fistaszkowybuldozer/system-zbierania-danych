@@ -1,15 +1,16 @@
-import { useGetRecordsSummary, useListRecords } from "@workspace/api-client-react";
+import { useGetMyTasks, useGetRecordsSummary, useListRecords } from "@workspace/api-client-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { Database, Tag, Activity, FileText } from "lucide-react";
+import { Database, Tag, Activity, FileText, AlertTriangle, Clock } from "lucide-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
 
 export default function Dashboard() {
   const { data: summary, isLoading: summaryLoading } = useGetRecordsSummary();
   const { data: recentData, isLoading: recentLoading } = useListRecords({ limit: 5, offset: 0 });
+  const { data: myTasks } = useGetMyTasks();
 
   const isLoading = summaryLoading || recentLoading;
 
@@ -76,6 +77,45 @@ export default function Dashboard() {
             <p className="text-xs text-muted-foreground mt-1">aktywne źródła zbierania danych</p>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Link href="/my-tasks">
+          <Card className="cursor-pointer transition-colors hover:border-primary/50">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Moje otwarte zadania</CardTitle>
+              <Clock className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{myTasks?.summary.total ?? 0}</div>
+              <p className="mt-1 text-xs text-muted-foreground">Przypisane sprawy i rekordy</p>
+            </CardContent>
+          </Card>
+        </Link>
+        <Link href="/my-tasks">
+          <Card className="cursor-pointer transition-colors hover:border-destructive/50">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-destructive">Zadania po terminie</CardTitle>
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-destructive">{myTasks?.summary.overdue ?? 0}</div>
+              <p className="mt-1 text-xs text-muted-foreground">Otwórz Moje zadania, aby je przejrzeć</p>
+            </CardContent>
+          </Card>
+        </Link>
+        <Link href="/my-tasks">
+          <Card className="cursor-pointer transition-colors hover:border-amber-400">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-amber-700">Terminy zbliżające się</CardTitle>
+              <Clock className="h-4 w-4 text-amber-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-amber-700">{myTasks?.summary.dueSoon ?? 0}</div>
+              <p className="mt-1 text-xs text-muted-foreground">Sprawy i rekordy przypisane do Ciebie</p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Charts */}

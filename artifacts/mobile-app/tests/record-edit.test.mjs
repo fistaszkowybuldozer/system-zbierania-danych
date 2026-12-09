@@ -107,6 +107,7 @@ function createEditorHarness({ mutateAsync, record = baseRecord }) {
     },
     "@/components/TagPicker": { TagPicker: "TagPicker" },
     "@/components/RecordLocationInput": { RecordLocationInput: "RecordLocationInput" },
+    "@/components/WorkFieldsEditor": { WorkFieldsEditor: "WorkFieldsEditor" },
     "@/lib/record-edit": { getRecordVersionConflict },
     "@/lib/useWorkspaceDraft": { useWorkspaceDraft: (_key, initial) => {
       const [draft, setDraft] = React.useState(initial);
@@ -257,6 +258,10 @@ test("save retry keeps the user's edited fields and selected tags until success"
       content: "Poprawiona treść",
       location: "Archiwum A",
       tagIds: [3],
+      assigneeId: null,
+      dueAt: null,
+      dueTimezone: null,
+      priority: null,
     },
   );
   assert.equal(harness.calls.closed, 1);

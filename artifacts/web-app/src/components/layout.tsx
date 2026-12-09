@@ -15,6 +15,7 @@ import {
   Layers,
   Briefcase,
   GitBranch,
+  ListTodo,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -137,6 +138,7 @@ export function Layout({ children, requireWorkspace = true }: LayoutProps) {
     { name: "Pulpit", href: "/dashboard", icon: LayoutDashboard },
     { name: "Rekordy", href: "/records", icon: FileText },
     { name: "Sprawy", href: "/cases", icon: Briefcase },
+    { name: "Moje zadania", href: "/my-tasks", icon: ListTodo },
     { name: "Raporty", href: "/reports", icon: BarChart2 },
     { name: "Powiadomienia", href: "/settings/notifications", icon: Settings },
   ];

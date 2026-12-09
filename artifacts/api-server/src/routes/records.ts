@@ -27,17 +27,35 @@ import { retainedBulkTagJobs } from "../lib/bulkTagJobRetention";
 import { recordPermissionSql } from "@workspace/db";
 import { typedObjectSchema, validateTypedObject } from "../lib/object-forms";
 import { initializeWorkflowForNewEntity } from "../lib/workflows";
+import {
+  computeDeadlineStatus,
+  getActiveWorkspaceId,
+  isWorkItemClosed,
+  normalizeWorkFields,
+  recordAssignmentReminder,
+  resolveAssigneeLookup,
+  validateAssigneeEligibility,
+  WorkValidationError,
+  type DeadlineStatus,
+} from "../lib/work-management";
+import { dispatchWorkReminderPush } from "../lib/work-reminders";
+import type { WorkPriority } from "@workspace/db";
 import type { TypedObject } from "@workspace/api-client-react/forms";
 
 const router: IRouter = Router();
 
 type TagRef = { id: number; name: string; color: string };
 const tagIdSchema = z.number().int().positive().max(2_147_483_647);
+const workPrioritySchema = z.enum(["low", "normal", "high", "urgent"]);
+const deadlineStatusSchema = z.enum(["none", "upcoming", "due_soon", "overdue", "closed"]);
 const recordFiltersSchema = z.object({
   tagId: tagIdSchema.optional(),
   source: z.enum(["web_form", "mobile", "api"]).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
+  assigneeId: z.string().min(1).max(200).optional(),
+  priority: workPrioritySchema.optional(),
+  deadlineStatus: deadlineStatusSchema.optional(),
 }).strict();
 const recordSelectionSchema = z.union([
   z.object({
@@ -63,11 +81,24 @@ const recordBulkTagChangeSchema = z.object({
   action: z.enum(["add", "remove"]),
 }).strict();
 
-function buildRecordFilterConditions(filters: z.infer<typeof recordFiltersSchema>): SQL[] {
+function buildRecordFilterConditions(
+  filters: z.infer<typeof recordFiltersSchema>,
+  userId?: string,
+): SQL[] {
   const conditions: SQL[] = [];
   if (filters.source) conditions.push(eq(recordsTable.source, filters.source));
   if (filters.from) conditions.push(gte(recordsTable.createdAt, filters.from));
   if (filters.to) conditions.push(lte(recordsTable.createdAt, filters.to));
+  if (filters.priority) conditions.push(eq(recordsTable.priority, filters.priority));
+  if (filters.assigneeId) {
+    if (filters.assigneeId === "me" && userId) {
+      conditions.push(eq(recordsTable.assigneeId, userId));
+    } else if (filters.assigneeId === "unassigned") {
+      conditions.push(isNull(recordsTable.assigneeId));
+    } else {
+      conditions.push(eq(recordsTable.assigneeId, filters.assigneeId));
+    }
+  }
   if (filters.tagId !== undefined) {
     conditions.push(
       inArray(
@@ -90,6 +121,10 @@ type CreateRecordInput = {
   source: "web_form" | "mobile" | "api";
   tagIds: number[];
   attachmentId?: string;
+  assigneeId?: string | null;
+  dueAt?: string | null;
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
 };
 
 type UpdateRecordInput = {
@@ -100,10 +135,15 @@ type UpdateRecordInput = {
   content?: string;
   location?: string | null;
   tagIds?: number[];
+  assigneeId?: string | null;
+  dueAt?: string | null;
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
 };
 
 type RecordMutationResult =
   | { status: "invalid-tags" }
+  | { status: "invalid-work"; message: string }
   | { status: "not-found" }
   | {
       status: "conflict";
@@ -118,6 +158,7 @@ type RecordMutationResult =
     };
 type CreateRecordResult =
   | { status: "invalid-tags" }
+  | { status: "invalid-work"; message: string }
   | { status: "invalid-attachment" }
   | { status: "idempotency-conflict" }
   | { status: "replay"; response: RecordResponsePayload }
@@ -127,10 +168,15 @@ type CreateRecordResult =
 
 type RecordResponsePayload = Omit<
   typeof recordsTable.$inferSelect,
-  "createdAt" | "updatedAt"
+  "createdAt" | "updatedAt" | "dueAt"
 > & {
   createdAt: string;
   updatedAt: string;
+  dueAt: string | null;
+  assigneeName: string | null;
+  assigneeEmail: string | null;
+  assigneeActive: boolean;
+  deadlineStatus: DeadlineStatus;
   tags: TagRef[];
   hasSourceDocument: boolean;
 };
@@ -142,11 +188,20 @@ function makeRecordResponse(
   record: typeof recordsTable.$inferSelect,
   tags: TagRef[],
   hasSourceDocument = false,
+  assigneeMeta?: { displayName: string; email: string; active: boolean },
 ): RecordResponsePayload {
+  const closed = isWorkItemClosed(record);
   return {
     ...record,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
+    dueAt: record.dueAt ? record.dueAt.toISOString() : null,
+    dueTimezone: record.dueTimezone ?? null,
+    priority: record.priority ?? null,
+    assigneeName: assigneeMeta?.displayName ?? null,
+    assigneeEmail: assigneeMeta?.email ?? null,
+    assigneeActive: record.assigneeId ? (assigneeMeta?.active ?? false) : true,
+    deadlineStatus: computeDeadlineStatus(record.dueAt, closed),
     tags,
     hasSourceDocument,
   };
@@ -306,6 +361,18 @@ export async function createRecordWithHistory(
       }
 
       if (input.typedObject) await validateTypedObject(tx, input.typedObject);
+      const workspaceId = getActiveWorkspaceId();
+      const normalizedWork = normalizeWorkFields({
+        assigneeId: input.assigneeId,
+        dueAt: input.dueAt,
+        dueTimezone: input.dueTimezone,
+        priority: input.priority,
+      });
+      const validatedAssignee = await validateAssigneeEligibility(
+        tx,
+        workspaceId,
+        normalizedWork.assigneeId ?? null,
+      );
       const [insertedRecord] = await tx
         .insert(recordsTable)
         .values({
@@ -315,6 +382,10 @@ export async function createRecordWithHistory(
           source: input.source,
           createdBy: userId,
           typedObject: input.typedObject,
+          assigneeId: normalizedWork.assigneeId ?? null,
+          dueAt: normalizedWork.dueAt ?? null,
+          dueTimezone: normalizedWork.dueAt ? (normalizedWork.dueTimezone ?? "UTC") : null,
+          priority: normalizedWork.priority ?? null,
         })
         .returning();
 
@@ -357,13 +428,47 @@ export async function createRecordWithHistory(
         changes: {
           ...(record.location ? { location: { from: "", to: record.location } } : {}),
           ...(record.typedObject ? { typedObject: { from: "", to: JSON.stringify(record.typedObject) } } : {}),
+          ...(validatedAssignee ? { assignee: { from: null, to: validatedAssignee.displayName } } : {}),
+          ...(record.dueAt ? { dueAt: { from: null, to: record.dueAt.toISOString(), timezone: record.dueTimezone } } : {}),
+          ...(record.priority ? { priority: { from: null, to: record.priority } } : {}),
         },
         tagIds,
         userId: userId ?? null,
         createdAt: sql`clock_timestamp()`,
       });
 
-      const response = makeRecordResponse(record, tagRows, !!sourceAttachment);
+      if (record.assigneeId && !isWorkItemClosed(record)) {
+        const reminder = await recordAssignmentReminder(tx, {
+          workspaceId,
+          entityType: "record",
+          entityId: record.id,
+          entityTitle: record.title,
+          entityVersion: record.version,
+          recipientUserId: record.assigneeId,
+          actorUserId: userId,
+          dueAt: record.dueAt,
+          dueTimezone: record.dueTimezone,
+          priority: record.priority,
+          workflowStatusLabel: record.workflowState?.statusLabel ?? null,
+        });
+        if (reminder) {
+          dispatchWorkReminderPush({
+            ...reminder,
+            entityType: "record",
+            entityId: record.id,
+            entityTitle: record.title,
+            ruleKey: "assigned",
+          });
+        }
+      }
+
+      const assigneeLookup = await resolveAssigneeLookup(tx, workspaceId, [record.assigneeId]);
+      const response = makeRecordResponse(
+        record,
+        tagRows,
+        !!sourceAttachment,
+        record.assigneeId ? assigneeLookup.get(record.assigneeId) : undefined,
+      );
       if (receiptId !== undefined) {
         await tx
           .update(recordCreationIdempotencyTable)
@@ -379,6 +484,9 @@ export async function createRecordWithHistory(
     }
     if (error instanceof InvalidRecordAttachmentError) {
       return { status: "invalid-attachment" };
+    }
+    if (error instanceof WorkValidationError) {
+      return { status: "invalid-work", message: error.message };
     }
     throw error;
   }
@@ -439,6 +547,47 @@ export async function updateRecordWithHistory(
       .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
       .where(eq(recordTagsTable.recordId, id));
 
+    const workspaceId = getActiveWorkspaceId();
+    let normalizedWork;
+    try {
+      normalizedWork = normalizeWorkFields({
+        assigneeId: input.assigneeId,
+        dueAt: input.dueAt,
+        dueTimezone: input.dueTimezone,
+        priority: input.priority,
+      });
+    } catch (error) {
+      if (error instanceof WorkValidationError) {
+        return { status: "invalid-work", message: error.message };
+      }
+      throw error;
+    }
+
+    const nextAssigneeId =
+      normalizedWork.assigneeId !== undefined ? normalizedWork.assigneeId : existing.assigneeId;
+    let validatedNextAssignee: Awaited<ReturnType<typeof validateAssigneeEligibility>> = null;
+    try {
+      validatedNextAssignee = await validateAssigneeEligibility(tx, workspaceId, nextAssigneeId, {
+        recordId: id,
+        previousAssigneeId: existing.assigneeId,
+      });
+    } catch (error) {
+      if (error instanceof WorkValidationError) {
+        return { status: "invalid-work", message: error.message };
+      }
+      throw error;
+    }
+
+    const nextDueAt = normalizedWork.dueAt !== undefined ? normalizedWork.dueAt : existing.dueAt;
+    const nextDueTimezone =
+      nextDueAt === null
+        ? null
+        : normalizedWork.dueTimezone !== undefined
+          ? normalizedWork.dueTimezone
+          : (existing.dueTimezone ?? "UTC");
+    const nextPriority =
+      normalizedWork.priority !== undefined ? normalizedWork.priority : existing.priority;
+
     const changes: RecordChangeSet = {};
     if (input.typedObject !== undefined) {
       await validateTypedObject(tx, input.typedObject, existing.typedObject, input.acceptSchemaChange);
@@ -454,6 +603,31 @@ export async function updateRecordWithHistory(
     }
     if (input.location !== undefined && (input.location || null) !== existing.location) {
       changes.location = { from: existing.location ?? "", to: input.location || "" };
+    }
+    if (nextAssigneeId !== existing.assigneeId) {
+      const prevLookup = await resolveAssigneeLookup(tx, workspaceId, [existing.assigneeId]);
+      const prevName = existing.assigneeId
+        ? (prevLookup.get(existing.assigneeId)?.displayName ?? existing.assigneeId)
+        : null;
+      changes.assignee = {
+        from: prevName,
+        to: validatedNextAssignee?.displayName ?? null,
+      };
+    }
+    const prevDueIso = existing.dueAt ? existing.dueAt.toISOString() : null;
+    const nextDueIso = nextDueAt ? nextDueAt.toISOString() : null;
+    if (prevDueIso !== nextDueIso || existing.dueTimezone !== nextDueTimezone) {
+      changes.dueAt = {
+        from: prevDueIso,
+        to: nextDueIso,
+        timezone: nextDueTimezone,
+      };
+    }
+    if (nextPriority !== existing.priority) {
+      changes.priority = {
+        from: existing.priority ?? null,
+        to: nextPriority ?? null,
+      };
     }
     if (tagIds !== undefined) {
       const previousIds = new Set(previousTags.map((tag) => tag.id));
@@ -479,6 +653,10 @@ export async function updateRecordWithHistory(
           ...(input.content !== undefined ? { content: input.content } : {}),
           ...(input.location !== undefined ? { location: input.location || null } : {}),
           ...(input.typedObject !== undefined ? { typedObject: input.typedObject } : {}),
+          assigneeId: nextAssigneeId,
+          dueAt: nextDueAt,
+          dueTimezone: nextDueTimezone,
+          priority: nextPriority,
           updatedAt: new Date(),
           version: sql`${recordsTable.version} + 1`,
         })
@@ -510,6 +688,31 @@ export async function updateRecordWithHistory(
         userId: userId ?? null,
         createdAt: sql`clock_timestamp()`,
       });
+
+      if (record.assigneeId && record.assigneeId !== existing.assigneeId && !isWorkItemClosed(record)) {
+        const reminder = await recordAssignmentReminder(tx, {
+          workspaceId,
+          entityType: "record",
+          entityId: record.id,
+          entityTitle: record.title,
+          entityVersion: record.version,
+          recipientUserId: record.assigneeId,
+          actorUserId: userId,
+          dueAt: record.dueAt,
+          dueTimezone: record.dueTimezone,
+          priority: record.priority,
+          workflowStatusLabel: record.workflowState?.statusLabel ?? null,
+        });
+        if (reminder) {
+          dispatchWorkReminderPush({
+            ...reminder,
+            entityType: "record",
+            entityId: record.id,
+            entityTitle: record.title,
+            ruleKey: "assigned",
+          });
+        }
+      }
     }
 
     return {
@@ -848,7 +1051,7 @@ router.post(
           explicitRecords!.map((record) => ({ jobId, recordId: record.id })),
         );
       } else {
-        const filters = buildRecordFilterConditions(selection.filters);
+        const filters = buildRecordFilterConditions(selection.filters, req.userId);
         const conditions = [...filters];
         if (selection.excludedRecordIds.length > 0) {
           conditions.push(notInArray(recordsTable.id, selection.excludedRecordIds));
@@ -981,6 +1184,9 @@ router.get("/records", requireAuth, async (req, res) => {
     source: z.enum(["web_form", "mobile", "api"]).optional(),
     from: z.string().optional(),
     to: z.string().optional(),
+    assigneeId: z.string().optional(),
+    priority: workPrioritySchema.optional(),
+    deadlineStatus: deadlineStatusSchema.optional(),
     limit: z.coerce.number().min(1).max(200).default(50),
     offset: z.coerce.number().min(0).default(0),
   });
@@ -990,7 +1196,7 @@ router.get("/records", requireAuth, async (req, res) => {
     return;
   }
 
-  const { tagId, source, from, to, limit, offset } = parsed.data;
+  const { tagId, source, from, to, assigneeId, priority, deadlineStatus, limit, offset } = parsed.data;
 
   // Validate ISO date strings before constructing Date objects
   if (from && isNaN(Date.parse(from))) {
@@ -1006,6 +1212,16 @@ router.get("/records", requireAuth, async (req, res) => {
   if (source) conditions.push(eq(recordsTable.source, source));
   if (from) conditions.push(gte(recordsTable.createdAt, new Date(from)));
   if (to) conditions.push(lte(recordsTable.createdAt, new Date(to)));
+  if (priority) conditions.push(eq(recordsTable.priority, priority));
+  if (assigneeId) {
+    if (assigneeId === "me") {
+      conditions.push(eq(recordsTable.assigneeId, req.userId!));
+    } else if (assigneeId === "unassigned") {
+      conditions.push(isNull(recordsTable.assigneeId));
+    } else {
+      conditions.push(eq(recordsTable.assigneeId, assigneeId));
+    }
+  }
 
   if (tagId !== undefined) {
     const linked = await db
@@ -1022,24 +1238,43 @@ router.get("/records", requireAuth, async (req, res) => {
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [records, [countRow]] = await Promise.all([
-    db
+  let records: (typeof recordsTable.$inferSelect)[];
+  let total: number;
+  if (deadlineStatus) {
+    const allMatched = await db
       .select()
       .from(recordsTable)
       .where(whereClause)
-      .orderBy(desc(recordsTable.createdAt))
-      .limit(limit)
-      .offset(offset),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(recordsTable)
-      .where(whereClause),
-  ]);
+      .orderBy(desc(recordsTable.createdAt));
+    const now = new Date();
+    const filtered = allMatched.filter(
+      (r) => computeDeadlineStatus(r.dueAt, isWorkItemClosed(r), now) === deadlineStatus,
+    );
+    total = filtered.length;
+    records = filtered.slice(offset, offset + limit);
+  } else {
+    const [pageRecords, [countRow]] = await Promise.all([
+      db
+        .select()
+        .from(recordsTable)
+        .where(whereClause)
+        .orderBy(desc(recordsTable.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(recordsTable)
+        .where(whereClause),
+    ]);
+    records = pageRecords;
+    total = countRow?.count ?? 0;
+  }
 
   const ids = records.map((r) => r.id);
-  const tagLinks =
+  const workspaceId = getActiveWorkspaceId();
+  const [tagLinks, sourceLinks, assigneeLookup] = await Promise.all([
     ids.length > 0
-      ? await db
+      ? db
           .select({
             recordId: recordTagsTable.recordId,
             tagId: tagsTable.id,
@@ -1049,14 +1284,19 @@ router.get("/records", requireAuth, async (req, res) => {
           .from(recordTagsTable)
           .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
           .where(inArray(recordTagsTable.recordId, ids))
-      : [];
-  const sourceLinks =
+      : Promise.resolve([]),
     ids.length > 0
-      ? await db
+      ? db
           .select({ recordId: recordSourceAttachmentsTable.recordId })
           .from(recordSourceAttachmentsTable)
           .where(inArray(recordSourceAttachmentsTable.recordId, ids))
-      : [];
+      : Promise.resolve([]),
+    resolveAssigneeLookup(
+      db,
+      workspaceId,
+      records.map((r) => r.assigneeId),
+    ),
+  ]);
 
   const tagsByRecord: Record<number, { id: number; name: string; color: string }[]> = {};
   for (const link of tagLinks) {
@@ -1069,12 +1309,15 @@ router.get("/records", requireAuth, async (req, res) => {
       .map((attachment) => attachment.recordId)
       .filter((recordId): recordId is number => recordId !== null),
   );
-  const result = records.map((r) => ({
-    ...r,
-    tags: tagsByRecord[r.id] ?? [],
-    hasSourceDocument: recordsWithSource.has(r.id),
-  }));
-  res.json({ records: result, total: countRow?.count ?? 0 });
+  const result = records.map((r) =>
+    makeRecordResponse(
+      r,
+      tagsByRecord[r.id] ?? [],
+      recordsWithSource.has(r.id),
+      r.assigneeId ? assigneeLookup.get(r.assigneeId) : undefined,
+    ),
+  );
+  res.json({ records: result, total });
 });
 
 // GET /records/:id/source — stream an authenticated record source image
@@ -1119,19 +1362,28 @@ router.get("/records/:id", requireAuth, async (req, res) => {
     return;
   }
 
-  const tags = await db
-    .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
-    .from(recordTagsTable)
-    .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
-    .where(eq(recordTagsTable.recordId, id));
+  const [tags, [source], assigneeLookup] = await Promise.all([
+    db
+      .select({ id: tagsTable.id, name: tagsTable.name, color: tagsTable.color })
+      .from(recordTagsTable)
+      .innerJoin(tagsTable, eq(recordTagsTable.tagId, tagsTable.id))
+      .where(eq(recordTagsTable.recordId, id)),
+    db
+      .select({ id: recordSourceAttachmentsTable.id })
+      .from(recordSourceAttachmentsTable)
+      .where(eq(recordSourceAttachmentsTable.recordId, id))
+      .limit(1),
+    resolveAssigneeLookup(db, getActiveWorkspaceId(), [record.assigneeId]),
+  ]);
 
-  const [source] = await db
-    .select({ id: recordSourceAttachmentsTable.id })
-    .from(recordSourceAttachmentsTable)
-    .where(eq(recordSourceAttachmentsTable.recordId, id))
-    .limit(1);
-
-  res.json({ ...record, tags, hasSourceDocument: !!source });
+  res.json(
+    makeRecordResponse(
+      record,
+      tags,
+      !!source,
+      record.assigneeId ? assigneeLookup.get(record.assigneeId) : undefined,
+    ),
+  );
 });
 
 // POST /records — create record (admin or operator)
@@ -1148,6 +1400,10 @@ router.post(
       source: z.enum(["web_form", "mobile", "api"]).default("web_form"),
       tagIds: z.array(tagIdSchema).default([]),
       attachmentId: z.string().uuid().optional(),
+      assigneeId: z.string().nullable().optional(),
+      dueAt: z.string().nullable().optional(),
+      dueTimezone: z.string().max(100).nullable().optional(),
+      priority: workPrioritySchema.nullable().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -1173,6 +1429,10 @@ router.post(
     );
     if (result.status === "invalid-tags") {
       res.status(400).json({ error: "One or more tag IDs are invalid" });
+      return;
+    }
+    if (result.status === "invalid-work") {
+      res.status(400).json({ error: result.message });
       return;
     }
     if (result.status === "invalid-attachment") {
@@ -1215,6 +1475,10 @@ router.put(
       content: z.string().optional(),
       location: z.string().max(1000).nullable().optional(),
       tagIds: z.array(tagIdSchema).optional(),
+      assigneeId: z.string().nullable().optional(),
+      dueAt: z.string().nullable().optional(),
+      dueTimezone: z.string().max(100).nullable().optional(),
+      priority: workPrioritySchema.nullable().optional(),
     }).strict();
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -1228,19 +1492,23 @@ router.put(
       return;
     }
     if (result.status === "conflict") {
-      const [source] = await db
-        .select({ id: recordSourceAttachmentsTable.id })
-        .from(recordSourceAttachmentsTable)
-        .where(eq(recordSourceAttachmentsTable.recordId, id))
-        .limit(1);
+      const [[source], assigneeLookup] = await Promise.all([
+        db
+          .select({ id: recordSourceAttachmentsTable.id })
+          .from(recordSourceAttachmentsTable)
+          .where(eq(recordSourceAttachmentsTable.recordId, id))
+          .limit(1),
+        resolveAssigneeLookup(db, getActiveWorkspaceId(), [result.record.assigneeId]),
+      ]);
       res.status(409).json({
         code: "record_version_conflict",
         message: "The record was changed by someone else. Review the current version before saving again.",
-        current: {
-          ...result.record,
-          tags: result.tags,
-          hasSourceDocument: !!source,
-        },
+        current: makeRecordResponse(
+          result.record,
+          result.tags,
+          !!source,
+          result.record.assigneeId ? assigneeLookup.get(result.record.assigneeId) : undefined,
+        ),
       });
       return;
     }
@@ -1248,15 +1516,29 @@ router.put(
       res.status(400).json({ error: "One or more tag IDs are invalid" });
       return;
     }
+    if (result.status === "invalid-work") {
+      res.status(400).json({ error: result.message });
+      return;
+    }
     if (result.changed) {
       dispatchRecordActivityPush([{ action: "updated", recordId: id }], req.userId);
     }
-    const [source] = await db
-      .select({ id: recordSourceAttachmentsTable.id })
-      .from(recordSourceAttachmentsTable)
-      .where(eq(recordSourceAttachmentsTable.recordId, id))
-      .limit(1);
-    res.json({ ...result.record, tags: result.tags, hasSourceDocument: !!source });
+    const [[source], assigneeLookup] = await Promise.all([
+      db
+        .select({ id: recordSourceAttachmentsTable.id })
+        .from(recordSourceAttachmentsTable)
+        .where(eq(recordSourceAttachmentsTable.recordId, id))
+        .limit(1),
+      resolveAssigneeLookup(db, getActiveWorkspaceId(), [result.record.assigneeId]),
+    ]);
+    res.json(
+      makeRecordResponse(
+        result.record,
+        result.tags,
+        !!source,
+        result.record.assigneeId ? assigneeLookup.get(result.record.assigneeId) : undefined,
+      ),
+    );
   },
 );
 

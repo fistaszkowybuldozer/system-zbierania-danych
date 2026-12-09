@@ -27,6 +27,7 @@ import type {
   ApprovalWorkflowVersionInput,
   ApprovalWorkflowVersionStatusInput,
   AssignEntityWorkflowInput,
+  AssignableMember,
   BadRequestResponse,
   Case,
   CaseDetail,
@@ -57,14 +58,19 @@ import type {
   FormVersionStatusInput,
   FormatMatrixEntry,
   GetDocumentPreviewPageParams,
+  GetMyTasksParams,
   GetNotificationPushSettingsParams,
   GetReportDefinitionHistoryByIdParams,
   GetReportDefinitionHistoryParams,
   GetTagHistoryByIdParams,
   GetTagHistoryParams,
+  GetTeamWorkloadParams,
   HealthStatus,
+  ListAssignableMembersParams,
+  ListCasesParams,
   ListRecordsParams,
   MigrateWorkflowVersionInput,
+  MyTasksResponse,
   NotFoundResponse,
   NotificationPreferences,
   NotificationPreferencesUpdate,
@@ -99,6 +105,7 @@ import type {
   StreamDocumentMediaParams,
   SuccessResponse,
   Tag,
+  TeamWorkloadResponse,
   UnauthorizedResponse,
   UpdateRecordBody,
   UpdateReportDefinitionBody,
@@ -1343,35 +1350,57 @@ export function useGetFolderImpact<
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
-export const getListCasesUrl = () => {
-  return `/api/cases`;
+export const getListCasesUrl = (params?: ListCasesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/cases?${stringifiedParams}`
+    : `/api/cases`;
 };
 
-export const listCases = async (options?: RequestInit): Promise<Case[]> => {
-  return customFetch<Case[]>(getListCasesUrl(), {
+export const listCases = async (
+  params?: ListCasesParams,
+  options?: RequestInit,
+): Promise<Case[]> => {
+  return customFetch<Case[]>(getListCasesUrl(params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getListCasesQueryKey = () => {
-  return [`/api/cases`] as const;
+export const getListCasesQueryKey = (params?: ListCasesParams) => {
+  return [`/api/cases`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCasesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCases>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof listCases>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: ListCasesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listCases>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListCasesQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getListCasesQueryKey(params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listCases>>> = ({
     signal,
-  }) => listCases({ signal, ...requestOptions });
+  }) => listCases(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof listCases>>,
@@ -1388,11 +1417,18 @@ export type ListCasesQueryError = ErrorType<unknown>;
 export function useListCases<
   TData = Awaited<ReturnType<typeof listCases>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof listCases>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getListCasesQueryOptions(options);
+>(
+  params?: ListCasesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listCases>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListCasesQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;
@@ -6517,6 +6553,294 @@ export function useGetRecordHistory<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetRecordHistoryQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List active workspace members eligible for assignment
+ */
+export const getListAssignableMembersUrl = (
+  params?: ListAssignableMembersParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/work/members?${stringifiedParams}`
+    : `/api/work/members`;
+};
+
+export const listAssignableMembers = async (
+  params?: ListAssignableMembersParams,
+  options?: RequestInit,
+): Promise<AssignableMember[]> => {
+  return customFetch<AssignableMember[]>(getListAssignableMembersUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAssignableMembersQueryKey = (
+  params?: ListAssignableMembersParams,
+) => {
+  return [`/api/work/members`, ...(params ? [params] : [])] as const;
+};
+
+export const getListAssignableMembersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAssignableMembers>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListAssignableMembersParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAssignableMembers>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAssignableMembersQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAssignableMembers>>
+  > = ({ signal }) =>
+    listAssignableMembers(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAssignableMembers>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAssignableMembersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAssignableMembers>>
+>;
+export type ListAssignableMembersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List active workspace members eligible for assignment
+ */
+
+export function useListAssignableMembers<
+  TData = Awaited<ReturnType<typeof listAssignableMembers>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListAssignableMembersParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAssignableMembers>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAssignableMembersQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List cases and records assigned to the current user
+ */
+export const getGetMyTasksUrl = (params?: GetMyTasksParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/work/my-tasks?${stringifiedParams}`
+    : `/api/work/my-tasks`;
+};
+
+export const getMyTasks = async (
+  params?: GetMyTasksParams,
+  options?: RequestInit,
+): Promise<MyTasksResponse> => {
+  return customFetch<MyTasksResponse>(getGetMyTasksUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMyTasksQueryKey = (params?: GetMyTasksParams) => {
+  return [`/api/work/my-tasks`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetMyTasksQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyTasks>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetMyTasksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMyTasks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMyTasksQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyTasks>>> = ({
+    signal,
+  }) => getMyTasks(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyTasks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyTasksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyTasks>>
+>;
+export type GetMyTasksQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List cases and records assigned to the current user
+ */
+
+export function useGetMyTasks<
+  TData = Awaited<ReturnType<typeof getMyTasks>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetMyTasksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMyTasks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyTasksQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Coordinator overview of visible work items grouped by assignee and status
+ */
+export const getGetTeamWorkloadUrl = (params?: GetTeamWorkloadParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/work/workload?${stringifiedParams}`
+    : `/api/work/workload`;
+};
+
+export const getTeamWorkload = async (
+  params?: GetTeamWorkloadParams,
+  options?: RequestInit,
+): Promise<TeamWorkloadResponse> => {
+  return customFetch<TeamWorkloadResponse>(getGetTeamWorkloadUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTeamWorkloadQueryKey = (params?: GetTeamWorkloadParams) => {
+  return [`/api/work/workload`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetTeamWorkloadQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTeamWorkload>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(
+  params?: GetTeamWorkloadParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTeamWorkload>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetTeamWorkloadQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getTeamWorkload>>> = ({
+    signal,
+  }) => getTeamWorkload(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTeamWorkload>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTeamWorkloadQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTeamWorkload>>
+>;
+export type GetTeamWorkloadQueryError = ErrorType<ForbiddenResponse>;
+
+/**
+ * @summary Coordinator overview of visible work items grouped by assignee and status
+ */
+
+export function useGetTeamWorkload<
+  TData = Awaited<ReturnType<typeof getTeamWorkload>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(
+  params?: GetTeamWorkloadParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTeamWorkload>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTeamWorkloadQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

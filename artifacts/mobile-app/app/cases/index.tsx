@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { useDeleteFolder, useListCases, useListFolders, useUpdateFolder, type Folder } from "@workspace/api-client-react";
+import { useDeleteFolder, useGetMe, useListCases, useListFolders, useUpdateFolder, type Folder } from "@workspace/api-client-react";
 import { Stack, useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Platform, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
@@ -8,6 +8,7 @@ import { Btn, FolderSheet, ImpactSheet, useInvalidateOrganization, type FolderEd
 import { useColors } from "@/hooks/useColors";
 import { apiMessage, flattenFolderTree, folderPath } from "@/lib/cases";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
+import { WORK_DEADLINE_LABELS, WORK_PRIORITY_LABELS, formatWorkDeadline } from "@/lib/work";
 
 type Filter = "all" | "none" | number;
 
@@ -17,12 +18,16 @@ export default function CasesScreen() {
   const { canWrite } = useWorkspace();
   const folders = useListFolders();
   const cases = useListCases();
+  const me = useGetMe();
   const invalidate = useInvalidateOrganization();
   const updateFolder = useUpdateFolder();
   const deleteFolder = useDeleteFolder();
   const [filter, setFilter] = useState<Filter>("all");
   const [archived, setArchived] = useState(false);
   const [search, setSearch] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState<"all" | "me" | "unassigned">("all");
+  const [deadlineFilter, setDeadlineFilter] = useState<"all" | "overdue" | "due_soon" | "upcoming" | "none" | "closed">("all");
+  const [priorityFilter, setPriorityFilter] = useState<"all" | "low" | "normal" | "high" | "urgent">("all");
   const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null);
   const [actionsFor, setActionsFor] = useState<Folder | null>(null);
   const [impact, setImpact] = useState<ImpactTarget | null>(null);
@@ -36,8 +41,11 @@ export default function CasesScreen() {
     return (cases.data ?? []).filter((c) => archived || !c.archived)
       .filter((c) => filter === "all" ? true : filter === "none" ? c.folderId == null : c.folderId === filter)
       .filter((c) => !s || c.subject.toLowerCase().includes(s))
+      .filter((c) => assigneeFilter === "all" || (assigneeFilter === "me" ? c.assigneeId === me.data?.id : !c.assigneeId))
+      .filter((c) => deadlineFilter === "all" || c.deadlineStatus === deadlineFilter)
+      .filter((c) => priorityFilter === "all" || c.priority === priorityFilter)
       .sort((a, b) => Number(a.archived) - Number(b.archived) || b.id - a.id);
-  }, [cases.data, filter, archived, search]);
+  }, [cases.data, filter, archived, search, assigneeFilter, deadlineFilter, priorityFilter, me.data?.id]);
 
   const restore = (f: Folder) => updateFolder.mutate({ id: f.id, data: { name: f.name, parentId: f.parentId, archived: false, expectedVersion: f.version } }, {
     onSuccess: () => { invalidate(); setNotice("Przywrócono folder."); },
@@ -91,6 +99,30 @@ export default function CasesScreen() {
             <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Archiwum</Text>
           </View>
         </View>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Filtr odpowiedzialnego</Text>
+        <View style={styles.filterRow}>
+          {([["all", "Wszyscy"], ["me", "Moje"], ["unassigned", "Nieprzypisane"]] as const).map(([value, label]) => (
+            <TouchableOpacity key={value} onPress={() => setAssigneeFilter(value)} style={[styles.filterChip, { borderColor: assigneeFilter === value ? colors.primary : colors.border, backgroundColor: assigneeFilter === value ? colors.secondary : colors.card }]} testID={`case-assignee-filter-${value}`}>
+              <Text style={{ color: assigneeFilter === value ? colors.primary : colors.text, fontSize: 12 }}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Filtr terminu</Text>
+        <View style={styles.filterRow}>
+          {([["all", "Wszystkie"], ["overdue", "Po terminie"], ["due_soon", "Zbliża się"], ["upcoming", "Zaplanowane"], ["none", "Bez terminu"]] as const).map(([value, label]) => (
+            <TouchableOpacity key={value} onPress={() => setDeadlineFilter(value)} style={[styles.filterChip, { borderColor: deadlineFilter === value ? colors.primary : colors.border, backgroundColor: deadlineFilter === value ? colors.secondary : colors.card }]} testID={`case-deadline-filter-${value}`}>
+              <Text style={{ color: deadlineFilter === value ? colors.primary : colors.text, fontSize: 12 }}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Filtr priorytetu</Text>
+        <View style={styles.filterRow}>
+          {(["all", "urgent", "high", "normal", "low"] as const).map((value) => (
+            <TouchableOpacity key={value} onPress={() => setPriorityFilter(value)} style={[styles.filterChip, { borderColor: priorityFilter === value ? colors.primary : colors.border, backgroundColor: priorityFilter === value ? colors.secondary : colors.card }]} testID={`case-priority-filter-${value}`}>
+              <Text style={{ color: priorityFilter === value ? colors.primary : colors.text, fontSize: 12 }}>{value === "all" ? "Wszystkie" : WORK_PRIORITY_LABELS[value]}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
         <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>Sprawy</Text>
         {cases.isLoading ? <ActivityIndicator /> : cases.isError ? <Btn label="Ponów pobieranie spraw" variant="outline" onPress={() => void cases.refetch()} testID="cases-retry" />
@@ -101,6 +133,9 @@ export default function CasesScreen() {
               style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card, opacity: c.archived ? 0.7 : 1 }]}>
               <Text style={{ color: colors.text, fontWeight: "600", fontSize: 16 }}>{c.subject}</Text>
               <Text style={{ color: colors.mutedForeground }} numberOfLines={1}>{c.folderId == null ? "Bez folderu" : folderPath(folderList, c.folderId).join(" / ")}{c.archived ? " · zarchiwizowana" : ""}</Text>
+              {!!c.assigneeName && <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Odpowiedzialny: {c.assigneeName}{c.assigneeActive === false ? " (były członek)" : ""}</Text>}
+              {!!c.priority && <Text style={{ color: colors.primary, fontSize: 12 }}>Priorytet: {WORK_PRIORITY_LABELS[c.priority]}</Text>}
+              {!!c.dueAt && <Text style={{ color: c.deadlineStatus === "overdue" ? colors.destructive : colors.mutedForeground, fontSize: 12 }}>{c.deadlineStatus ? WORK_DEADLINE_LABELS[c.deadlineStatus] : "Termin"} · {formatWorkDeadline(c.dueAt, c.dueTimezone)}</Text>}
             </TouchableOpacity>
           ))}
       </ScrollView>
@@ -128,6 +163,8 @@ const styles = StyleSheet.create({
   h: { fontSize: 17, fontWeight: "700", marginTop: 8 },
   folderRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, minHeight: 44 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  filterChip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7 },
   input: { flex: 1, borderWidth: 1, borderRadius: 4, padding: 12, fontSize: 16, minHeight: 44 },
   card: { borderWidth: 1, borderRadius: 4, padding: 14, gap: 4 },
   empty: { alignItems: "center", gap: 8, paddingVertical: 32 },

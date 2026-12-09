@@ -26,6 +26,7 @@ import NotFound from "@/pages/not-found";
 import NotificationSettings from "@/pages/notification-settings";
 import WorkspacesManage from "@/pages/workspaces";
 import CasesPage from "@/pages/cases";
+import MyTasksPage from "@/pages/my-tasks";
 import { WorkspaceProvider, useWorkspace } from "@/lib/workspace-context";
 
 const queryClient = new QueryClient();
@@ -263,6 +264,9 @@ function Router() {
       <Route path="/sign-up/*?" component={SignUpPage} />
       <Route path="/dashboard">
         <ProtectedRoute component={Dashboard} />
+      </Route>
+      <Route path="/my-tasks">
+        <ProtectedRoute component={MyTasksPage} />
       </Route>
       <Route path="/records/new">
         <RoleProtectedRoute component={RecordNew} allowedRoles={["administrator", "operator"]} />

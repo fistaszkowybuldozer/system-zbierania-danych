@@ -24,7 +24,7 @@ export const recordPermissionSql = (id: string, write = false) => `(
   )
 )`;
 
-export function tenantPolicies(table: string, kind: "record" | "history" | "attachment" | "owner" | "tenant" = "tenant") {
+export function tenantPolicies(table: string, kind: "record" | "history" | "attachment" | "owner" | "recipient" | "tenant" = "tenant") {
   const base = tenant(table);
   const access = (write: boolean) => {
     if (kind === "record") return recordPermissionSql(`"${table}".id`, write);
@@ -35,6 +35,7 @@ export function tenantPolicies(table: string, kind: "record" | "history" | "atta
         AND workspace_id=${wid} AND ${recordPermissionSql("public.records.id", write)})
     )`;
     if (kind === "owner") return `"${table}".owner_id=${uid}${table === "record_creation_idempotency" ? ` AND (response IS NULL OR ${recordPermissionSql("(response->>'id')::integer", false)})` : ""}${table === "ocr_jobs" ? ` AND EXISTS (SELECT 1 FROM public.record_source_attachments a WHERE a.id=ocr_jobs.attachment_id)` : ""}${table === "bulk_tag_jobs" ? ` AND NOT EXISTS (SELECT 1 FROM unnest(record_ids) selected_id WHERE NOT ${recordPermissionSql("selected_id", false)})` : ""}`;
+    if (kind === "recipient") return write ? "true" : `"${table}".recipient_user_id=${uid}`;
     return "true";
   };
   const read = `${base} AND ${access(false)}`;

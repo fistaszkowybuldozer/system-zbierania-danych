@@ -1,4 +1,5 @@
 import type { RecordHistoryEntry } from "@workspace/api-client-react";
+import { WORK_PRIORITY_LABELS } from "@/lib/work";
 
 export function historyActorName(entry: RecordHistoryEntry): string {
   const fullName = [entry.userFirstName, entry.userLastName]
@@ -40,6 +41,28 @@ export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
   }
   if (changes.content) details.push("Zmieniono treść");
   if (changes.location) details.push(`Lokalizacja: „${changes.location.from || "Nie podano"}” → „${changes.location.to || "Nie podano"}”`);
+  if (changes.assignee) details.push(`Odpowiedzialny: ${changes.assignee.from || "Nieprzypisane"} → ${changes.assignee.to || "Nieprzypisane"}`);
+  if (changes.dueAt) {
+    const showDue = (value: string | null) => {
+      if (!value) return "Bez terminu";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "Termin nieznany";
+      try {
+        const zone = changes.dueAt?.timezone || "UTC";
+        return `${new Intl.DateTimeFormat("pl-PL", { timeZone: zone, dateStyle: "short", timeStyle: "short" }).format(date)} (${zone})`;
+      } catch {
+        return date.toLocaleString("pl-PL");
+      }
+    };
+    details.push(`Termin: ${showDue(changes.dueAt.from)} → ${showDue(changes.dueAt.to)}`);
+  }
+  if (changes.priority) {
+    const label = (value: string | null) =>
+      value && value in WORK_PRIORITY_LABELS
+        ? WORK_PRIORITY_LABELS[value as keyof typeof WORK_PRIORITY_LABELS]
+        : "Brak";
+    details.push(`Priorytet: ${label(changes.priority.from)} → ${label(changes.priority.to)}`);
+  }
   if (changes.typedObject) details.push(`Pola obiektu: ${changes.typedObject.from || "Brak"} → ${changes.typedObject.to || "Brak"}`);
   if (changes.tags?.added.length) {
     details.push(`Dodano tagi: ${changes.tags.added.join(", ")}`);

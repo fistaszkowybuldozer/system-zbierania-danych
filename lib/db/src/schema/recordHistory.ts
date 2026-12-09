@@ -28,6 +28,9 @@ export type RecordChangeSet = {
   location?: { from: string; to: string };
   typedObject?: { from: string; to: string };
   tags?: { added: string[]; removed: string[] };
+  assignee?: { from: string | null; to: string | null };
+  dueAt?: { from: string | null; to: string | null; timezone?: string | null };
+  priority?: { from: string | null; to: string | null };
   workflowTransition?: {
     fromStatus: string | null;
     toStatus: string;

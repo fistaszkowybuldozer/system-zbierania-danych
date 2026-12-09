@@ -31,6 +31,7 @@ import { useColors } from "@/hooks/useColors";
 import { canEditRecords } from "@/lib/record-edit";
 import { formatHistoryDate } from "@/lib/record-history";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
+import { formatWorkDeadline, WORK_DEADLINE_LABELS, WORK_PRIORITY_LABELS } from "@/lib/work";
 
 const sourceLabels: Record<string, string> = {
   mobile: "Aplikacja mobilna",
@@ -155,6 +156,14 @@ export default function RecordDetailsScreen() {
           <Text style={{ color: colors.mutedForeground }}>Lokalizacja dokumentu</Text>
           <Text selectable testID="record-detail-location" style={{ color: colors.text }}>{record.location || "Nie podano"}</Text>
           <ObjectValues typedObject={record.typedObject} />
+          {(record.assigneeName || record.priority || record.dueAt) && (
+            <View style={{ marginTop: 16, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 8, gap: 5 }}>
+              <Text style={{ color: colors.text, fontWeight: "600" }}>Praca i termin</Text>
+              {!!record.assigneeName && <Text style={{ color: colors.mutedForeground }}>Odpowiedzialny: {record.assigneeName}{record.assigneeActive === false ? " (były członek)" : ""}</Text>}
+              {!!record.priority && <Text style={{ color: colors.primary }}>Priorytet: {WORK_PRIORITY_LABELS[record.priority]}</Text>}
+              {!!record.dueAt && <Text style={{ color: record.deadlineStatus === "overdue" ? colors.destructive : colors.mutedForeground }}>{record.deadlineStatus ? WORK_DEADLINE_LABELS[record.deadlineStatus] : "Termin"} · {formatWorkDeadline(record.dueAt, record.dueTimezone)}</Text>}
+            </View>
+          )}
 
           {record.hasSourceDocument && (
             <View style={styles.sourceSection} testID="record-source-document">

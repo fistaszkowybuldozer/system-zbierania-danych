@@ -51,6 +51,7 @@ import { RecordSourcePreview } from "@/components/record-source-preview";
 import { RecordAttachments } from "@/components/record-attachments";
 import { WorkflowPanel } from "@/components/workflow-panel";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
+import { WorkFieldsSection, type WorkFieldsValue } from "@/components/work-fields";
 
 function typedFromRecord(r: RecordWithTags, types: ObjectType[] | undefined): TypedDraft | null {
   const t = r.typedObject;
@@ -81,8 +82,14 @@ function RecordEditForm() {
   const savedDraft = useScopedDraft(`edit-record:${id}`, {
     title: "", content: "", location: "", selectedTagIds: [] as number[], expectedVersion: null as number | null,
     typed: null as TypedDraft | null,
+    workFields: { assigneeId: null, dueAt: null, dueTimezone: null, priority: null } as WorkFieldsValue,
   });
   const { title, content, location, selectedTagIds, expectedVersion } = savedDraft.draft;
+  const workFields = savedDraft.draft.workFields ?? {
+    assigneeId: null, dueAt: null, dueTimezone: null, priority: null,
+  };
+  const setWorkFields = (value: WorkFieldsValue) =>
+    savedDraft.setDraft((d) => ({ ...d, workFields: value }));
   const typed = isTypedDraft(savedDraft.draft.typed) ? savedDraft.draft.typed : null;
   const setTyped = (value: TypedDraft | null) => savedDraft.setDraft((d) => ({ ...d, typed: value }));
   const [showTypedErrors, setShowTypedErrors] = useState(false);
@@ -112,6 +119,12 @@ function RecordEditForm() {
         title: record.title, content: record.content, location: record.location ?? "",
         selectedTagIds: record.tags.map((t) => t.id), expectedVersion: record.version,
         typed: typedFromRecord(record, objectTypes.data),
+        workFields: {
+          assigneeId: record.assigneeId ?? null,
+          dueAt: record.dueAt ?? null,
+          dueTimezone: record.dueTimezone ?? null,
+          priority: record.priority ?? null,
+        },
       });
       setConflictRecord(null);
     }
@@ -182,6 +195,7 @@ function RecordEditForm() {
       id,
       data: {
         expectedVersion: version, title, content, location: location || null, tagIds: selectedTagIds,
+        ...workFields,
         ...(built.value ? { typedObject: built.value } : {}),
       },
     });
@@ -221,6 +235,12 @@ function RecordEditForm() {
     setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
     setExpectedVersion(conflictRecord.version);
     setTyped(typedFromRecord(conflictRecord, objectTypes.data));
+    setWorkFields({
+      assigneeId: conflictRecord.assigneeId ?? null,
+      dueAt: conflictRecord.dueAt ?? null,
+      dueTimezone: conflictRecord.dueTimezone ?? null,
+      priority: conflictRecord.priority ?? null,
+    });
     setShowTypedErrors(false);
     setConflictRecord(null);
   };
@@ -240,6 +260,7 @@ function RecordEditForm() {
           content,
           location: location || null,
           tagIds: selectedTagIds,
+          ...workFields,
           ...(built.value ? { typedObject: built.value } : {}),
         },
       });
@@ -537,6 +558,14 @@ function RecordEditForm() {
               <Textarea id="location" value={location} onChange={(e) => setStorageLocation(e.target.value)} maxLength={1000} placeholder="Np. archiwum, półka 2, teczka A lub folder na USB" />
               <p className="text-xs text-muted-foreground">Maks. 1000 znaków. Usuń opis, aby wyczyścić lokalizację. Nie otwiera plików.</p>
             </div>
+            <WorkFieldsSection
+              value={workFields}
+              onChange={setWorkFields}
+              recordId={id}
+              existingAssigneeName={record.assigneeName}
+              existingAssigneeActive={record.assigneeActive}
+              deadlineStatus={record.deadlineStatus}
+            />
             <div className="space-y-3">
               <Label>Tagi</Label>
               

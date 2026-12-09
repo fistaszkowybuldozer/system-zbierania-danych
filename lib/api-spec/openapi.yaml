@@ -228,6 +228,19 @@ paths:
     get:
       operationId: listCases
       tags: [records]
+      parameters:
+        - name: assigneeId
+          in: query
+          schema: { type: string }
+        - name: priority
+          in: query
+          schema: { $ref: "#/components/schemas/WorkPriority" }
+        - name: deadlineStatus
+          in: query
+          schema: { $ref: "#/components/schemas/DeadlineStatus" }
+        - name: includeArchived
+          in: query
+          schema: { type: boolean }
       responses:
         "200":
           description: Cases including archives; no hidden-document counters
@@ -1036,6 +1049,18 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: assigneeId
+          in: query
+          schema:
+            type: string
+        - name: priority
+          in: query
+          schema:
+            $ref: "#/components/schemas/WorkPriority"
+        - name: deadlineStatus
+          in: query
+          schema:
+            $ref: "#/components/schemas/DeadlineStatus"
         - name: limit
           in: query
           schema:
@@ -1352,6 +1377,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RecordHistoryResponse"
+
+  # ── Work Management (Assignments, Deadlines, Workload) ───────────────────────
+  /work/members:
+    get:
+      operationId: listAssignableMembers
+      tags: [records]
+      summary: List active workspace members eligible for assignment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: recordId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Eligible workspace members
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AssignableMember" }
+
+  /work/my-tasks:
+    get:
+      operationId: getMyTasks
+      tags: [records]
+      summary: List cases and records assigned to the current user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: entityType
+          in: query
+          schema: { type: string, enum: [all, record, case] }
+        - name: deadlineStatus
+          in: query
+          schema: { type: string, enum: [all, overdue, due_soon, upcoming, none, closed] }
+        - name: priority
+          in: query
+          schema: { $ref: "#/components/schemas/WorkPriority" }
+        - name: includeClosed
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Current user's assigned work items and summary counters
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyTasksResponse" }
+
+  /work/workload:
+    get:
+      operationId: getTeamWorkload
+      tags: [records]
+      summary: Coordinator overview of visible work items grouped by assignee and status
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: entityType
+          in: query
+          schema: { type: string, enum: [all, record, case] }
+        - name: priority
+          in: query
+          schema: { $ref: "#/components/schemas/WorkPriority" }
+        - name: includeClosed
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Workload breakdown respecting all workspace access rules
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamWorkloadResponse" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   # ── Notifications ────────────────────────────────────────────────────────────
   /notifications:
@@ -2167,6 +2264,158 @@ components:
         parentId: { type: [integer, "null"] }
         archived: { type: boolean }
         version: { type: integer }
+    WorkPriority:
+      type: string
+      enum: [low, normal, high, urgent]
+    DeadlineStatus:
+      type: string
+      enum: [none, upcoming, due_soon, overdue, closed]
+    WorkReminderRuleKey:
+      type: string
+      enum: [assigned, due_soon, overdue]
+    AssignableMember:
+      type: object
+      required: [userId, email, displayName, role]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        firstName: { type: [string, "null"] }
+        lastName: { type: [string, "null"] }
+        displayName: { type: string }
+        role: { type: string, enum: [administrator, operator] }
+    WorkTaskItem:
+      type: object
+      required:
+        - entityType
+        - entityId
+        - title
+        - assigneeActive
+        - deadlineStatus
+        - closed
+        - archived
+      properties:
+        entityType: { type: string, enum: [record, case] }
+        entityId: { type: integer }
+        title: { type: string }
+        subtitle: { type: [string, "null"] }
+        assigneeId: { type: [string, "null"] }
+        assigneeName: { type: [string, "null"] }
+        assigneeEmail: { type: [string, "null"] }
+        assigneeActive: { type: boolean }
+        dueAt: { type: [string, "null"], format: date-time }
+        dueTimezone: { type: [string, "null"] }
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
+        deadlineStatus: { $ref: "#/components/schemas/DeadlineStatus" }
+        closed: { type: boolean }
+        archived: { type: boolean }
+        workflowStatusKey: { type: [string, "null"] }
+        workflowStatusLabel: { type: [string, "null"] }
+        workflowStatusColor: { type: [string, "null"] }
+        updatedAt: { type: [string, "null"], format: date-time }
+    MyTasksSummary:
+      type: object
+      required: [total, overdue, dueSoon, upcoming, noDueDate, closed]
+      properties:
+        total: { type: integer }
+        overdue: { type: integer }
+        dueSoon: { type: integer }
+        upcoming: { type: integer }
+        noDueDate: { type: integer }
+        closed: { type: integer }
+    MyTasksResponse:
+      type: object
+      required: [summary, items]
+      properties:
+        summary: { $ref: "#/components/schemas/MyTasksSummary" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WorkTaskItem" }
+    WorkloadStatusCount:
+      type: object
+      required: [statusKey, statusLabel, count, overdue]
+      properties:
+        statusKey: { type: string }
+        statusLabel: { type: string }
+        count: { type: integer }
+        overdue: { type: integer }
+    WorkloadPriorityCounts:
+      type: object
+      required: [urgent, high, normal, low, none]
+      properties:
+        urgent: { type: integer }
+        high: { type: integer }
+        normal: { type: integer }
+        low: { type: integer }
+        none: { type: integer }
+    WorkloadAssigneeEntry:
+      type: object
+      required:
+        - assigneeId
+        - assigneeName
+        - active
+        - totalOpen
+        - overdue
+        - dueSoon
+        - upcoming
+        - noDueDate
+        - closed
+        - byStatus
+        - byPriority
+      properties:
+        assigneeId: { type: [string, "null"] }
+        assigneeName: { type: string }
+        assigneeEmail: { type: [string, "null"] }
+        active: { type: boolean }
+        totalOpen: { type: integer }
+        overdue: { type: integer }
+        dueSoon: { type: integer }
+        upcoming: { type: integer }
+        noDueDate: { type: integer }
+        closed: { type: integer }
+        byStatus:
+          type: array
+          items: { $ref: "#/components/schemas/WorkloadStatusCount" }
+        byPriority: { $ref: "#/components/schemas/WorkloadPriorityCounts" }
+    TeamWorkloadResponse:
+      type: object
+      required: [summary, byAssignee, byStatus]
+      properties:
+        summary:
+          type: object
+          required: [totalOpen, unassigned, overdue, dueSoon, closed]
+          properties:
+            totalOpen: { type: integer }
+            unassigned: { type: integer }
+            overdue: { type: integer }
+            dueSoon: { type: integer }
+            closed: { type: integer }
+        byAssignee:
+          type: array
+          items: { $ref: "#/components/schemas/WorkloadAssigneeEntry" }
+        byStatus:
+          type: array
+          items: { $ref: "#/components/schemas/WorkloadStatusCount" }
+    WorkReminder:
+      type: object
+      required: [id, entityType, entityId, entityTitle, ruleKey, message, createdAt]
+      properties:
+        id: { type: integer }
+        entityType: { type: string, enum: [record, case] }
+        entityId: { type: integer }
+        entityTitle: { type: string }
+        ruleKey: { $ref: "#/components/schemas/WorkReminderRuleKey" }
+        dueAt: { type: [string, "null"], format: date-time }
+        dueTimezone: { type: [string, "null"] }
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
+        workflowStatusLabel: { type: [string, "null"] }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
     CaseInput:
       type: object
       required: [subject, description, notes, folderId]
@@ -2176,6 +2425,13 @@ components:
         notes: { type: string, maxLength: 50000 }
         folderId: { type: [integer, "null"], minimum: 1 }
         typedObject: { $ref: "#/components/schemas/TypedObject" }
+        assigneeId: { type: [string, "null"] }
+        dueAt: { type: [string, "null"], format: date-time }
+        dueTimezone: { type: [string, "null"], maxLength: 100 }
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
     CaseUpdate:
       allOf:
         - { $ref: "#/components/schemas/CaseInput" }
@@ -2195,6 +2451,17 @@ components:
         folderId: { type: [integer, "null"] }
         archived: { type: boolean }
         version: { type: integer }
+        assigneeId: { type: [string, "null"] }
+        assigneeName: { type: [string, "null"] }
+        assigneeEmail: { type: [string, "null"] }
+        assigneeActive: { type: boolean }
+        dueAt: { type: [string, "null"], format: date-time }
+        dueTimezone: { type: [string, "null"] }
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
+        deadlineStatus: { $ref: "#/components/schemas/DeadlineStatus" }
         typedObject:
           anyOf:
             - { $ref: "#/components/schemas/TypedObject" }
@@ -2566,6 +2833,12 @@ components:
         to:
           type: string
           format: date
+        assigneeId:
+          type: string
+        priority:
+          $ref: "#/components/schemas/WorkPriority"
+        deadlineStatus:
+          $ref: "#/components/schemas/DeadlineStatus"
       additionalProperties: false
 
     RecordView:
@@ -2652,6 +2925,25 @@ components:
         createdBy:
           type: string
           nullable: true
+        assigneeId:
+          type: [string, "null"]
+        assigneeName:
+          type: [string, "null"]
+        assigneeEmail:
+          type: [string, "null"]
+        assigneeActive:
+          type: boolean
+        dueAt:
+          type: [string, "null"]
+          format: date-time
+        dueTimezone:
+          type: [string, "null"]
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
+        deadlineStatus:
+          $ref: "#/components/schemas/DeadlineStatus"
         createdAt:
           type: string
           format: date-time
@@ -2723,6 +3015,18 @@ components:
           type: string
           format: uuid
           description: ID returned by OCR for the source image to attach
+        assigneeId:
+          type: [string, "null"]
+        dueAt:
+          type: [string, "null"]
+          format: date-time
+        dueTimezone:
+          type: [string, "null"]
+          maxLength: 100
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
       required: [title]
 
     RecordImportPreviewRow:
@@ -2975,6 +3279,18 @@ components:
           type: array
           items:
             type: integer
+        assigneeId:
+          type: [string, "null"]
+        dueAt:
+          type: [string, "null"]
+          format: date-time
+        dueTimezone:
+          type: [string, "null"]
+          maxLength: 100
+        priority:
+          anyOf:
+            - { $ref: "#/components/schemas/WorkPriority" }
+            - { type: "null" }
       required: [expectedVersion]
       additionalProperties: false
 
@@ -3018,6 +3334,25 @@ components:
           $ref: "#/components/schemas/RecordHistoryFieldChange"
         tags:
           $ref: "#/components/schemas/RecordHistoryTagChange"
+        assignee:
+          type: object
+          properties:
+            from: { type: [string, "null"] }
+            to: { type: [string, "null"] }
+          required: [from, to]
+        dueAt:
+          type: object
+          properties:
+            from: { type: [string, "null"] }
+            to: { type: [string, "null"] }
+            timezone: { type: [string, "null"] }
+          required: [from, to]
+        priority:
+          type: object
+          properties:
+            from: { type: [string, "null"] }
+            to: { type: [string, "null"] }
+          required: [from, to]
         workflowTransition:
           type: object
           properties:
@@ -3168,6 +3503,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RecordHistoryEntry"
+        reminders:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkReminder"
         unreadCount:
           type: integer
         readThrough:
@@ -3185,12 +3524,22 @@ components:
           type: boolean
         deleted:
           type: boolean
+        assigned:
+          type: boolean
+        dueSoon:
+          type: boolean
+        overdue:
+          type: boolean
+        reminderLeadHours:
+          type: integer
+          minimum: 1
+          maximum: 168
         tagIds:
           type: array
           items:
             type: integer
             minimum: 1
-      required: [created, updated, deleted, tagIds]
+      required: [created, updated, deleted, assigned, dueSoon, overdue, reminderLeadHours, tagIds]
 
     NotificationPreferencesUpdate:
       type: object
@@ -3202,6 +3551,16 @@ components:
           type: boolean
         deleted:
           type: boolean
+        assigned:
+          type: boolean
+        dueSoon:
+          type: boolean
+        overdue:
+          type: boolean
+        reminderLeadHours:
+          type: integer
+          minimum: 1
+          maximum: 168
         tagIds:
           type: array
           uniqueItems: true

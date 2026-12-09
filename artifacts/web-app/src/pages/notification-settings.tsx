@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   getGetNotificationPreferencesQueryKey,
   getListNotificationsQueryKey,
@@ -13,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 
 const preferenceOptions: {
-  key: "created" | "updated" | "deleted";
+  key: "created" | "updated" | "deleted" | "assigned" | "dueSoon" | "overdue";
   title: string;
   description: string;
 }[] = [
@@ -31,6 +33,21 @@ const preferenceOptions: {
     key: "deleted",
     title: "Usunięty rekord",
     description: "Gdy ktoś usunie rekord.",
+  },
+  {
+    key: "assigned",
+    title: "Przypisane zadanie",
+    description: "Gdy przypisano Ci sprawę lub rekord.",
+  },
+  {
+    key: "dueSoon",
+    title: "Zbliżający się termin",
+    description: "Gdy termin Twojego zadania jest blisko.",
+  },
+  {
+    key: "overdue",
+    title: "Zaległe zadanie",
+    description: "Gdy przypisane zadanie przekroczy termin.",
   },
 ];
 
@@ -52,9 +69,10 @@ export default function NotificationSettings() {
   });
   const updatePreferences = useUpdateNotificationPreferences();
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [leadHoursDraft, setLeadHoursDraft] = useState<number | null>(null);
 
   const changePreference = async (
-    key: "created" | "updated" | "deleted",
+    key: "created" | "updated" | "deleted" | "assigned" | "dueSoon" | "overdue",
     checked: boolean,
   ) => {
     setSaveError(null);
@@ -91,6 +109,18 @@ export default function NotificationSettings() {
           queryKey: getListNotificationsQueryKey(),
         }),
       ]);
+    } catch {
+      setSaveError("Nie udało się zapisać ustawienia. Spróbuj ponownie.");
+    }
+  };
+
+  const saveLeadHours = async () => {
+    if (leadHoursDraft === null || !Number.isInteger(leadHoursDraft) || leadHoursDraft < 1 || leadHoursDraft > 168) return;
+    setSaveError(null);
+    try {
+      await updatePreferences.mutateAsync({ data: { reminderLeadHours: leadHoursDraft } });
+      setLeadHoursDraft(null);
+      await queryClient.invalidateQueries({ queryKey: getGetNotificationPreferencesQueryKey() });
     } catch {
       setSaveError("Nie udało się zapisać ustawienia. Spróbuj ponownie.");
     }
@@ -190,6 +220,37 @@ export default function NotificationSettings() {
           )}
         </div>
       </section>
+
+      {preferences && (
+        <section className="space-y-3 rounded-lg border bg-background p-4">
+          <div>
+            <h2 className="text-base font-semibold">Przypomnienia o zadaniach</h2>
+            <p className="text-sm text-muted-foreground">
+              Powiadomienia są widoczne w aplikacji; alert push zależy od konfiguracji urządzenia.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_10rem] sm:items-end">
+            <div>
+              <Label htmlFor="reminder-lead-hours">Przypomnij przed terminem</Label>
+              <p className="text-xs text-muted-foreground">Liczba godzin przed terminem zadania.</p>
+            </div>
+            <Input
+              id="reminder-lead-hours"
+              type="number"
+              min={1}
+              max={168}
+              value={leadHoursDraft ?? preferences.reminderLeadHours}
+              disabled={updatePreferences.isPending}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                setLeadHoursDraft(Number.isFinite(value) ? value : null);
+              }}
+              onBlur={() => void saveLeadHours()}
+              data-testid="input-reminder-lead-hours"
+            />
+          </div>
+        </section>
+      )}
 
       {updatePreferences.isPending && (
         <p role="status" className="text-sm text-muted-foreground">

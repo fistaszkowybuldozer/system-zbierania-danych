@@ -359,6 +359,15 @@ export const GetFolderImpactResponse = zod.object({
   message: zod.string(),
 });
 
+export const ListCasesQueryParams = zod.object({
+  assigneeId: zod.coerce.string().optional(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  includeArchived: zod.coerce.boolean().optional(),
+});
+
 export const ListCasesResponseItem = zod.object({
   id: zod.number(),
   subject: zod.string(),
@@ -367,6 +376,18 @@ export const ListCasesResponseItem = zod.object({
   folderId: zod.number().nullable(),
   archived: zod.boolean(),
   version: zod.number(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
   typedObject: zod.union([
     zod.object({
       typeId: zod.number().min(1),
@@ -427,6 +448,8 @@ export const createCaseBodyDescriptionMax = 50000;
 
 export const createCaseBodyNotesMax = 50000;
 
+export const createCaseBodyDueTimezoneMax = 100;
+
 export const CreateCaseBody = zod.object({
   subject: zod.string().min(1).max(createCaseBodySubjectMax),
   description: zod.string().max(createCaseBodyDescriptionMax),
@@ -447,6 +470,12 @@ export const CreateCaseBody = zod.object({
       ),
     })
     .optional(),
+  assigneeId: zod.string().nullish(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().max(createCaseBodyDueTimezoneMax).nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
 });
 
 export const GetCaseParams = zod.object({
@@ -462,6 +491,18 @@ export const GetCaseResponse = zod.object({
     folderId: zod.number().nullable(),
     archived: zod.boolean(),
     version: zod.number(),
+    assigneeId: zod.string().nullish(),
+    assigneeName: zod.string().nullish(),
+    assigneeEmail: zod.string().nullish(),
+    assigneeActive: zod.boolean().optional(),
+    dueAt: zod.coerce.date().nullish(),
+    dueTimezone: zod.string().nullish(),
+    priority: zod
+      .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+      .optional(),
+    deadlineStatus: zod
+      .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+      .optional(),
     typedObject: zod.union([
       zod.object({
         typeId: zod.number().min(1),
@@ -534,6 +575,8 @@ export const updateCaseBodyOneDescriptionMax = 50000;
 
 export const updateCaseBodyOneNotesMax = 50000;
 
+export const updateCaseBodyOneDueTimezoneMax = 100;
+
 export const UpdateCaseBody = zod
   .object({
     subject: zod.string().min(1).max(updateCaseBodyOneSubjectMax),
@@ -555,6 +598,12 @@ export const UpdateCaseBody = zod
         ),
       })
       .optional(),
+    assigneeId: zod.string().nullish(),
+    dueAt: zod.coerce.date().nullish(),
+    dueTimezone: zod.string().max(updateCaseBodyOneDueTimezoneMax).nullish(),
+    priority: zod
+      .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+      .optional(),
   })
   .and(
     zod.object({
@@ -571,6 +620,18 @@ export const UpdateCaseResponse = zod.object({
   folderId: zod.number().nullable(),
   archived: zod.boolean(),
   version: zod.number(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
   typedObject: zod.union([
     zod.object({
       typeId: zod.number().min(1),
@@ -686,6 +747,18 @@ export const ListRecordCasesResponseItem = zod.object({
   folderId: zod.number().nullable(),
   archived: zod.boolean(),
   version: zod.number(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
   typedObject: zod.union([
     zod.object({
       typeId: zod.number().min(1),
@@ -2738,6 +2811,11 @@ export const ListRecordsQueryParams = zod.object({
   source: zod.enum(["web_form", "mobile", "api"]).optional(),
   from: zod.date().optional(),
   to: zod.date().optional(),
+  assigneeId: zod.coerce.string().optional(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
   limit: zod.coerce.number().default(listRecordsQueryLimitDefault),
   offset: zod.coerce.number().default(listRecordsQueryOffsetDefault),
 });
@@ -2812,6 +2890,18 @@ export const ListRecordsResponse = zod.object({
         ),
       source: zod.enum(["web_form", "mobile", "api"]),
       createdBy: zod.string().nullish(),
+      assigneeId: zod.string().nullish(),
+      assigneeName: zod.string().nullish(),
+      assigneeEmail: zod.string().nullish(),
+      assigneeActive: zod.boolean().optional(),
+      dueAt: zod.coerce.date().nullish(),
+      dueTimezone: zod.string().nullish(),
+      priority: zod
+        .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+        .optional(),
+      deadlineStatus: zod
+        .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+        .optional(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
       version: zod.number(),
@@ -2842,6 +2932,8 @@ export const CreateRecordHeader = zod.object({
 });
 
 export const createRecordBodyLocationMax = 1000;
+
+export const createRecordBodyDueTimezoneMax = 100;
 
 export const CreateRecordBody = zod.object({
   typedObject: zod
@@ -2875,6 +2967,12 @@ export const CreateRecordBody = zod.object({
     .uuid()
     .optional()
     .describe("ID returned by OCR for the source image to attach"),
+  assigneeId: zod.string().nullish(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().max(createRecordBodyDueTimezoneMax).nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
 });
 
 /**
@@ -3026,6 +3124,11 @@ export const BulkChangeRecordTagBody = zod.object({
         tagId: zod.number().min(1).optional(),
         from: zod.coerce.date().optional(),
         to: zod.coerce.date().optional(),
+        assigneeId: zod.string().optional(),
+        priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+        deadlineStatus: zod
+          .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+          .optional(),
       }),
       excludedRecordIds: zod
         .array(
@@ -3186,6 +3289,18 @@ export const GetRecordResponse = zod.object({
     ),
   source: zod.enum(["web_form", "mobile", "api"]),
   createdBy: zod.string().nullish(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
   version: zod.number(),
@@ -3207,6 +3322,8 @@ export const UpdateRecordParams = zod.object({
 });
 
 export const updateRecordBodyLocationMax = 1000;
+
+export const updateRecordBodyDueTimezoneMax = 100;
 
 export const UpdateRecordBody = zod.object({
   typedObject: zod
@@ -3236,6 +3353,12 @@ export const UpdateRecordBody = zod.object({
       "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
     ),
   tagIds: zod.array(zod.number()).optional(),
+  assigneeId: zod.string().nullish(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().max(updateRecordBodyDueTimezoneMax).nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
 });
 
 export const updateRecordResponseLocationMax = 1000;
@@ -3306,6 +3429,18 @@ export const UpdateRecordResponse = zod.object({
     ),
   source: zod.enum(["web_form", "mobile", "api"]),
   createdBy: zod.string().nullish(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
   version: zod.number(),
@@ -3383,6 +3518,25 @@ export const GetRecordHistoryResponse = zod.object({
               removed: zod.array(zod.string()),
             })
             .optional(),
+          assignee: zod
+            .object({
+              from: zod.string().nullable(),
+              to: zod.string().nullable(),
+            })
+            .optional(),
+          dueAt: zod
+            .object({
+              from: zod.string().nullable(),
+              to: zod.string().nullable(),
+              timezone: zod.string().nullish(),
+            })
+            .optional(),
+          priority: zod
+            .object({
+              from: zod.string().nullable(),
+              to: zod.string().nullable(),
+            })
+            .optional(),
           workflowTransition: zod
             .object({
               fromStatus: zod.string().nullish(),
@@ -3403,6 +3557,135 @@ export const GetRecordHistoryResponse = zod.object({
       userEmail: zod.string().nullable(),
       userFirstName: zod.string().nullable(),
       userLastName: zod.string().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary List active workspace members eligible for assignment
+ */
+
+export const ListAssignableMembersQueryParams = zod.object({
+  recordId: zod.coerce.number().min(1).optional(),
+});
+
+export const ListAssignableMembersResponseItem = zod.object({
+  userId: zod.string(),
+  email: zod.string(),
+  firstName: zod.string().nullish(),
+  lastName: zod.string().nullish(),
+  displayName: zod.string(),
+  role: zod.enum(["administrator", "operator"]),
+});
+export const ListAssignableMembersResponse = zod.array(
+  ListAssignableMembersResponseItem,
+);
+
+/**
+ * @summary List cases and records assigned to the current user
+ */
+export const GetMyTasksQueryParams = zod.object({
+  entityType: zod.enum(["all", "record", "case"]).optional(),
+  deadlineStatus: zod
+    .enum(["all", "overdue", "due_soon", "upcoming", "none", "closed"])
+    .optional(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+  includeClosed: zod.coerce.boolean().optional(),
+});
+
+export const GetMyTasksResponse = zod.object({
+  summary: zod.object({
+    total: zod.number(),
+    overdue: zod.number(),
+    dueSoon: zod.number(),
+    upcoming: zod.number(),
+    noDueDate: zod.number(),
+    closed: zod.number(),
+  }),
+  items: zod.array(
+    zod.object({
+      entityType: zod.enum(["record", "case"]),
+      entityId: zod.number(),
+      title: zod.string(),
+      subtitle: zod.string().nullish(),
+      assigneeId: zod.string().nullish(),
+      assigneeName: zod.string().nullish(),
+      assigneeEmail: zod.string().nullish(),
+      assigneeActive: zod.boolean(),
+      dueAt: zod.coerce.date().nullish(),
+      dueTimezone: zod.string().nullish(),
+      priority: zod
+        .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+        .optional(),
+      deadlineStatus: zod.enum([
+        "none",
+        "upcoming",
+        "due_soon",
+        "overdue",
+        "closed",
+      ]),
+      closed: zod.boolean(),
+      archived: zod.boolean(),
+      workflowStatusKey: zod.string().nullish(),
+      workflowStatusLabel: zod.string().nullish(),
+      workflowStatusColor: zod.string().nullish(),
+      updatedAt: zod.coerce.date().nullish(),
+    }),
+  ),
+});
+
+/**
+ * @summary Coordinator overview of visible work items grouped by assignee and status
+ */
+export const GetTeamWorkloadQueryParams = zod.object({
+  entityType: zod.enum(["all", "record", "case"]).optional(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+  includeClosed: zod.coerce.boolean().optional(),
+});
+
+export const GetTeamWorkloadResponse = zod.object({
+  summary: zod.object({
+    totalOpen: zod.number(),
+    unassigned: zod.number(),
+    overdue: zod.number(),
+    dueSoon: zod.number(),
+    closed: zod.number(),
+  }),
+  byAssignee: zod.array(
+    zod.object({
+      assigneeId: zod.string().nullable(),
+      assigneeName: zod.string(),
+      assigneeEmail: zod.string().nullish(),
+      active: zod.boolean(),
+      totalOpen: zod.number(),
+      overdue: zod.number(),
+      dueSoon: zod.number(),
+      upcoming: zod.number(),
+      noDueDate: zod.number(),
+      closed: zod.number(),
+      byStatus: zod.array(
+        zod.object({
+          statusKey: zod.string(),
+          statusLabel: zod.string(),
+          count: zod.number(),
+          overdue: zod.number(),
+        }),
+      ),
+      byPriority: zod.object({
+        urgent: zod.number(),
+        high: zod.number(),
+        normal: zod.number(),
+        low: zod.number(),
+        none: zod.number(),
+      }),
+    }),
+  ),
+  byStatus: zod.array(
+    zod.object({
+      statusKey: zod.string(),
+      statusLabel: zod.string(),
+      count: zod.number(),
+      overdue: zod.number(),
     }),
   ),
 });
@@ -3449,6 +3732,25 @@ export const ListNotificationsResponse = zod.object({
               removed: zod.array(zod.string()),
             })
             .optional(),
+          assignee: zod
+            .object({
+              from: zod.string().nullable(),
+              to: zod.string().nullable(),
+            })
+            .optional(),
+          dueAt: zod
+            .object({
+              from: zod.string().nullable(),
+              to: zod.string().nullable(),
+              timezone: zod.string().nullish(),
+            })
+            .optional(),
+          priority: zod
+            .object({
+              from: zod.string().nullable(),
+              to: zod.string().nullable(),
+            })
+            .optional(),
           workflowTransition: zod
             .object({
               fromStatus: zod.string().nullish(),
@@ -3471,6 +3773,25 @@ export const ListNotificationsResponse = zod.object({
       userLastName: zod.string().nullable(),
     }),
   ),
+  reminders: zod
+    .array(
+      zod.object({
+        id: zod.number(),
+        entityType: zod.enum(["record", "case"]),
+        entityId: zod.number(),
+        entityTitle: zod.string(),
+        ruleKey: zod.enum(["assigned", "due_soon", "overdue"]),
+        dueAt: zod.coerce.date().nullish(),
+        dueTimezone: zod.string().nullish(),
+        priority: zod
+          .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+          .optional(),
+        workflowStatusLabel: zod.string().nullish(),
+        message: zod.string(),
+        createdAt: zod.coerce.date(),
+      }),
+    )
+    .optional(),
   unreadCount: zod.number(),
   readThrough: zod.coerce
     .date()
@@ -3482,29 +3803,55 @@ export const ListNotificationsResponse = zod.object({
 /**
  * @summary Get the authenticated user's notification preferences
  */
+export const getNotificationPreferencesResponseReminderLeadHoursMax = 168;
 
 export const GetNotificationPreferencesResponse = zod.object({
   created: zod.boolean(),
   updated: zod.boolean(),
   deleted: zod.boolean(),
+  assigned: zod.boolean(),
+  dueSoon: zod.boolean(),
+  overdue: zod.boolean(),
+  reminderLeadHours: zod
+    .number()
+    .min(1)
+    .max(getNotificationPreferencesResponseReminderLeadHoursMax),
   tagIds: zod.array(zod.number().min(1)),
 });
 
 /**
  * @summary Update the authenticated user's notification preferences
  */
+export const updateNotificationPreferencesBodyReminderLeadHoursMax = 168;
 
 export const UpdateNotificationPreferencesBody = zod.object({
   created: zod.boolean().optional(),
   updated: zod.boolean().optional(),
   deleted: zod.boolean().optional(),
+  assigned: zod.boolean().optional(),
+  dueSoon: zod.boolean().optional(),
+  overdue: zod.boolean().optional(),
+  reminderLeadHours: zod
+    .number()
+    .min(1)
+    .max(updateNotificationPreferencesBodyReminderLeadHoursMax)
+    .optional(),
   tagIds: zod.array(zod.number().min(1)).optional(),
 });
+
+export const updateNotificationPreferencesResponseReminderLeadHoursMax = 168;
 
 export const UpdateNotificationPreferencesResponse = zod.object({
   created: zod.boolean(),
   updated: zod.boolean(),
   deleted: zod.boolean(),
+  assigned: zod.boolean(),
+  dueSoon: zod.boolean(),
+  overdue: zod.boolean(),
+  reminderLeadHours: zod
+    .number()
+    .min(1)
+    .max(updateNotificationPreferencesResponseReminderLeadHoursMax),
   tagIds: zod.array(zod.number().min(1)),
 });
 
@@ -3997,6 +4344,11 @@ export const ListRecordViewsResponseItem = zod.object({
     tagId: zod.number().min(1).optional(),
     from: zod.coerce.date().optional(),
     to: zod.coerce.date().optional(),
+    assigneeId: zod.string().optional(),
+    priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+    deadlineStatus: zod
+      .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+      .optional(),
   }),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -4015,6 +4367,11 @@ export const CreateRecordViewBody = zod.object({
     tagId: zod.number().min(1).optional(),
     from: zod.coerce.date().optional(),
     to: zod.coerce.date().optional(),
+    assigneeId: zod.string().optional(),
+    priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+    deadlineStatus: zod
+      .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+      .optional(),
   }),
 });
 
@@ -4035,6 +4392,11 @@ export const UpdateRecordViewBody = zod.object({
       tagId: zod.number().min(1).optional(),
       from: zod.coerce.date().optional(),
       to: zod.coerce.date().optional(),
+      assigneeId: zod.string().optional(),
+      priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+      deadlineStatus: zod
+        .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+        .optional(),
     })
     .optional(),
 });
@@ -4048,6 +4410,11 @@ export const UpdateRecordViewResponse = zod.object({
     tagId: zod.number().min(1).optional(),
     from: zod.coerce.date().optional(),
     to: zod.coerce.date().optional(),
+    assigneeId: zod.string().optional(),
+    priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+    deadlineStatus: zod
+      .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+      .optional(),
   }),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),

@@ -2,6 +2,17 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, workspaceContext, foldersTable, casesTable, caseLinksTable, recordsTable, organizationHistoryTable } from "@workspace/db";
 import { validateTypedObject } from "./object-forms";
 import { initializeWorkflowForNewEntity } from "./workflows";
+import {
+  computeDeadlineStatus,
+  getActiveWorkspaceId,
+  isWorkItemClosed,
+  normalizeWorkFields,
+  recordAssignmentReminder,
+  resolveAssigneeLookup,
+  validateAssigneeEligibility,
+  WorkValidationError,
+} from "./work-management";
+import { dispatchWorkReminderPush } from "./work-reminders";
 import type { z } from "zod";
 import type { CreateCaseBody, UpdateCaseBody, CreateFolderBody, UpdateFolderBody } from "@workspace/api-zod";
 type CaseInput = z.infer<typeof CreateCaseBody>;
@@ -63,6 +74,33 @@ export async function saveFolder(tx: Tx, input: FolderInput | FolderUpdate, id?:
   await audit(tx, "folder", row.id, old ? "updated" : "created", { before: old ?? null, after: row });
   return row;
 }
+export async function enrichCases<T extends typeof casesTable.$inferSelect>(
+  executor: Pick<typeof db, "select">,
+  rows: T[],
+) {
+  const workspaceId = getActiveWorkspaceId();
+  const lookup = await resolveAssigneeLookup(
+    executor,
+    workspaceId,
+    rows.map((r) => r.assigneeId),
+  );
+  const now = new Date();
+  return rows.map((row) => {
+    const meta = row.assigneeId ? lookup.get(row.assigneeId) : undefined;
+    const closed = isWorkItemClosed(row);
+    return {
+      ...row,
+      assigneeName: meta?.displayName ?? null,
+      assigneeEmail: meta?.email ?? null,
+      assigneeActive: row.assigneeId ? (meta?.active ?? false) : true,
+      dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+      dueTimezone: row.dueTimezone ?? null,
+      priority: row.priority ?? null,
+      deadlineStatus: computeDeadlineStatus(row.dueAt, closed, now),
+    };
+  });
+}
+
 export async function saveCase(tx: Tx, input: CaseInput | CaseUpdate, id?: number) {
   const old = id === undefined ? undefined : await caseRow(tx, id);
   if (old) version(old.version, (input as CaseUpdate).expectedVersion);
@@ -70,9 +108,57 @@ export async function saveCase(tx: Tx, input: CaseInput | CaseUpdate, id?: numbe
   if (!old || old.folderId !== input.folderId || (old.archived && !(input as CaseUpdate).archived))
     await destination(tx, input.folderId);
   if (input.typedObject) await validateTypedObject(tx, input.typedObject, old?.typedObject);
-  const values = { subject: input.subject.trim(), description: input.description, notes: input.notes,
-    folderId: input.folderId, typedObject: input.typedObject ?? old?.typedObject ?? null,
-    ...(old ? { archived: (input as CaseUpdate).archived, version: old.version + 1 } : {}) };
+
+  let normalizedWork;
+  try {
+    normalizedWork = normalizeWorkFields({
+      assigneeId: input.assigneeId,
+      dueAt: input.dueAt,
+      dueTimezone: input.dueTimezone,
+      priority: input.priority,
+    });
+  } catch (err) {
+    if (err instanceof WorkValidationError) fail(err.status, err.message);
+    throw err;
+  }
+
+  const workspaceId = getActiveWorkspaceId();
+  const nextAssigneeId =
+    normalizedWork.assigneeId !== undefined
+      ? normalizedWork.assigneeId
+      : (old?.assigneeId ?? null);
+  try {
+    await validateAssigneeEligibility(tx, workspaceId, nextAssigneeId, {
+      previousAssigneeId: old?.assigneeId ?? null,
+    });
+  } catch (err) {
+    if (err instanceof WorkValidationError) fail(err.status, err.message);
+    throw err;
+  }
+
+  const nextDueAt =
+    normalizedWork.dueAt !== undefined ? normalizedWork.dueAt : (old?.dueAt ?? null);
+  const nextDueTimezone =
+    nextDueAt === null
+      ? null
+      : normalizedWork.dueTimezone !== undefined
+        ? normalizedWork.dueTimezone
+        : (old?.dueTimezone ?? "UTC");
+  const nextPriority =
+    normalizedWork.priority !== undefined ? normalizedWork.priority : (old?.priority ?? null);
+
+  const values = {
+    subject: input.subject.trim(),
+    description: input.description,
+    notes: input.notes,
+    folderId: input.folderId,
+    typedObject: input.typedObject ?? old?.typedObject ?? null,
+    assigneeId: nextAssigneeId,
+    dueAt: nextDueAt,
+    dueTimezone: nextDueTimezone,
+    priority: nextPriority,
+    ...(old ? { archived: (input as CaseUpdate).archived, version: old.version + 1 } : {}),
+  };
   const [insertedOrUpdated] = old
     ? await tx.update(casesTable).set(values).where(eq(casesTable.id, id!)).returning()
     : await tx.insert(casesTable).values(values).returning();
@@ -96,7 +182,34 @@ export async function saveCase(tx: Tx, input: CaseInput | CaseUpdate, id?: numbe
     }
   }
   await audit(tx, "case", row.id, old ? "updated" : "created", { before: old ?? null, after: row });
-  return row;
+
+  if (row.assigneeId && row.assigneeId !== old?.assigneeId && !isWorkItemClosed(row)) {
+    const reminder = await recordAssignmentReminder(tx, {
+      workspaceId,
+      entityType: "case",
+      entityId: row.id,
+      entityTitle: row.subject,
+      entityVersion: row.version,
+      recipientUserId: row.assigneeId,
+      actorUserId: workspaceContext.getStore()?.userId,
+      dueAt: row.dueAt,
+      dueTimezone: row.dueTimezone,
+      priority: row.priority,
+      workflowStatusLabel: row.workflowState?.statusLabel ?? null,
+    });
+    if (reminder) {
+      dispatchWorkReminderPush({
+        ...reminder,
+        entityType: "case",
+        entityId: row.id,
+        entityTitle: row.subject,
+        ruleKey: "assigned",
+      });
+    }
+  }
+
+  const [enriched] = await enrichCases(tx, [row]);
+  return enriched;
 }
 export async function visibleLinks(tx: Tx, id: number) {
   const rows = await tx.select({ recordId: recordsTable.id, title: recordsTable.title,

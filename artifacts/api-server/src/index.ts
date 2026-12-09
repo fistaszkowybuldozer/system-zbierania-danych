@@ -5,6 +5,7 @@ import { startSourceAttachmentCleanup } from "./lib/sourceAttachmentStorage";
 import { startOcrJobWorker } from "./lib/ocrJobWorker";
 import { startBulkTagJobWorker } from "./lib/bulkTagJobWorker";
 import { startDocumentCleanup } from "./lib/document-cleanup";
+import { startWorkReminderWorker } from "./lib/work-reminders";
 
 const rawPort = process.env["PORT"];
 
@@ -26,6 +27,7 @@ bootstrap()
     startDocumentCleanup();
     startOcrJobWorker();
     startBulkTagJobWorker();
+    startWorkReminderWorker();
     app.listen(port, (err) => {
       if (err) {
         logger.error({ err }, "Error listening on port");

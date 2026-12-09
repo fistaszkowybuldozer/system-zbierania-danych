@@ -22,6 +22,8 @@ export const recordSourceEnum = pgEnum("record_source", [
   "api",
 ]);
 
+export type WorkPriority = "low" | "normal" | "high" | "urgent";
+
 export const recordsTable = pgTable("records", {
   id: serial("id").primaryKey(),
   workspaceId: workspaceColumn(),
@@ -30,6 +32,10 @@ export const recordsTable = pgTable("records", {
   location: varchar("location", { length: 1000 }),
   source: recordSourceEnum("source").notNull().default("web_form"),
   createdBy: text("created_by").references(() => usersTable.id),
+  assigneeId: text("assignee_id").references(() => usersTable.id, { onDelete: "set null" }),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  dueTimezone: text("due_timezone"),
+  priority: text("priority").$type<WorkPriority>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

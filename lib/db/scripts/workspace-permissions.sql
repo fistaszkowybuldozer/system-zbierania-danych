@@ -6,9 +6,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   record_source_attachments, document_versions, entity_history, report_definitions, record_views,
   ocr_jobs, bulk_tag_jobs, bulk_tag_job_records, push_devices,
   object_types, object_type_versions, folders, cases, case_links, organization_history,
-  approval_workflows, approval_workflow_versions, workflow_transitions_history TO workspace_runtime;
+  approval_workflows, approval_workflow_versions, workflow_transitions_history,
+  work_reminders TO workspace_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO workspace_runtime;
 GRANT SELECT ON users, roles, workspaces, workspace_members, workspace_groups, workspace_access_rules TO workspace_runtime;
 GRANT UPDATE (notifications_read_at, notifications_on_created, notifications_on_updated,
-  notifications_on_deleted, notifications_tag_ids) ON workspace_members TO workspace_runtime;
+  notifications_on_deleted, notifications_on_assigned, notifications_on_due_soon,
+  notifications_on_overdue, reminder_lead_hours, notifications_tag_ids) ON workspace_members TO workspace_runtime;
 GRANT UPDATE (expo_push_token) ON users TO workspace_runtime;

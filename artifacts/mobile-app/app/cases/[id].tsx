@@ -24,6 +24,7 @@ import { WorkflowPanel } from "@/components/WorkflowPanel";
 import { useColors } from "@/hooks/useColors";
 import { apiMessage, apiStatus, folderDestinations, folderPath, nextTemplateDescription } from "@/lib/cases";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
+import { WorkFieldsEditor, type MobileWorkFields } from "@/components/WorkFieldsEditor";
 
 export default function CaseScreen() {
   const { id, folderId } = useLocalSearchParams<{ id: string; folderId?: string }>();
@@ -75,6 +76,12 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
   const [description, setDescription] = useState(c?.description ?? "");
   const [notes, setNotes] = useState(c?.notes ?? "");
   const [folderId, setFolderId] = useState<number | null>(c ? c.folderId : initialFolderId);
+  const [workFields, setWorkFields] = useState<MobileWorkFields>({
+    assigneeId: c?.assigneeId ?? null,
+    dueAt: c?.dueAt ?? null,
+    dueTimezone: c?.dueTimezone ?? null,
+    priority: c?.priority ?? null,
+  });
   const [form, setForm] = useState<ObjectFormDraft>(c?.typedObject ? { typedObject: c.typedObject, formDefinition: null } : emptyObjectForm);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -89,12 +96,28 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
   const baseCase = useRef(c);
   const [outdated, setOutdated] = useState(false);
   const b = baseCase.current;
-  const dirty = !!b && (subject !== b.subject || description !== b.description || notes !== b.notes || folderId !== b.folderId || JSON.stringify(form.typedObject?.values ?? null) !== JSON.stringify(b.typedObject?.values ?? null));
+  const dirty = !!b && (
+    subject !== b.subject ||
+    description !== b.description ||
+    notes !== b.notes ||
+    folderId !== b.folderId ||
+    JSON.stringify(form.typedObject?.values ?? null) !== JSON.stringify(b.typedObject?.values ?? null) ||
+    workFields.assigneeId !== (b.assigneeId ?? null) ||
+    workFields.dueAt !== (b.dueAt ?? null) ||
+    workFields.dueTimezone !== (b.dueTimezone ?? null) ||
+    workFields.priority !== (b.priority ?? null)
+  );
   const loadFresh = () => {
     if (!c) return;
     baseCase.current = c;
     setSubject(c.subject); setDescription(c.description); setNotes(c.notes); setFolderId(c.folderId);
     setForm(c.typedObject ? { typedObject: c.typedObject, formDefinition: null } : emptyObjectForm);
+    setWorkFields({
+      assigneeId: c.assigneeId ?? null,
+      dueAt: c.dueAt ?? null,
+      dueTimezone: c.dueTimezone ?? null,
+      priority: c.priority ?? null,
+    });
     setOutdated(false); setError(null);
   };
   useEffect(() => {
@@ -137,14 +160,14 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
         ? { ...form.typedObject, values: validateValues(form.formDefinition, Object.fromEntries(form.formDefinition.fields.map((f) => [f.key, form.typedObject!.values[f.key] ?? null]))) }
         : form.typedObject;
     } catch (e) { return setError(e instanceof Error ? e.message : "Popraw pola formularza."); }
-    const base = { subject: subject.trim(), description, notes, folderId, ...(typedObject ? { typedObject } : {}) };
+    const base = { subject: subject.trim(), description, notes, folderId, ...workFields, ...(typedObject ? { typedObject } : {}) };
     if (!c) return create.mutate({ data: base }, { onSuccess: (created) => { invalidate(); router.replace({ pathname: "/cases/[id]", params: { id: String(created.id) } }); }, onError: fail });
     update.mutate({ id: c.id, data: { ...base, archived: c.archived, expectedVersion: baseCase.current?.version ?? c.version } }, { onSuccess: (updated) => { baseCase.current = updated; invalidate(recordIds); setNotice("Zapisano sprawę."); }, onError: fail });
   };
 
   const setArchived = (archived: boolean, version: number) => {
     if (!c) return;
-    update.mutate({ id: c.id, data: { subject: c.subject, description: c.description, notes: c.notes, folderId: c.folderId, ...(c.typedObject ? { typedObject: c.typedObject } : {}), archived, expectedVersion: version } }, {
+    update.mutate({ id: c.id, data: { subject: c.subject, description: c.description, notes: c.notes, folderId: c.folderId, assigneeId: c.assigneeId ?? null, dueAt: c.dueAt ?? null, dueTimezone: c.dueTimezone ?? null, priority: c.priority ?? null, ...(c.typedObject ? { typedObject: c.typedObject } : {}), archived, expectedVersion: version } }, {
       onSuccess: () => { invalidate(recordIds); setImpact(null); setNotice(archived ? "Zarchiwizowano sprawę." : "Przywrócono sprawę."); },
       onError: (e) => { invalidate(recordIds); if (impact) setImpactError(apiMessage(e)); else fail(e); },
     });
@@ -208,6 +231,14 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
       {blocked && <Text style={{ color: colors.warning }} testID="case-template-blocked">Opis wpisano ręcznie, więc szablon go nie zastępuje. Użyj dopisania w podglądzie szablonu.</Text>}
       <Text style={[styles.label, { color: colors.text }]}>Notatki</Text>
       <TextInput value={notes} onChangeText={setNotes} editable={!ro} multiline maxLength={50000} accessibilityLabel="Notatki sprawy" testID="case-notes" style={[...inputStyle, styles.multi]} />
+      <WorkFieldsEditor
+        value={workFields}
+        onChange={setWorkFields}
+        existingAssigneeName={c?.assigneeName}
+        existingAssigneeActive={c?.assigneeActive}
+        deadlineStatus={c?.deadlineStatus}
+        disabled={ro}
+      />
 
       {outdated && <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: colors.warning }} testID="case-outdated">Sprawa zmieniła się na serwerze. Zapis Twoich zmian zostanie odrzucony jako konflikt.</Text><Btn label="Wczytaj aktualną wersję" variant="outline" onPress={loadFresh} testID="case-load-fresh" /></View>}
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.destructive }} testID="case-error">{error}</Text>}

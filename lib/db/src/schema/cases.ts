@@ -1,9 +1,10 @@
-import { pgTable, serial, text, integer, boolean, jsonb, unique, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, jsonb, timestamp, unique, foreignKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { workspaceColumn } from "./workspace-column";
 import { tenantPolicies } from "./workspace-policies";
 import { foldersTable } from "./folders";
-import type { recordsTable } from "./records";
+import { usersTable } from "./users";
+import type { recordsTable, WorkPriority } from "./records";
 import type { WorkflowState } from "./approvalWorkflows";
 
 export const casesTable = pgTable("cases", {
@@ -14,6 +15,10 @@ export const casesTable = pgTable("cases", {
   notes: text("notes").notNull().default(""),
   folderId: integer("folder_id"),
   archived: boolean("archived").notNull().default(false),
+  assigneeId: text("assignee_id").references(() => usersTable.id, { onDelete: "set null" }),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  dueTimezone: text("due_timezone"),
+  priority: text("priority").$type<WorkPriority>(),
   version: integer("version").notNull().default(1),
   typedObject: jsonb("typed_object").$type<typeof recordsTable.$inferSelect.typedObject>(),
   workflowState: jsonb("workflow_state").$type<WorkflowState | null>(),

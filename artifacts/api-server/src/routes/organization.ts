@@ -10,7 +10,7 @@ import {
 import { requireRole } from "../middlewares/auth";
 import {
   organizationTransaction, saveFolder, saveCase, caseRow, visibleLinks, impact,
-  deleteOrganization, changeLink, OrganizationError,
+  deleteOrganization, changeLink, OrganizationError, enrichCases,
 } from "../lib/organization";
 
 const router: IRouter = Router();
@@ -24,11 +24,41 @@ const folderBody = z.object({
 const caseBody = z.object({
   subject: z.string().trim().min(1).max(500), folderId: idSchema.nullable(),
 });
+const listCasesQuerySchema = z.object({
+  assigneeId: z.string().optional(),
+  priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
+  deadlineStatus: z.enum(["none", "upcoming", "due_soon", "overdue", "closed"]).optional(),
+  includeArchived: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((v) => v === true || v === "true")
+    .optional(),
+});
 router.get("/folders", async (_req, res): Promise<void> => {
   res.json(ListFoldersResponse.parse(await db.select().from(foldersTable).orderBy(asc(foldersTable.name))));
 });
-router.get("/cases", async (_req, res): Promise<void> => {
-  res.json(ListCasesResponse.parse(await db.select().from(casesTable).orderBy(asc(casesTable.subject))));
+router.get("/cases", async (req, res): Promise<void> => {
+  const query = listCasesQuerySchema.parse(req.query);
+  const rows = await db.select().from(casesTable).orderBy(asc(casesTable.subject));
+  let enriched = await enrichCases(db, rows);
+  if (query.includeArchived === false) {
+    enriched = enriched.filter((c) => !c.archived);
+  }
+  if (query.assigneeId) {
+    if (query.assigneeId === "me") {
+      enriched = enriched.filter((c) => c.assigneeId === req.userId);
+    } else if (query.assigneeId === "unassigned") {
+      enriched = enriched.filter((c) => c.assigneeId === null);
+    } else {
+      enriched = enriched.filter((c) => c.assigneeId === query.assigneeId);
+    }
+  }
+  if (query.priority) {
+    enriched = enriched.filter((c) => c.priority === query.priority);
+  }
+  if (query.deadlineStatus) {
+    enriched = enriched.filter((c) => c.deadlineStatus === query.deadlineStatus);
+  }
+  res.json(ListCasesResponse.parse(enriched));
 });
 router.post("/folders", writer, async (req, res): Promise<void> => {
   const input = CreateFolderBody.parse(req.body);
@@ -54,9 +84,14 @@ router.put("/cases/:id", writer, async (req, res): Promise<void> => {
 });
 router.get("/cases/:id", async (req, res): Promise<void> => {
   const { id } = params.parse(req.params);
-  res.json(GetCaseResponse.parse(await db.transaction(async (tx) => ({
-    case: await caseRow(tx, id), links: await visibleLinks(tx, id),
-  }))));
+  res.json(GetCaseResponse.parse(await db.transaction(async (tx) => {
+    const raw = await caseRow(tx, id);
+    const [enriched] = await enrichCases(tx, [raw]);
+    return {
+      case: enriched,
+      links: await visibleLinks(tx, id),
+    };
+  })));
 });
 for (const kind of ["folder", "case"] as const) {
   const path = kind === "folder" ? "/folders/:id" : "/cases/:id";
@@ -85,7 +120,7 @@ router.get("/records/:id/cases", async (req, res): Promise<void> => {
     if (!record) throw new OrganizationError(404, "Dokument jest niedostępny.");
     const links = await tx.selectDistinct({ case: casesTable }).from(caseLinksTable)
       .innerJoin(casesTable, eq(casesTable.id, caseLinksTable.caseId)).where(eq(caseLinksTable.recordId, id));
-    res.json(ListRecordCasesResponse.parse(links.map((r) => r.case)));
+    res.json(ListRecordCasesResponse.parse(await enrichCases(tx, links.map((r) => r.case))));
   });
 });
 // Keep validation errors local: other routes use their existing error handling.

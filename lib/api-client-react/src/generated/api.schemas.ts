@@ -291,6 +291,178 @@ export interface Folder {
   version: number;
 }
 
+export type WorkPriority = (typeof WorkPriority)[keyof typeof WorkPriority];
+
+export const WorkPriority = {
+  low: "low",
+  normal: "normal",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+export type DeadlineStatus =
+  (typeof DeadlineStatus)[keyof typeof DeadlineStatus];
+
+export const DeadlineStatus = {
+  none: "none",
+  upcoming: "upcoming",
+  due_soon: "due_soon",
+  overdue: "overdue",
+  closed: "closed",
+} as const;
+
+export type WorkReminderRuleKey =
+  (typeof WorkReminderRuleKey)[keyof typeof WorkReminderRuleKey];
+
+export const WorkReminderRuleKey = {
+  assigned: "assigned",
+  due_soon: "due_soon",
+  overdue: "overdue",
+} as const;
+
+export type AssignableMemberRole =
+  (typeof AssignableMemberRole)[keyof typeof AssignableMemberRole];
+
+export const AssignableMemberRole = {
+  administrator: "administrator",
+  operator: "operator",
+} as const;
+
+export interface AssignableMember {
+  userId: string;
+  email: string;
+  /** @nullable */
+  firstName?: string | null;
+  /** @nullable */
+  lastName?: string | null;
+  displayName: string;
+  role: AssignableMemberRole;
+}
+
+export type WorkTaskItemEntityType =
+  (typeof WorkTaskItemEntityType)[keyof typeof WorkTaskItemEntityType];
+
+export const WorkTaskItemEntityType = {
+  record: "record",
+  case: "case",
+} as const;
+
+export interface WorkTaskItem {
+  entityType: WorkTaskItemEntityType;
+  entityId: number;
+  title: string;
+  /** @nullable */
+  subtitle?: string | null;
+  /** @nullable */
+  assigneeId?: string | null;
+  /** @nullable */
+  assigneeName?: string | null;
+  /** @nullable */
+  assigneeEmail?: string | null;
+  assigneeActive: boolean;
+  /** @nullable */
+  dueAt?: string | null;
+  /** @nullable */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
+  deadlineStatus: DeadlineStatus;
+  closed: boolean;
+  archived: boolean;
+  /** @nullable */
+  workflowStatusKey?: string | null;
+  /** @nullable */
+  workflowStatusLabel?: string | null;
+  /** @nullable */
+  workflowStatusColor?: string | null;
+  /** @nullable */
+  updatedAt?: string | null;
+}
+
+export interface MyTasksSummary {
+  total: number;
+  overdue: number;
+  dueSoon: number;
+  upcoming: number;
+  noDueDate: number;
+  closed: number;
+}
+
+export interface MyTasksResponse {
+  summary: MyTasksSummary;
+  items: WorkTaskItem[];
+}
+
+export interface WorkloadStatusCount {
+  statusKey: string;
+  statusLabel: string;
+  count: number;
+  overdue: number;
+}
+
+export interface WorkloadPriorityCounts {
+  urgent: number;
+  high: number;
+  normal: number;
+  low: number;
+  none: number;
+}
+
+export interface WorkloadAssigneeEntry {
+  /** @nullable */
+  assigneeId: string | null;
+  assigneeName: string;
+  /** @nullable */
+  assigneeEmail?: string | null;
+  active: boolean;
+  totalOpen: number;
+  overdue: number;
+  dueSoon: number;
+  upcoming: number;
+  noDueDate: number;
+  closed: number;
+  byStatus: WorkloadStatusCount[];
+  byPriority: WorkloadPriorityCounts;
+}
+
+export type TeamWorkloadResponseSummary = {
+  totalOpen: number;
+  unassigned: number;
+  overdue: number;
+  dueSoon: number;
+  closed: number;
+};
+
+export interface TeamWorkloadResponse {
+  summary: TeamWorkloadResponseSummary;
+  byAssignee: WorkloadAssigneeEntry[];
+  byStatus: WorkloadStatusCount[];
+}
+
+export type WorkReminderEntityType =
+  (typeof WorkReminderEntityType)[keyof typeof WorkReminderEntityType];
+
+export const WorkReminderEntityType = {
+  record: "record",
+  case: "case",
+} as const;
+
+export interface WorkReminder {
+  id: number;
+  entityType: WorkReminderEntityType;
+  entityId: number;
+  entityTitle: string;
+  ruleKey: WorkReminderRuleKey;
+  /** @nullable */
+  dueAt?: string | null;
+  /** @nullable */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
+  /** @nullable */
+  workflowStatusLabel?: string | null;
+  message: string;
+  createdAt: string;
+}
+
 export type FieldValue = string | number | string[] | null;
 
 export interface FormValues {
@@ -321,6 +493,16 @@ export interface CaseInput {
    */
   folderId: number | null;
   typedObject?: TypedObject;
+  /** @nullable */
+  assigneeId?: string | null;
+  /** @nullable */
+  dueAt?: string | null;
+  /**
+   * @maxLength 100
+   * @nullable
+   */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
 }
 
 export type CaseUpdate = CaseInput & {
@@ -379,6 +561,19 @@ export interface Case {
   folderId: number | null;
   archived: boolean;
   version: number;
+  /** @nullable */
+  assigneeId?: string | null;
+  /** @nullable */
+  assigneeName?: string | null;
+  /** @nullable */
+  assigneeEmail?: string | null;
+  assigneeActive?: boolean;
+  /** @nullable */
+  dueAt?: string | null;
+  /** @nullable */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
+  deadlineStatus?: DeadlineStatus;
   typedObject: TypedObject | null;
   workflowState?: WorkflowState | null;
 }
@@ -740,6 +935,9 @@ export interface RecordViewFilters {
   tagId?: number;
   from?: string;
   to?: string;
+  assigneeId?: string;
+  priority?: WorkPriority;
+  deadlineStatus?: DeadlineStatus;
 }
 
 export interface RecordView {
@@ -790,6 +988,19 @@ export interface RecordWithTags {
   location?: RecordLocation | null;
   source: RecordSource;
   createdBy?: string | null;
+  /** @nullable */
+  assigneeId?: string | null;
+  /** @nullable */
+  assigneeName?: string | null;
+  /** @nullable */
+  assigneeEmail?: string | null;
+  assigneeActive?: boolean;
+  /** @nullable */
+  dueAt?: string | null;
+  /** @nullable */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
+  deadlineStatus?: DeadlineStatus;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -824,6 +1035,16 @@ export interface CreateRecordBody {
   tagIds?: number[];
   /** ID returned by OCR for the source image to attach */
   attachmentId?: string;
+  /** @nullable */
+  assigneeId?: string | null;
+  /** @nullable */
+  dueAt?: string | null;
+  /**
+   * @maxLength 100
+   * @nullable
+   */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
 }
 
 export interface RecordImportPreviewRow {
@@ -998,6 +1219,16 @@ export interface UpdateRecordBody {
   content?: string;
   location?: RecordLocation | null;
   tagIds?: number[];
+  /** @nullable */
+  assigneeId?: string | null;
+  /** @nullable */
+  dueAt?: string | null;
+  /**
+   * @maxLength 100
+   * @nullable
+   */
+  dueTimezone?: string | null;
+  priority?: WorkPriority | null;
 }
 
 export type RecordHistoryAction =
@@ -1019,6 +1250,29 @@ export interface RecordHistoryTagChange {
   removed: string[];
 }
 
+export type RecordHistoryChangesAssignee = {
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+};
+
+export type RecordHistoryChangesDueAt = {
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+  /** @nullable */
+  timezone?: string | null;
+};
+
+export type RecordHistoryChangesPriority = {
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+};
+
 export type RecordHistoryChangesWorkflowTransition = {
   /** @nullable */
   fromStatus?: string | null;
@@ -1039,6 +1293,9 @@ export interface RecordHistoryChanges {
   content?: RecordHistoryFieldChange;
   location?: RecordHistoryFieldChange;
   tags?: RecordHistoryTagChange;
+  assignee?: RecordHistoryChangesAssignee;
+  dueAt?: RecordHistoryChangesDueAt;
+  priority?: RecordHistoryChangesPriority;
   workflowTransition?: RecordHistoryChangesWorkflowTransition;
 }
 
@@ -1111,6 +1368,7 @@ export interface EntityHistoryResponse {
 
 export interface NotificationsResponse {
   entries: RecordHistoryEntry[];
+  reminders?: WorkReminder[];
   unreadCount: number;
   /** Server snapshot cursor to acknowledge after displaying this feed. */
   readThrough: string;
@@ -1120,6 +1378,14 @@ export interface NotificationPreferences {
   created: boolean;
   updated: boolean;
   deleted: boolean;
+  assigned: boolean;
+  dueSoon: boolean;
+  overdue: boolean;
+  /**
+   * @minimum 1
+   * @maximum 168
+   */
+  reminderLeadHours: number;
   tagIds: number[];
 }
 
@@ -1127,6 +1393,14 @@ export interface NotificationPreferencesUpdate {
   created?: boolean;
   updated?: boolean;
   deleted?: boolean;
+  assigned?: boolean;
+  dueSoon?: boolean;
+  overdue?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 168
+   */
+  reminderLeadHours?: number;
   tagIds?: number[];
 }
 
@@ -1525,6 +1799,13 @@ export type DeleteFolderParams = {
   expectedVersion: number;
 };
 
+export type ListCasesParams = {
+  assigneeId?: string;
+  priority?: WorkPriority;
+  deadlineStatus?: DeadlineStatus;
+  includeArchived?: boolean;
+};
+
 export type DeleteCaseParams = {
   /**
    * @minimum 1
@@ -1563,9 +1844,62 @@ export type ListRecordsParams = {
   source?: RecordSource;
   from?: string;
   to?: string;
+  assigneeId?: string;
+  priority?: WorkPriority;
+  deadlineStatus?: DeadlineStatus;
   limit?: number;
   offset?: number;
 };
+
+export type ListAssignableMembersParams = {
+  /**
+   * @minimum 1
+   */
+  recordId?: number;
+};
+
+export type GetMyTasksParams = {
+  entityType?: GetMyTasksEntityType;
+  deadlineStatus?: GetMyTasksDeadlineStatus;
+  priority?: WorkPriority;
+  includeClosed?: boolean;
+};
+
+export type GetMyTasksEntityType =
+  (typeof GetMyTasksEntityType)[keyof typeof GetMyTasksEntityType];
+
+export const GetMyTasksEntityType = {
+  all: "all",
+  record: "record",
+  case: "case",
+} as const;
+
+export type GetMyTasksDeadlineStatus =
+  (typeof GetMyTasksDeadlineStatus)[keyof typeof GetMyTasksDeadlineStatus];
+
+export const GetMyTasksDeadlineStatus = {
+  all: "all",
+  overdue: "overdue",
+  due_soon: "due_soon",
+  upcoming: "upcoming",
+  none: "none",
+  closed: "closed",
+} as const;
+
+export type GetTeamWorkloadParams = {
+  entityType?: GetTeamWorkloadEntityType;
+  priority?: WorkPriority;
+  includeClosed?: boolean;
+};
+
+export type GetTeamWorkloadEntityType =
+  (typeof GetTeamWorkloadEntityType)[keyof typeof GetTeamWorkloadEntityType];
+
+export const GetTeamWorkloadEntityType = {
+  all: "all",
+  record: "record",
+  case: "case",
+} as const;
 
 export type GetNotificationPushSettingsParams = {
   /**

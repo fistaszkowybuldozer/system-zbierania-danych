@@ -7,6 +7,7 @@ import {
   tagsTable,
   usersTable,
   workspaceMembersTable,
+  workRemindersTable,
 } from "@workspace/db/schema";
 import {
   and,
@@ -71,12 +72,20 @@ function serializePreferences(preferences: {
   notificationsOnCreated: boolean;
   notificationsOnUpdated: boolean;
   notificationsOnDeleted: boolean;
+  notificationsOnAssigned: boolean;
+  notificationsOnDueSoon: boolean;
+  notificationsOnOverdue: boolean;
+  reminderLeadHours: number;
   notificationsTagIds: number[];
 }) {
   return GetNotificationPreferencesResponse.parse({
     created: preferences.notificationsOnCreated,
     updated: preferences.notificationsOnUpdated,
     deleted: preferences.notificationsOnDeleted,
+    assigned: preferences.notificationsOnAssigned,
+    dueSoon: preferences.notificationsOnDueSoon,
+    overdue: preferences.notificationsOnOverdue,
+    reminderLeadHours: preferences.reminderLeadHours,
     tagIds: preferences.notificationsTagIds,
   });
 }
@@ -109,6 +118,10 @@ export async function captureNotificationCutoff(userId: string) {
           notificationsOnCreated: workspaceMembersTable.notificationsOnCreated,
           notificationsOnUpdated: workspaceMembersTable.notificationsOnUpdated,
           notificationsOnDeleted: workspaceMembersTable.notificationsOnDeleted,
+          notificationsOnAssigned: workspaceMembersTable.notificationsOnAssigned,
+          notificationsOnDueSoon: workspaceMembersTable.notificationsOnDueSoon,
+          notificationsOnOverdue: workspaceMembersTable.notificationsOnOverdue,
+          reminderLeadHours: workspaceMembersTable.reminderLeadHours,
           notificationsTagIds: workspaceMembersTable.notificationsTagIds,
         })
         .from(workspaceMembersTable)
@@ -175,7 +188,22 @@ export async function readNotificationFeedAtCutoff(
             })()
           : sql`true`;
 
-      const [entries, [unreadRow]] = await Promise.all([
+      const enabledReminderRules = (
+        [
+          preferences.assigned ? "assigned" : null,
+          preferences.dueSoon ? "due_soon" : null,
+          preferences.overdue ? "overdue" : null,
+        ] as const
+      ).filter((rule): rule is "assigned" | "due_soon" | "overdue" => rule !== null);
+      const allowedReminderRules =
+        enabledReminderRules.length > 0
+          ? inArray(workRemindersTable.ruleKey, enabledReminderRules)
+          : sql`false`;
+      const reminderAtOrBeforeCutoff = sql`${workRemindersTable.createdAt} <= ${readThrough}::timestamptz`;
+      const reminderUnreadSinceCursor = sql`${workRemindersTable.createdAt} > ${readAt}::timestamptz`;
+      const reminderForUser = eq(workRemindersTable.recipientUserId, userId);
+
+      const [entries, [unreadRow], reminders, [unreadReminderRow]] = await Promise.all([
         tx
           .select({
             id: recordHistoryTable.id,
@@ -211,11 +239,45 @@ export async function readNotificationFeedAtCutoff(
               atOrBeforeCutoff,
             ),
           ),
+        tx
+          .select({
+            id: workRemindersTable.id,
+            entityType: workRemindersTable.entityType,
+            entityId: workRemindersTable.entityId,
+            entityTitle: workRemindersTable.entityTitle,
+            ruleKey: workRemindersTable.ruleKey,
+            dueAt: workRemindersTable.dueAt,
+            dueTimezone: workRemindersTable.dueTimezone,
+            priority: workRemindersTable.priority,
+            workflowStatusLabel: workRemindersTable.workflowStatusLabel,
+            message: workRemindersTable.message,
+            createdAt: workRemindersTable.createdAt,
+          })
+          .from(workRemindersTable)
+          .where(and(reminderForUser, allowedReminderRules, reminderAtOrBeforeCutoff))
+          .orderBy(desc(workRemindersTable.createdAt), desc(workRemindersTable.id))
+          .limit(FEED_LIMIT),
+        tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(workRemindersTable)
+          .where(
+            and(
+              reminderForUser,
+              allowedReminderRules,
+              reminderUnreadSinceCursor,
+              reminderAtOrBeforeCutoff,
+            ),
+          ),
       ]);
 
       return {
         entries,
-        unreadCount: unreadRow?.count ?? 0,
+        reminders: reminders.map((r) => ({
+          ...r,
+          dueAt: r.dueAt ? r.dueAt.toISOString() : null,
+          createdAt: r.createdAt.toISOString(),
+        })),
+        unreadCount: (unreadRow?.count ?? 0) + (unreadReminderRow?.count ?? 0),
         readThrough,
       };
     },
@@ -234,6 +296,10 @@ export async function getNotificationPreferences(userId: string) {
       notificationsOnCreated: workspaceMembersTable.notificationsOnCreated,
       notificationsOnUpdated: workspaceMembersTable.notificationsOnUpdated,
       notificationsOnDeleted: workspaceMembersTable.notificationsOnDeleted,
+      notificationsOnAssigned: workspaceMembersTable.notificationsOnAssigned,
+      notificationsOnDueSoon: workspaceMembersTable.notificationsOnDueSoon,
+      notificationsOnOverdue: workspaceMembersTable.notificationsOnOverdue,
+      reminderLeadHours: workspaceMembersTable.reminderLeadHours,
       notificationsTagIds: workspaceMembersTable.notificationsTagIds,
     })
     .from(workspaceMembersTable)
@@ -257,6 +323,18 @@ export async function updateNotificationPreferences(
     ...(update.deleted === undefined
       ? {}
       : { notificationsOnDeleted: update.deleted }),
+    ...(update.assigned === undefined
+      ? {}
+      : { notificationsOnAssigned: update.assigned }),
+    ...(update.dueSoon === undefined
+      ? {}
+      : { notificationsOnDueSoon: update.dueSoon }),
+    ...(update.overdue === undefined
+      ? {}
+      : { notificationsOnOverdue: update.overdue }),
+    ...(update.reminderLeadHours === undefined
+      ? {}
+      : { reminderLeadHours: update.reminderLeadHours }),
     ...(update.tagIds === undefined
       ? {}
       : { notificationsTagIds: update.tagIds }),
@@ -269,6 +347,10 @@ export async function updateNotificationPreferences(
       notificationsOnCreated: workspaceMembersTable.notificationsOnCreated,
       notificationsOnUpdated: workspaceMembersTable.notificationsOnUpdated,
       notificationsOnDeleted: workspaceMembersTable.notificationsOnDeleted,
+      notificationsOnAssigned: workspaceMembersTable.notificationsOnAssigned,
+      notificationsOnDueSoon: workspaceMembersTable.notificationsOnDueSoon,
+      notificationsOnOverdue: workspaceMembersTable.notificationsOnOverdue,
+      reminderLeadHours: workspaceMembersTable.reminderLeadHours,
       notificationsTagIds: workspaceMembersTable.notificationsTagIds,
     });
   if (!user) return null;

@@ -16,6 +16,10 @@ export const workspaceMembersTable = pgTable("workspace_members", {
   notificationsOnCreated: boolean("notifications_on_created").notNull().default(true),
   notificationsOnUpdated: boolean("notifications_on_updated").notNull().default(true),
   notificationsOnDeleted: boolean("notifications_on_deleted").notNull().default(true),
+  notificationsOnAssigned: boolean("notifications_on_assigned").notNull().default(true),
+  notificationsOnDueSoon: boolean("notifications_on_due_soon").notNull().default(true),
+  notificationsOnOverdue: boolean("notifications_on_overdue").notNull().default(true),
+  reminderLeadHours: integer("reminder_lead_hours").notNull().default(24),
   notificationsTagIds: integer("notifications_tag_ids").array().notNull().default(sql`'{}'::integer[]`),
 }, (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })]);
 export const workspaceGroupsTable = pgTable("workspace_groups", {

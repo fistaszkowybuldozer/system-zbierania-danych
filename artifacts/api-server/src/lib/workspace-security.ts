@@ -16,9 +16,9 @@ export async function verifyWorkspaceSecurity(): Promise<void> {
       'record_source_attachments','entity_history','report_definitions','record_views',
       'ocr_jobs','bulk_tag_jobs','bulk_tag_job_records','tags','object_types','object_type_versions',
       'folders','cases','case_links','organization_history','document_versions',
-      'approval_workflows','approval_workflow_versions','workflow_transitions_history')
+      'approval_workflows','approval_workflow_versions','workflow_transitions_history','work_reminders')
   `);
-  if (policies.rows[0]?.count !== 22) throw new Error("Workspace row security is incomplete");
+  if (policies.rows[0]?.count !== 23) throw new Error("Workspace row security is incomplete");
   const conditions = await db.execute(sql`
     SELECT count(*)::integer AS count FROM pg_policy p
     JOIN pg_class c ON c.oid=p.polrelid
@@ -28,9 +28,9 @@ export async function verifyWorkspaceSecurity(): Promise<void> {
       'record_source_attachments','entity_history','report_definitions','record_views',
       'ocr_jobs','bulk_tag_jobs','bulk_tag_job_records','tags','object_types','object_type_versions',
       'folders','cases','case_links','organization_history','document_versions',
-      'approval_workflows','approval_workflow_versions','workflow_transitions_history')
+      'approval_workflows','approval_workflow_versions','workflow_transitions_history','work_reminders')
   `);
-  if (conditions.rows[0]?.count !== 85) throw new Error("Workspace policy conditions are missing");
+  if (conditions.rows[0]?.count !== 89) throw new Error("Workspace policy conditions are missing");
   const grants = await db.execute(sql`
     SELECT has_table_privilege('workspace_runtime','records','SELECT,INSERT,UPDATE,DELETE')
       AND has_table_privilege('workspace_runtime','object_types','SELECT,INSERT,UPDATE,DELETE')
@@ -42,7 +42,8 @@ export async function verifyWorkspaceSecurity(): Promise<void> {
       AND has_table_privilege('workspace_runtime','document_versions','SELECT,INSERT,UPDATE,DELETE')
       AND has_table_privilege('workspace_runtime','approval_workflows','SELECT,INSERT,UPDATE,DELETE')
       AND has_table_privilege('workspace_runtime','approval_workflow_versions','SELECT,INSERT,UPDATE,DELETE')
-      AND has_table_privilege('workspace_runtime','workflow_transitions_history','SELECT,INSERT') AS allowed
+      AND has_table_privilege('workspace_runtime','workflow_transitions_history','SELECT,INSERT')
+      AND has_table_privilege('workspace_runtime','work_reminders','SELECT,INSERT,UPDATE,DELETE') AS allowed
   `);
   if (grants.rows[0]?.allowed !== true) throw new Error("Workspace runtime database grants are missing");
 }

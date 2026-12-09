@@ -113,6 +113,26 @@ export default function ActivityScreen() {
                   Preferencje powiadomień
                 </Text>
               </TouchableOpacity>
+              {(data?.reminders?.length ?? 0) > 0 && (
+                <View style={{ gap: 8, marginTop: 8 }}>
+                  <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>Przypomnienia o zadaniach</Text>
+                  {data?.reminders?.map((reminder) => (
+                    <TouchableOpacity
+                      key={`reminder-${reminder.id}`}
+                      onPress={() => router.push(reminder.entityType === "case"
+                        ? { pathname: "/cases/[id]", params: { id: String(reminder.entityId) } }
+                        : { pathname: "/records/[id]", params: { id: String(reminder.entityId) } })}
+                      style={{ padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.card, gap: 4 }}
+                      testID={`activity-reminder-${reminder.id}`}
+                    >
+                      <Text style={{ color: colors.text, fontWeight: "600" }}>{reminder.entityTitle}</Text>
+                      <Text style={{ color: colors.primary, fontSize: 12 }}>{reminder.message}</Text>
+                      {!!reminder.workflowStatusLabel && <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{reminder.workflowStatusLabel}</Text>}
+                      <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{formatHistoryDate(reminder.createdAt)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
               {markReadError && data && (
                 <TouchableOpacity
                   onPress={() =>

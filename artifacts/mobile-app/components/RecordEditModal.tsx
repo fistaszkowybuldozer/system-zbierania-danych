@@ -28,6 +28,7 @@ import { useColors } from "@/hooks/useColors";
 import { useWorkspaceDraft } from "@/lib/useWorkspaceDraft";
 import { ObjectForm, type ObjectFormDraft } from "@/components/ObjectForm";
 import { validateValues } from "@workspace/api-client-react/forms";
+import { WorkFieldsEditor, type MobileWorkFields } from "@/components/WorkFieldsEditor";
 
 interface RecordEditModalProps {
   record: RecordWithTags;
@@ -44,6 +45,12 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
     title: record.title, content: record.content, location: record.location ?? "",
     selectedTagIds: record.tags.map((tag) => tag.id), expectedVersion: record.version,
     typedObject: record.typedObject ?? null, formDefinition: null as ObjectFormDraft["formDefinition"],
+    workFields: {
+      assigneeId: record.assigneeId ?? null,
+      dueAt: record.dueAt ?? null,
+      dueTimezone: record.dueTimezone ?? null,
+      priority: record.priority ?? null,
+    } as MobileWorkFields,
   });
   const { title, content, location, selectedTagIds, expectedVersion } = savedDraft.draft;
   const setTitle = (value: string) => savedDraft.setDraft((d) => ({ ...d, title: value }));
@@ -99,6 +106,7 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
           content,
           location: location || null,
           tagIds: selectedTagIds,
+          ...savedDraft.draft.workFields,
           ...(savedDraft.draft.typedObject ? { typedObject: savedDraft.draft.typedObject } : {}),
         },
       });
@@ -136,6 +144,15 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
     setSelectedTagIds(conflictRecord.tags.map((tag) => tag.id));
     setExpectedVersion(conflictRecord.version);
     savedDraft.setDraft((d) => ({ ...d, typedObject: conflictRecord.typedObject ?? null, formDefinition: null }));
+    savedDraft.setDraft((d) => ({
+      ...d,
+      workFields: {
+        assigneeId: conflictRecord.assigneeId ?? null,
+        dueAt: conflictRecord.dueAt ?? null,
+        dueTimezone: conflictRecord.dueTimezone ?? null,
+        priority: conflictRecord.priority ?? null,
+      },
+    }));
     setConflictRecord(null);
     setError(null);
   };
@@ -231,6 +248,15 @@ export function RecordEditModal({ record, onClose }: RecordEditModalProps) {
             onChange={(value) => savedDraft.setDraft((d) => ({ ...d, ...value }))}
             onAppend={(text) => setContent(content ? `${content}\n\n${text}` : text)} />
           <RecordLocationInput value={location} onChange={setLocation} disabled={updateRecord.isPending || !savedDraft.ready || !!savedDraft.error} testID="record-edit-location" />
+          <WorkFieldsEditor
+            value={savedDraft.draft.workFields ?? { assigneeId: null, dueAt: null, dueTimezone: null, priority: null }}
+            onChange={(workFields) => savedDraft.setDraft((d) => ({ ...d, workFields }))}
+            recordId={record.id}
+            existingAssigneeName={record.assigneeName}
+            existingAssigneeActive={record.assigneeActive}
+            deadlineStatus={record.deadlineStatus}
+            disabled={updateRecord.isPending || !savedDraft.ready || !!savedDraft.error}
+          />
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.text }]}>Tagi</Text>
             {tagsQuery.isLoading ? (

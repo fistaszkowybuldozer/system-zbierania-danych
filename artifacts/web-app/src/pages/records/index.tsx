@@ -14,9 +14,10 @@ import {
   useListRecords,
   useListBulkTagChangeJobs,
   useListTags,
+  useListAssignableMembers,
   useUpdateRecordView,
 } from "@workspace/api-client-react";
-import type { RecordSource, RecordViewFilters } from "@workspace/api-client-react";
+import type { DeadlineStatus, RecordSource, RecordViewFilters, WorkPriority } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -33,6 +34,7 @@ import { useUser } from "@clerk/react";
 import { useToast } from "@/hooks/use-toast";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { WorkBadges } from "@/components/work-fields";
 
 const MAX_BULK_RECORDS = 200;
 const MAX_BULK_TAGS = 50;
@@ -42,7 +44,10 @@ function sameViewFilters(left: RecordViewFilters, right: RecordViewFilters) {
     left.source === right.source &&
     left.tagId === right.tagId &&
     left.from === right.from &&
-    left.to === right.to
+    left.to === right.to &&
+    left.assigneeId === right.assigneeId &&
+    left.priority === right.priority &&
+    left.deadlineStatus === right.deadlineStatus
   );
 }
 
@@ -53,6 +58,9 @@ export default function RecordsList() {
   const [tagFilter, setTagFilter] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [deadlineFilter, setDeadlineFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedViewId, setSelectedViewId] = useState<number | null>(null);
   const [viewEditorMode, setViewEditorMode] = useState<"save" | "rename" | null>(null);
@@ -68,6 +76,7 @@ export default function RecordsList() {
   const { user } = useUser();
   const { data: me } = useGetMe({ query: { enabled: !!user, queryKey: getGetMeQueryKey() } });
   const { data: tags } = useListTags();
+  const { data: assignableMembers = [] } = useListAssignableMembers();
   const bulkChangeTag = useBulkChangeRecordTag();
   const bulkJobsQuery = useListBulkTagChangeJobs({
     query: {
@@ -166,6 +175,9 @@ export default function RecordsList() {
     tagId: tagFilter === "all" ? undefined : Number(tagFilter),
     from: dateFrom || undefined,
     to: dateTo || undefined,
+    assigneeId: assigneeFilter === "all" ? undefined : assigneeFilter,
+    priority: priorityFilter === "all" ? undefined : priorityFilter as WorkPriority,
+    deadlineStatus: deadlineFilter === "all" ? undefined : deadlineFilter as DeadlineStatus,
     limit,
     offset: (page - 1) * limit,
   });
@@ -186,7 +198,8 @@ export default function RecordsList() {
     selectedVisibleCount > 0 && selectedVisibleCount < visibleRecords.length;
 
   const hasActiveFilters =
-    sourceFilter !== "all" || tagFilter !== "all" || dateFrom !== "" || dateTo !== "";
+    sourceFilter !== "all" || tagFilter !== "all" || dateFrom !== "" || dateTo !== "" ||
+    assigneeFilter !== "all" || priorityFilter !== "all" || deadlineFilter !== "all";
   const selectedView = savedViews.find((view) => view.id === selectedViewId);
   const mutationPending = createView.isPending || updateView.isPending || deleteView.isPending;
   const staleTagId =
@@ -199,6 +212,9 @@ export default function RecordsList() {
     ...(tagFilter !== "all" ? { tagId: Number(tagFilter) } : {}),
     ...(dateFrom ? { from: dateFrom } : {}),
     ...(dateTo ? { to: dateTo } : {}),
+    ...(assigneeFilter !== "all" ? { assigneeId: assigneeFilter } : {}),
+    ...(priorityFilter !== "all" ? { priority: priorityFilter as WorkPriority } : {}),
+    ...(deadlineFilter !== "all" ? { deadlineStatus: deadlineFilter as DeadlineStatus } : {}),
   });
 
   const clearSelection = () => {
@@ -225,6 +241,9 @@ export default function RecordsList() {
     setTagFilter(view.filters.tagId?.toString() ?? "all");
     setDateFrom(view.filters.from ?? "");
     setDateTo(view.filters.to ?? "");
+    setAssigneeFilter(view.filters.assigneeId ?? "all");
+    setPriorityFilter(view.filters.priority ?? "all");
+    setDeadlineFilter(view.filters.deadlineStatus ?? "all");
     setSelectedViewId(view.id);
     setPage(1);
     clearSelection();
@@ -253,6 +272,9 @@ export default function RecordsList() {
     setTagFilter("all");
     setDateFrom("");
     setDateTo("");
+    setAssigneeFilter("all");
+    setPriorityFilter("all");
+    setDeadlineFilter("all");
     setSelectedViewId(null);
     setPage(1);
     clearSelection();
@@ -633,6 +655,45 @@ export default function RecordsList() {
                 className="w-[150px]"
               />
             </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Odpowiedzialny</Label>
+              <Select value={assigneeFilter} onValueChange={(v) => updateFilter(() => setAssigneeFilter(v))}>
+                <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Wszystkie osoby</SelectItem>
+                  <SelectItem value="me">Przypisane do mnie</SelectItem>
+                  <SelectItem value="unassigned">Nieprzypisane</SelectItem>
+                  {assignableMembers.map((m) => <SelectItem key={m.userId} value={m.userId}>{m.displayName}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Termin</Label>
+              <Select value={deadlineFilter} onValueChange={(v) => updateFilter(() => setDeadlineFilter(v))}>
+                <SelectTrigger className="w-[170px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Wszystkie terminy</SelectItem>
+                  <SelectItem value="overdue">Opóźnione</SelectItem>
+                  <SelectItem value="due_soon">Zbliża się termin</SelectItem>
+                  <SelectItem value="upcoming">Zaplanowane</SelectItem>
+                  <SelectItem value="none">Bez terminu</SelectItem>
+                  <SelectItem value="closed">Zamknięte</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Priorytet</Label>
+              <Select value={priorityFilter} onValueChange={(v) => updateFilter(() => setPriorityFilter(v))}>
+                <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Wszystkie</SelectItem>
+                  <SelectItem value="urgent">Pilny</SelectItem>
+                  <SelectItem value="high">Wysoki</SelectItem>
+                  <SelectItem value="normal">Normalny</SelectItem>
+                  <SelectItem value="low">Niski</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
             {hasActiveFilters && (
               <Button variant="ghost" size="sm" onClick={clearFilters} className="self-end text-muted-foreground">
@@ -840,6 +901,14 @@ export default function RecordsList() {
                         )}
                         <TableCell className="font-medium">
                           <div>{record.title}</div>
+                          <WorkBadges
+                            assigneeName={record.assigneeName}
+                            assigneeActive={record.assigneeActive}
+                            priority={record.priority}
+                            dueAt={record.dueAt}
+                            dueTimezone={record.dueTimezone}
+                            deadlineStatus={record.deadlineStatus}
+                          />
                           {record.hasSourceDocument && (
                             <span className="text-xs font-normal text-muted-foreground">
                               Oryginał dostępny

@@ -21,6 +21,7 @@ import {
   ScrollView,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -33,7 +34,7 @@ import {
 } from "@/lib/push-device";
 
 const preferenceOptions: {
-  key: "created" | "updated" | "deleted";
+  key: "created" | "updated" | "deleted" | "assigned" | "dueSoon" | "overdue";
   title: string;
   description: string;
 }[] = [
@@ -51,6 +52,21 @@ const preferenceOptions: {
     key: "deleted",
     title: "Usunięty rekord",
     description: "Gdy ktoś usunie rekord.",
+  },
+  {
+    key: "assigned",
+    title: "Przypisane zadanie",
+    description: "Gdy przypisano Ci sprawę lub rekord.",
+  },
+  {
+    key: "dueSoon",
+    title: "Zbliżający się termin",
+    description: "Gdy termin Twojego zadania jest blisko.",
+  },
+  {
+    key: "overdue",
+    title: "Zaległe zadanie",
+    description: "Gdy przypisane zadanie przekroczy termin.",
   },
 ];
 
@@ -79,6 +95,7 @@ export default function NotificationSettingsScreen() {
   const updatePreferences = useUpdateNotificationPreferences();
   const updatePushToken = useUpdateNotificationPushToken();
   const [saveError, setSaveError] = useState(false);
+  const [leadHoursDraft, setLeadHoursDraft] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
   const [devicePermission, setDevicePermission] = useState<{
     granted: boolean;
@@ -196,7 +213,7 @@ export default function NotificationSettingsScreen() {
   };
 
   const changePreference = async (
-    key: "created" | "updated" | "deleted",
+    key: "created" | "updated" | "deleted" | "assigned" | "dueSoon" | "overdue",
     value: boolean,
   ) => {
     setSaveError(false);
@@ -210,6 +227,23 @@ export default function NotificationSettingsScreen() {
           queryKey: getListNotificationsQueryKey(),
         }),
       ]);
+    } catch {
+      setSaveError(true);
+    }
+  };
+
+  const saveLeadHours = async () => {
+    if (leadHoursDraft === null) return;
+    const value = Number(leadHoursDraft);
+    if (!Number.isInteger(value) || value < 1 || value > 168) {
+      setSaveError(true);
+      return;
+    }
+    setSaveError(false);
+    try {
+      await updatePreferences.mutateAsync({ data: { reminderLeadHours: value } });
+      setLeadHoursDraft(null);
+      await queryClient.invalidateQueries({ queryKey: getGetNotificationPreferencesQueryKey() });
     } catch {
       setSaveError(true);
     }
@@ -245,7 +279,7 @@ export default function NotificationSettingsScreen() {
     >
       <Stack.Screen options={{ title: "Preferencje powiadomień" }} />
       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22 }}>
-        Wybierz, które zmiany w rekordach mają pojawiać się w Twojej aktywności.
+        Wybierz, które zmiany i przypomnienia o zadaniach mają pojawiać się w Twojej aktywności.
         Twoje własne zmiany nie są pokazywane.
       </Text>
 
@@ -412,6 +446,22 @@ export default function NotificationSettingsScreen() {
           <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
             Zapisywanie ustawienia…
           </Text>
+        </View>
+      )}
+      {preferences && (
+        <View style={{ marginTop: 20, padding: 16, gap: 8, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: colors.radius }}>
+          <Text style={{ color: colors.text, fontWeight: "600" }}>Przypomnij przed terminem</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>Ustaw liczbę godzin przed terminem (od 1 do 168).</Text>
+          <TextInput
+            value={leadHoursDraft ?? String(preferences.reminderLeadHours)}
+            onChangeText={setLeadHoursDraft}
+            onBlur={() => void saveLeadHours()}
+            keyboardType="number-pad"
+            editable={!updatePreferences.isPending}
+            accessibilityLabel="Liczba godzin przed terminem"
+            testID="reminder-lead-hours"
+            style={{ minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.text, backgroundColor: colors.background }}
+          />
         </View>
       )}
       {saveError && (

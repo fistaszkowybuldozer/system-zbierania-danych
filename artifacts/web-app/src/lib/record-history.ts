@@ -1,4 +1,5 @@
 import type { RecordHistoryEntry } from "@workspace/api-client-react";
+import { PRIORITY_LABELS } from "@/lib/work";
 
 /** Display name for the user who performed a history event, with graceful fallbacks. */
 export function historyActorName(entry: RecordHistoryEntry): string {
@@ -36,6 +37,32 @@ export function historyChangeDetails(entry: RecordHistoryEntry): string[] {
   if (!changes) return [];
   const details: string[] = [];
   if (changes.location) details.push(`Lokalizacja: „${changes.location.from || "Nie podano"}” → „${changes.location.to || "Nie podano"}”`);
+  if (changes.assignee) details.push(`Odpowiedzialny: ${changes.assignee.from || "Nieprzypisane"} → ${changes.assignee.to || "Nieprzypisane"}`);
+  if (changes.dueAt) {
+    const showDue = (value: string | null) => {
+      if (!value) return "Bez terminu";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "Termin nieznany";
+      try {
+        const formatted = new Intl.DateTimeFormat("pl-PL", {
+          timeZone: changes.dueAt?.timezone || "UTC",
+          dateStyle: "short",
+          timeStyle: "short",
+        }).format(date);
+        return `${formatted}${changes.dueAt?.timezone ? ` (${changes.dueAt.timezone})` : ""}`;
+      } catch {
+        return date.toLocaleString("pl-PL");
+      }
+    };
+    details.push(`Termin: ${showDue(changes.dueAt.from)} → ${showDue(changes.dueAt.to)}`);
+  }
+  if (changes.priority) {
+    const priorityLabel = (value: string | null) =>
+      value && value in PRIORITY_LABELS
+        ? PRIORITY_LABELS[value as keyof typeof PRIORITY_LABELS]
+        : "Brak";
+    details.push(`Priorytet: ${priorityLabel(changes.priority.from)} → ${priorityLabel(changes.priority.to)}`);
+  }
   if (changes.typedObject) details.push(`Pola obiektu: ${changes.typedObject.from || "Brak"} → ${changes.typedObject.to || "Brak"}`);
   if (changes.title) {
     details.push(

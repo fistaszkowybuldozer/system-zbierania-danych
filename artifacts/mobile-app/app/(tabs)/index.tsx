@@ -20,6 +20,7 @@ import { FailedRecordEditor } from "@/components/FailedRecordEditor";
 import type { OfflineRecord } from "@/lib/offline-queue";
 import { useColors } from "@/hooks/useColors";
 import { useOfflineRecords } from "@/lib/OfflineRecordsProvider";
+import { formatWorkDeadline, WORK_DEADLINE_LABELS, WORK_PRIORITY_LABELS } from "@/lib/work";
 import {
   getCurrentExpoPushToken,
   getExpoProjectId,
@@ -28,6 +29,7 @@ import {
 import {
   useListRecords,
   useListNotifications,
+  useGetMyTasks,
   useUpdateNotificationPushToken,
 } from "@workspace/api-client-react";
 
@@ -63,6 +65,7 @@ export default function HomeScreen() {
   });
   const { data: notificationData, refetch: refetchNotifications } =
     useListNotifications();
+  const { data: taskData } = useGetMyTasks();
 
   const records = data?.records ?? [];
   const unreadCount = notificationData?.unreadCount ?? 0;
@@ -208,6 +211,33 @@ export default function HomeScreen() {
                 </Text>
               </View>
               <View style={styles.headerActions}>
+                <TouchableOpacity
+                  onPress={() => router.push("/my-tasks")}
+                  style={[
+                    styles.iconBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Otwórz Moje zadania${taskData?.summary.overdue ? `, ${taskData.summary.overdue} po terminie` : ""}`}
+                  testID="open-my-tasks"
+                >
+                  <Feather name="check-square" size={18} color={colors.text} />
+                  {!!taskData?.summary.overdue && (
+                    <View
+                      style={[
+                        styles.unreadBadge,
+                        { backgroundColor: colors.destructive },
+                      ]}
+                    >
+                      <Text style={[styles.unreadBadgeText, { color: colors.destructiveForeground }]}>
+                        {taskData.summary.overdue > 9 ? "9+" : taskData.summary.overdue}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => router.push({ pathname: "/cases" })}
                   style={[
@@ -591,6 +621,13 @@ export default function HomeScreen() {
                   })
                 }
               />
+              {(record.assigneeName || record.priority || record.dueAt) && (
+                <View style={[styles.pendingMeta, { borderColor: colors.border, backgroundColor: colors.card, marginTop: -8 }]}>
+                  {!!record.assigneeName && <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Odpowiedzialny: {record.assigneeName}{record.assigneeActive === false ? " (były członek)" : ""}</Text>}
+                  {!!record.priority && <Text style={{ color: colors.primary, fontSize: 12 }}>Priorytet: {WORK_PRIORITY_LABELS[record.priority]}</Text>}
+                  {!!record.dueAt && <Text style={{ color: record.deadlineStatus === "overdue" ? colors.destructive : colors.mutedForeground, fontSize: 12 }}>{record.deadlineStatus ? WORK_DEADLINE_LABELS[record.deadlineStatus] : "Termin"} · {formatWorkDeadline(record.dueAt, record.dueTimezone)}</Text>}
+                </View>
+              )}
               <View style={styles.syncedStatus}>
                 <Feather name="check-circle" size={13} color={colors.primary} />
                 <Text

@@ -15,6 +15,7 @@ import { useScopedDraft } from "@/hooks/use-scoped-draft";
 import { validateValues } from "@workspace/api-client-react/forms";
 import { RecordTypedSection } from "@/components/record-typed-section";
 import { appendText, isTypedDraft, pickKnownValues, type TypedDraft } from "@/components/typed-form";
+import { WorkFieldsSection, type WorkFieldsValue } from "@/components/work-fields";
 
 export default function RecordNew() {
   const [, setLocation] = useLocation();
@@ -33,6 +34,12 @@ export default function RecordNew() {
   const setSelectedTagIds = (value: number[] | ((previous: number[]) => number[])) =>
     savedDraft.setDraft((d) => ({ ...d, selectedTagIds: typeof value === "function" ? value(d.selectedTagIds) : value }));
   const [newTagName, setNewTagName] = useState("");
+  const [workFields, setWorkFields] = useState<WorkFieldsValue>({
+    assigneeId: null,
+    dueAt: null,
+    dueTimezone: null,
+    priority: null,
+  });
 
   const { data: tags } = useListTags();
   const createRecord = useCreateRecord();
@@ -102,7 +109,8 @@ export default function RecordNew() {
           content,
           location: location || null,
           source: "web_form",
-          tagIds: selectedTagIds
+          tagIds: selectedTagIds,
+          ...workFields,
         }
       });
       
@@ -174,6 +182,7 @@ export default function RecordNew() {
               <Textarea id="location" value={location} onChange={(e) => setStorageLocation(e.target.value)} maxLength={1000} placeholder="Np. archiwum, półka 2, teczka A lub folder na USB" />
               <p className="text-xs text-muted-foreground">Opis miejsca przechowywania, maks. 1000 znaków. Nie otwiera plików.</p>
             </div>
+            <WorkFieldsSection value={workFields} onChange={setWorkFields} />
             <div className="space-y-3">
               <Label>Tagi</Label>
               

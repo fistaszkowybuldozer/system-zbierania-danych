@@ -230,9 +230,15 @@ function makeHarness() {
           getExpoProjectId: () => null,
           saveExpoPushToken: async () => {},
         },
+        "@/lib/work": {
+          formatWorkDeadline: () => "",
+          WORK_DEADLINE_LABELS: { overdue: "Po terminie", due_soon: "Zbliża się", upcoming: "Zaplanowane", none: "Bez terminu", closed: "Zamknięte" },
+          WORK_PRIORITY_LABELS: { low: "Niski", normal: "Normalny", high: "Wysoki", urgent: "Pilny" },
+        },
         "@workspace/api-client-react": {
           useListRecords: () => ({ data: undefined, isLoading: false, isError: false, refetch: async () => {} }),
           useListNotifications: () => ({ data: undefined, refetch: async () => {} }),
+          useGetMyTasks: () => ({ data: undefined }),
           useUpdateNotificationPushToken: () => ({ mutateAsync: async () => ({ enabled: false }) }),
         },
       }).default;

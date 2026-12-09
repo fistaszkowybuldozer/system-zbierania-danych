@@ -40,6 +40,7 @@ export function NotificationBell() {
   }, [location, refetch]);
 
   const entries = data?.entries ?? [];
+  const reminders = data?.reminders ?? [];
   const unreadCount = data?.unreadCount ?? 0;
 
   const refreshPanel = async () => {
@@ -103,12 +104,28 @@ export function NotificationBell() {
             <div role="status" className="flex justify-center gap-2 px-4 py-6 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Pobieranie powiadomień…
             </div>
-          ) : entries.length === 0 && !isError && !panelError ? (
+          ) : entries.length === 0 && reminders.length === 0 && !isError && !panelError ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
               Brak aktywności do wyświetlenia.
             </p>
           ) : (
             <div className="divide-y">
+              {reminders.map((reminder) => (
+                <Link
+                  key={`reminder-${reminder.id}`}
+                  href={reminder.entityType === "case" ? `/cases/${reminder.entityId}` : `/records/${reminder.entityId}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <div className="cursor-pointer space-y-1 px-4 py-3 transition-colors hover:bg-muted/50">
+                    <p className="text-sm font-medium">{reminder.entityTitle}</p>
+                    <p className="text-xs text-primary">{reminder.message}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {reminder.workflowStatusLabel ? `${reminder.workflowStatusLabel} · ` : ""}
+                      {format(new Date(reminder.createdAt), "dd.MM.yyyy HH:mm")}
+                    </p>
+                  </div>
+                </Link>
+              ))}
               {entries.map((entry) => {
                 const details = historyChangeDetails(entry);
                 const body = (
