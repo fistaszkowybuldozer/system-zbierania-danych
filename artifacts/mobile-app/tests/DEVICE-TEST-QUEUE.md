@@ -65,6 +65,15 @@ Nowe testy urządzeniowe dopisujemy tutaj, zamiast wykonywać od razu.
 - **Kryteria:** brak kopiowania plików; liczby i komunikat skutków widoczne przed potwierdzeniem; brak liczników ukrytych powiązań; ręczny opis nigdy nie jest nadpisany; konflikt nie nadpisuje cudzej zmiany; po przełączeniu przestrzeni brak danych i szkicu formularza z poprzedniej; klawiatura nie zasłania pól opisu i notatek; czytnik ekranu odczytuje etykiety przycisków.
 - **Automatyzacja:** testy czystych funkcji (`artifacts/web-app/src/lib/cases.test.ts`) i API nie zastępują sprawdzenia natywnych arkuszy, klawiatury i nawigacji.
 
+### Załączniki i wersje dokumentów
+
+- **Status:** oczekuje na gotowość użytkownika; nie uruchamiano testów na telefonach.
+- **Platformy:** fizyczne iOS i Android, Expo Go.
+- **Warunki:** konta operatora, administratora i odbiorcy w tej samej przestrzeni; plik PDF/obraz oraz duży plik audio/wideo (>100 MiB); rekord ze starszym zdjęciem źródłowym OCR powiązany z dwiema sprawami.
+- **Instrukcja:** w szczegółach rekordu i w widoku powiązanej sprawy (`case-link-files-*`) dodaj wiele plików naraz, w tym plik >100 MiB, oraz dodaj nową wersję istniejącego załącznika (także dla załącznika OCR). Podczas potwierdzania (`complete`) włącz tryb samolotowy, wróć online i użyj przycisku „Ponów”. Pobierz i udostępnij oryginał przez natywny arkusz udostępniania. Odłącz rekord od jednej sprawy i sprawdź dostępność plików w drugiej. Spróbuj usunąć wersję pliku (potwierdzenie) oraz sprawdź blokadę usunięcia zdjęcia OCR osobno. Jako odbiorca sprawdź pobieranie i brak przycisków dodawania/usuwania.
+- **Kryteria:** brak wyczerpania pamięci przy liczeniu SHA-256 i wysyłaniu pliku >100 MiB; ponowienie po niepewnym potwierdzeniu nie tworzy duplikatu wersji; odłączenie sprawy nie usuwa współdzielonego pliku; zdjęcie OCR pozostaje dostępne; po udostępnieniu oryginał ma poprawną nazwę i zawartość.
+- **Automatyzacja:** testy API (`document-versions.test.ts`) i testy webowych pomocników (`attachments.test.ts`) nie zastępują natywnego wyboru plików, strumieniowego hashowania i arkusza udostępniania na iOS/Android.
+
 ## Zasada dodawania kolejnych testów
 
 ### Przestrzenie, role i cofnięty dostęp

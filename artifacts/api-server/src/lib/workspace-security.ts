@@ -15,9 +15,9 @@ export async function verifyWorkspaceSecurity(): Promise<void> {
     AND relname IN ('records','record_history','record_tags','record_creation_idempotency',
       'record_source_attachments','entity_history','report_definitions','record_views',
       'ocr_jobs','bulk_tag_jobs','bulk_tag_job_records','tags','object_types','object_type_versions',
-      'folders','cases','case_links','organization_history')
+      'folders','cases','case_links','organization_history','document_versions')
   `);
-  if (policies.rows[0]?.count !== 18) throw new Error("Workspace row security is incomplete");
+  if (policies.rows[0]?.count !== 19) throw new Error("Workspace row security is incomplete");
   const conditions = await db.execute(sql`
     SELECT count(*)::integer AS count FROM pg_policy p
     JOIN pg_class c ON c.oid=p.polrelid
@@ -26,9 +26,9 @@ export async function verifyWorkspaceSecurity(): Promise<void> {
     AND c.relname IN ('records','record_history','record_tags','record_creation_idempotency',
       'record_source_attachments','entity_history','report_definitions','record_views',
       'ocr_jobs','bulk_tag_jobs','bulk_tag_job_records','tags','object_types','object_type_versions',
-      'folders','cases','case_links','organization_history')
+      'folders','cases','case_links','organization_history','document_versions')
   `);
-  if (conditions.rows[0]?.count !== 69) throw new Error("Workspace policy conditions are missing");
+  if (conditions.rows[0]?.count !== 73) throw new Error("Workspace policy conditions are missing");
   const grants = await db.execute(sql`
     SELECT has_table_privilege('workspace_runtime','records','SELECT,INSERT,UPDATE,DELETE')
       AND has_table_privilege('workspace_runtime','object_types','SELECT,INSERT,UPDATE,DELETE')
@@ -36,7 +36,8 @@ export async function verifyWorkspaceSecurity(): Promise<void> {
       AND has_table_privilege('workspace_runtime','folders','SELECT,INSERT,UPDATE,DELETE')
       AND has_table_privilege('workspace_runtime','cases','SELECT,INSERT,UPDATE,DELETE')
       AND has_table_privilege('workspace_runtime','case_links','SELECT,INSERT,DELETE')
-      AND has_table_privilege('workspace_runtime','organization_history','SELECT,INSERT') AS allowed
+      AND has_table_privilege('workspace_runtime','organization_history','SELECT,INSERT')
+      AND has_table_privilege('workspace_runtime','document_versions','SELECT,INSERT,UPDATE,DELETE') AS allowed
   `);
   if (grants.rows[0]?.allowed !== true) throw new Error("Workspace runtime database grants are missing");
 }

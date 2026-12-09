@@ -8,6 +8,7 @@ import {
   recordHistoryTable,
   recordCreationIdempotencyTable,
   recordSourceAttachmentsTable,
+  documentVersionsTable,
   usersTable,
   type RecordChangeSet,
   bulkTagJobsTable,
@@ -18,10 +19,8 @@ import { requireAuth, requireRole } from "../middlewares/auth";
 import { recordActivityWriteLock } from "../lib/record-activity-lock";
 import { z } from "zod";
 import {
-  deletePrivateSourceImage,
   streamPrivateSourceImage,
 } from "../lib/sourceAttachmentStorage";
-import { logger } from "../lib/logger";
 import { dispatchRecordActivityPush } from "../lib/record-push-notifications";
 import { processNextBulkTagJob } from "../lib/bulkTagJobWorker";
 import { retainedBulkTagJobs } from "../lib/bulkTagJobRetention";
@@ -526,6 +525,18 @@ export async function deleteRecordWithHistory(
       .limit(1);
     if (!record) return false;
 
+    const sources = await tx.select().from(recordSourceAttachmentsTable).where(eq(recordSourceAttachmentsTable.recordId,id));
+    for (const source of sources) {
+      // Keep a durable deletion receipt before legacy metadata cascades away.
+      await tx.insert(documentVersionsTable).values({
+        id:source.id,recordId:id,ownerId:source.ownerId,attachmentId:source.id,
+        version:0,retryKey:randomUUID(),fileName:source.fileName,
+        contentType:source.contentType,size:source.size,sha256:"",
+        status:"deleting",storageKind:"source",expiresAt:new Date(),
+      }).onConflictDoNothing();
+    }
+    await tx.update(documentVersionsTable).set({status:"deleting"})
+      .where(and(eq(documentVersionsTable.recordId,id),notInArray(documentVersionsTable.status,["deleted"])));
     const tagRows = await tx
       .select({ tagId: recordTagsTable.tagId })
       .from(recordTagsTable)
@@ -1239,29 +1250,12 @@ router.delete(
       res.status(400).json({ error: "Invalid record id — must be a positive integer" });
       return;
     }
-    const [attachment] = await db
-      .select({ objectPath: recordSourceAttachmentsTable.objectPath })
-      .from(recordSourceAttachmentsTable)
-      .where(eq(recordSourceAttachmentsTable.recordId, id))
-      .limit(1);
     const deleted = await deleteRecordWithHistory(id, req.userId);
     if (!deleted) {
       res.status(404).json({ error: "Record not found" });
       return;
     }
     dispatchRecordActivityPush([{ action: "deleted", recordId: id }], req.userId);
-
-    // The record deletion cascades attachment metadata, so fetch and remove the
-    // private object after the database cascade. If file deletion fails, the
-    // object is no longer addressable through the API and the failure is logged.
-    if (attachment) {
-      await deletePrivateSourceImage(attachment.objectPath).catch((err) => {
-        logger.error(
-          { err, recordId: id },
-          "Record was deleted but its private source file could not be removed",
-        );
-      });
-    }
 
     res.json({ success: true });
   },

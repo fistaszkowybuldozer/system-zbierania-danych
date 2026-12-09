@@ -11,6 +11,7 @@ import notificationsRouter from "./notifications";
 import recordViewsRouter from "./recordViews";
 import workspacesRouter from "./workspaces";
 import organizationRouter from "./organization";
+import documentVersionsRouter from "./documentVersions";
 import { requireAuth } from "../middlewares/auth";
 import { requireWorkspace } from "../middlewares/workspace";
 
@@ -24,6 +25,7 @@ router.use(rolesRouter);
 router.use(tagsRouter);
 router.use(organizationRouter);
 router.use(recordsRouter);
+router.use(documentVersionsRouter);
 router.use(objectTypesRouter);
 router.use(reportsRouter);
 router.use(ocrRouter);

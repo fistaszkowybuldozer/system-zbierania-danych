@@ -4,6 +4,7 @@ export * from "./tags";
 export * from "./records";
 export * from "./objectTypes";
 export * from "./recordSourceAttachments";
+export * from "./documentVersions";
 export * from "./recordTags";
 export * from "./recordHistory";
 export * from "./recordCreationIdempotency";

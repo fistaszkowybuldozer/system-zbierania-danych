@@ -19,6 +19,7 @@ import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, TouchableOpac
 import { Btn, ImpactSheet, RecordPickerSheet, useInvalidateOrganization, type ImpactTarget } from "@/components/CaseOrganization";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { ObjectForm, emptyObjectForm, type ObjectFormDraft } from "@/components/ObjectForm";
+import { RecordAttachments } from "@/components/RecordAttachments";
 import { useColors } from "@/hooks/useColors";
 import { apiMessage, apiStatus, folderDestinations, folderPath, nextTemplateDescription } from "@/lib/cases";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
@@ -79,6 +80,7 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
   const [blocked, setBlocked] = useState(false);
   const [folderPicker, setFolderPicker] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [openFiles, setOpenFiles] = useState<Record<number, boolean>>({});
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [impact, setImpact] = useState<ImpactTarget | null>(null);
   const [impactError, setImpactError] = useState<string | null>(null);
@@ -220,14 +222,33 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
         <Text style={{ color: colors.mutedForeground }}>Widoczne dla Ciebie powiązania. Rekordy nie są kopiowane.</Text>
         {!detail.links.length && <Text style={{ color: colors.mutedForeground }} testID="case-links-empty">Brak widocznych powiązań.</Text>}
         {detail.links.map((l) => (
-          <View key={`${l.recordId}:${l.kind}`} style={[styles.linkRow, { borderColor: colors.border, backgroundColor: colors.card }]} testID={`case-link-${l.recordId}-${l.kind}`}>
-            <TouchableOpacity style={{ flex: 1 }} accessibilityRole="link" accessibilityLabel={`Otwórz rekord ${l.title}`} onPress={() => router.push({ pathname: "/records/[id]", params: { id: String(l.recordId) } })}>
-              <Text style={{ color: colors.text, fontWeight: "600" }}>{l.title}</Text>
-              <Text style={{ color: colors.mutedForeground }}>{l.kind === "document" ? "Dokument" : "Obiekt"}</Text>
-            </TouchableOpacity>
-            {canEdit && <TouchableOpacity hitSlop={10} disabled={pendingKey !== null} onPress={() => link(l.recordId, l.kind, "remove")} accessibilityRole="button" accessibilityLabel={`Usuń powiązanie z ${l.title}`} testID={`case-unlink-${l.recordId}-${l.kind}`}>
-              {pendingKey === `${l.recordId}:${l.kind}` ? <ActivityIndicator /> : <Feather name="x" size={20} color={colors.destructive} />}
-            </TouchableOpacity>}
+          <View key={`${l.recordId}:${l.kind}`} style={[styles.linkCard, { borderColor: colors.border, backgroundColor: colors.card }]} testID={`case-link-${l.recordId}-${l.kind}`}>
+            <View style={styles.linkRowInner}>
+              <TouchableOpacity style={{ flex: 1 }} accessibilityRole="link" accessibilityLabel={`Otwórz rekord ${l.title}`} onPress={() => router.push({ pathname: "/records/[id]", params: { id: String(l.recordId) } })}>
+                <Text style={{ color: colors.text, fontWeight: "600" }}>{l.title}</Text>
+                <Text style={{ color: colors.mutedForeground }}>{l.kind === "document" ? "Dokument" : "Obiekt"}</Text>
+              </TouchableOpacity>
+              {l.kind === "document" && (
+                <TouchableOpacity
+                  onPress={() => setOpenFiles((prev) => ({ ...prev, [l.recordId]: !prev[l.recordId] }))}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: !!openFiles[l.recordId] }}
+                  testID={`case-link-files-${l.recordId}`}
+                  style={[styles.filesToggle, { borderColor: colors.border, backgroundColor: colors.background }]}
+                >
+                  <Feather name="paperclip" size={14} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "600" }}>Pliki</Text>
+                </TouchableOpacity>
+              )}
+              {canEdit && <TouchableOpacity hitSlop={10} disabled={pendingKey !== null} onPress={() => link(l.recordId, l.kind, "remove")} accessibilityRole="button" accessibilityLabel={`Usuń powiązanie z ${l.title}`} testID={`case-unlink-${l.recordId}-${l.kind}`}>
+                {pendingKey === `${l.recordId}:${l.kind}` ? <ActivityIndicator /> : <Feather name="x" size={20} color={colors.destructive} />}
+              </TouchableOpacity>}
+            </View>
+            {l.kind === "document" && openFiles[l.recordId] && (
+              <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+                <RecordAttachments recordId={l.recordId} canEdit={canEdit} compact />
+              </View>
+            )}
           </View>
         ))}
         {canEdit && <Btn label="Powiąż rekord" icon="link" variant="outline" onPress={() => setPicker(true)} testID="case-add-link" />}
@@ -246,5 +267,7 @@ const styles = StyleSheet.create({
   multi: { minHeight: 120, textAlignVertical: "top" },
   option: { borderWidth: 1, borderRadius: 4, padding: 12, minHeight: 44 },
   box: { borderWidth: 1, borderRadius: 4, padding: 12, gap: 8, marginTop: 8 },
-  linkRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 4, padding: 12 },
+  linkCard: { borderWidth: 1, borderRadius: 4, padding: 12, gap: 10 },
+  linkRowInner: { flexDirection: "row", alignItems: "center", gap: 10 },
+  filesToggle: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, minHeight: 34 },
 });

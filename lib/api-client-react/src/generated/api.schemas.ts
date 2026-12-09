@@ -9,6 +9,59 @@ and named collections. Denied resources never reveal their metadata.
 
  * OpenAPI spec version: 0.1.0
  */
+export type DocumentUploadInputContentType =
+  (typeof DocumentUploadInputContentType)[keyof typeof DocumentUploadInputContentType];
+
+export const DocumentUploadInputContentType = {
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
+  "application/pdf": "application/pdf",
+  "audio/mpeg": "audio/mpeg",
+  "audio/wav": "audio/wav",
+  "audio/ogg": "audio/ogg",
+  "video/mp4": "video/mp4",
+  "video/webm": "video/webm",
+} as const;
+
+export interface DocumentUploadInput {
+  retryKey: string;
+  attachmentId?: string;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  fileName: string;
+  contentType: DocumentUploadInputContentType;
+  /**
+   * @minimum 1
+   * @maximum 536870912
+   */
+  size: number;
+  /** @pattern ^[a-f0-9]{64}$ */
+  sha256: string;
+}
+
+export interface DocumentVersion {
+  id: string;
+  attachmentId: string;
+  version: number;
+  fileName: string;
+  contentType: string;
+  size: number;
+  /** @nullable */
+  sha256: string | null;
+  createdAt: string;
+  legacy: boolean;
+}
+
+export interface DocumentUpload {
+  versionId: string;
+  /** @nullable */
+  uploadUrl: string | null;
+  ready: boolean;
+}
+
 export interface FolderInput {
   /**
    * @minLength 1

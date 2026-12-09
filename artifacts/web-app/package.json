@@ -9,6 +9,7 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:csv-import": "node --experimental-strip-types --test src/lib/record-csv-import.test.ts",
+    "test:attachments": "node --experimental-strip-types --test src/lib/attachments.test.ts",
     "test:cases": "node --experimental-strip-types --test src/lib/cases.test.ts",
     "test:forms": "node --experimental-strip-types --test ../../lib/api-client-react/src/forms.test.ts && node tests/forms-browser.mjs"
   },

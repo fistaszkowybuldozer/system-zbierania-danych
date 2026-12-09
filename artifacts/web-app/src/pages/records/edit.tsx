@@ -48,6 +48,7 @@ import { format } from "date-fns";
 import { RecordHistorySection } from "@/components/record-history-section";
 import { RecordCasesSection } from "@/components/case-shared";
 import { RecordSourcePreview } from "@/components/record-source-preview";
+import { RecordAttachments } from "@/components/record-attachments";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
 
 function typedFromRecord(r: RecordWithTags, types: ObjectType[] | undefined): TypedDraft | null {
@@ -327,6 +328,7 @@ function RecordEditForm() {
               recordId={id}
               hasSourceDocument={record.hasSourceDocument}
             />
+            <RecordAttachments recordId={id} canEdit={false} />
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tytuł</p>
               <p className="text-base font-medium">{record.title}</p>
@@ -490,6 +492,7 @@ function RecordEditForm() {
               recordId={id}
               hasSourceDocument={record.hasSourceDocument}
             />
+            <RecordAttachments recordId={id} canEdit />
             {(typed || record.typedObject) && (
               <RecordTypedSection
                 mode="edit"

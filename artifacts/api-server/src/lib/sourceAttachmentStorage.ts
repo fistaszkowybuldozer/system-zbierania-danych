@@ -18,7 +18,7 @@ export const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
 // claims them. Once attached, the image follows the record's lifetime instead.
 export const SOURCE_UPLOAD_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-const objectStorageClient = new Storage({
+export const objectStorageClient = new Storage({
   credentials: {
     audience: "replit",
     subject_token_type: "access_token",

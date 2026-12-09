@@ -4,6 +4,7 @@ import { bootstrap } from "./bootstrap";
 import { startSourceAttachmentCleanup } from "./lib/sourceAttachmentStorage";
 import { startOcrJobWorker } from "./lib/ocrJobWorker";
 import { startBulkTagJobWorker } from "./lib/bulkTagJobWorker";
+import { startDocumentCleanup } from "./lib/document-cleanup";
 
 const rawPort = process.env["PORT"];
 
@@ -22,6 +23,7 @@ if (Number.isNaN(port) || port <= 0) {
 bootstrap()
   .then(() => {
     startSourceAttachmentCleanup();
+    startDocumentCleanup();
     startOcrJobWorker();
     startBulkTagJobWorker();
     app.listen(port, (err) => {

@@ -11,6 +11,97 @@ and named collections. Denied resources never reveal their metadata.
  */
 import * as zod from "zod";
 
+export const ListDocumentVersionsParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const ListDocumentVersionsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  attachmentId: zod.string().uuid(),
+  version: zod.number(),
+  fileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  sha256: zod.string().nullable(),
+  createdAt: zod.string(),
+  legacy: zod.boolean(),
+});
+export const ListDocumentVersionsResponse = zod.array(
+  ListDocumentVersionsResponseItem,
+);
+
+export const RequestDocumentUploadParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const requestDocumentUploadBodyFileNameMax = 255;
+
+export const requestDocumentUploadBodySizeMax = 536870912;
+
+export const requestDocumentUploadBodySha256RegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const RequestDocumentUploadBody = zod.object({
+  retryKey: zod.string().uuid(),
+  attachmentId: zod.string().uuid().optional(),
+  fileName: zod.string().min(1).max(requestDocumentUploadBodyFileNameMax),
+  contentType: zod.enum([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/ogg",
+    "video/mp4",
+    "video/webm",
+  ]),
+  size: zod.number().min(1).max(requestDocumentUploadBodySizeMax),
+  sha256: zod.string().regex(requestDocumentUploadBodySha256RegExp),
+});
+
+export const RequestDocumentUploadResponse = zod.object({
+  versionId: zod.string().uuid(),
+  uploadUrl: zod.string().nullable(),
+  ready: zod.boolean(),
+});
+
+export const CompleteDocumentUploadParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const CompleteDocumentUploadResponse = zod.object({
+  id: zod.string().uuid(),
+  attachmentId: zod.string().uuid(),
+  version: zod.number(),
+  fileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  sha256: zod.string().nullable(),
+  createdAt: zod.string(),
+  legacy: zod.boolean(),
+});
+
+export const DownloadDocumentVersionParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const DownloadDocumentVersionHeader = zod.object({
+  Range: zod.string().optional(),
+});
+
+export const DeleteDocumentVersionParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const DeleteDocumentVersionResponse = zod.object({
+  success: zod.boolean(),
+});
+
 export const ListFoldersResponseItem = zod.object({
   id: zod.number(),
   name: zod.string(),

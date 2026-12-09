@@ -33,6 +33,9 @@ import type {
   CreateTagBody,
   DeleteCaseParams,
   DeleteFolderParams,
+  DocumentUpload,
+  DocumentUploadInput,
+  DocumentVersion,
   EntityHistoryResponse,
   ErrorResponse,
   ExtractTextFromImageBody,
@@ -109,6 +112,427 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getListDocumentVersionsUrl = (id: number) => {
+  return `/api/records/${id}/attachments`;
+};
+
+export const listDocumentVersions = async (
+  id: number,
+  options?: RequestInit,
+): Promise<DocumentVersion[]> => {
+  return customFetch<DocumentVersion[]>(getListDocumentVersionsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListDocumentVersionsQueryKey = (id: number) => {
+  return [`/api/records/${id}/attachments`] as const;
+};
+
+export const getListDocumentVersionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDocumentVersions>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDocumentVersions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListDocumentVersionsQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDocumentVersions>>
+  > = ({ signal }) => listDocumentVersions(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDocumentVersions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDocumentVersionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDocumentVersions>>
+>;
+export type ListDocumentVersionsQueryError = ErrorType<unknown>;
+
+export function useListDocumentVersions<
+  TData = Awaited<ReturnType<typeof listDocumentVersions>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDocumentVersions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDocumentVersionsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getRequestDocumentUploadUrl = (id: number) => {
+  return `/api/records/${id}/attachments`;
+};
+
+export const requestDocumentUpload = async (
+  id: number,
+  documentUploadInput: DocumentUploadInput,
+  options?: RequestInit,
+): Promise<DocumentUpload> => {
+  return customFetch<DocumentUpload>(getRequestDocumentUploadUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(documentUploadInput),
+  });
+};
+
+export const getRequestDocumentUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestDocumentUpload>>,
+    TError,
+    { id: number; data: BodyType<DocumentUploadInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestDocumentUpload>>,
+  TError,
+  { id: number; data: BodyType<DocumentUploadInput> },
+  TContext
+> => {
+  const mutationKey = ["requestDocumentUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestDocumentUpload>>,
+    { id: number; data: BodyType<DocumentUploadInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return requestDocumentUpload(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestDocumentUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestDocumentUpload>>
+>;
+export type RequestDocumentUploadMutationBody = BodyType<DocumentUploadInput>;
+export type RequestDocumentUploadMutationError = ErrorType<unknown>;
+
+export const useRequestDocumentUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestDocumentUpload>>,
+    TError,
+    { id: number; data: BodyType<DocumentUploadInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestDocumentUpload>>,
+  TError,
+  { id: number; data: BodyType<DocumentUploadInput> },
+  TContext
+> => {
+  return useMutation(getRequestDocumentUploadMutationOptions(options));
+};
+
+export const getCompleteDocumentUploadUrl = (id: number, versionId: string) => {
+  return `/api/records/${id}/attachments/${versionId}/complete`;
+};
+
+export const completeDocumentUpload = async (
+  id: number,
+  versionId: string,
+  options?: RequestInit,
+): Promise<DocumentVersion> => {
+  return customFetch<DocumentVersion>(
+    getCompleteDocumentUploadUrl(id, versionId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getCompleteDocumentUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeDocumentUpload>>,
+    TError,
+    { id: number; versionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeDocumentUpload>>,
+  TError,
+  { id: number; versionId: string },
+  TContext
+> => {
+  const mutationKey = ["completeDocumentUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeDocumentUpload>>,
+    { id: number; versionId: string }
+  > = (props) => {
+    const { id, versionId } = props ?? {};
+
+    return completeDocumentUpload(id, versionId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompleteDocumentUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeDocumentUpload>>
+>;
+
+export type CompleteDocumentUploadMutationError = ErrorType<unknown>;
+
+export const useCompleteDocumentUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeDocumentUpload>>,
+    TError,
+    { id: number; versionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completeDocumentUpload>>,
+  TError,
+  { id: number; versionId: string },
+  TContext
+> => {
+  return useMutation(getCompleteDocumentUploadMutationOptions(options));
+};
+
+export const getDownloadDocumentVersionUrl = (
+  id: number,
+  versionId: string,
+) => {
+  return `/api/records/${id}/attachments/${versionId}`;
+};
+
+export const downloadDocumentVersion = async (
+  id: number,
+  versionId: string,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getDownloadDocumentVersionUrl(id, versionId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getDownloadDocumentVersionQueryKey = (
+  id: number,
+  versionId: string,
+) => {
+  return [`/api/records/${id}/attachments/${versionId}`] as const;
+};
+
+export const getDownloadDocumentVersionQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadDocumentVersion>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  versionId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadDocumentVersion>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDownloadDocumentVersionQueryKey(id, versionId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof downloadDocumentVersion>>
+  > = ({ signal }) =>
+    downloadDocumentVersion(id, versionId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(id && versionId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof downloadDocumentVersion>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type DownloadDocumentVersionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof downloadDocumentVersion>>
+>;
+export type DownloadDocumentVersionQueryError = ErrorType<void>;
+
+export function useDownloadDocumentVersion<
+  TData = Awaited<ReturnType<typeof downloadDocumentVersion>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  versionId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadDocumentVersion>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getDownloadDocumentVersionQueryOptions(
+    id,
+    versionId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getDeleteDocumentVersionUrl = (id: number, versionId: string) => {
+  return `/api/records/${id}/attachments/${versionId}`;
+};
+
+export const deleteDocumentVersion = async (
+  id: number,
+  versionId: string,
+  options?: RequestInit,
+): Promise<WorkspaceSuccess> => {
+  return customFetch<WorkspaceSuccess>(
+    getDeleteDocumentVersionUrl(id, versionId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteDocumentVersionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteDocumentVersion>>,
+    TError,
+    { id: number; versionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteDocumentVersion>>,
+  TError,
+  { id: number; versionId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteDocumentVersion"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteDocumentVersion>>,
+    { id: number; versionId: string }
+  > = (props) => {
+    const { id, versionId } = props ?? {};
+
+    return deleteDocumentVersion(id, versionId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteDocumentVersionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteDocumentVersion>>
+>;
+
+export type DeleteDocumentVersionMutationError = ErrorType<unknown>;
+
+export const useDeleteDocumentVersion = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteDocumentVersion>>,
+    TError,
+    { id: number; versionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteDocumentVersion>>,
+  TError,
+  { id: number; versionId: string },
+  TContext
+> => {
+  return useMutation(getDeleteDocumentVersionMutationOptions(options));
+};
 
 export const getListFoldersUrl = () => {
   return `/api/folders`;

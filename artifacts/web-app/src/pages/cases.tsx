@@ -9,6 +9,7 @@ import {
 } from "@workspace/api-client-react";
 import { renderTemplate, validateValues, defaultValues, type FormDefinition, type FormValues } from "@workspace/api-client-react/forms";
 import { Button } from "@/components/ui/button";
+import { RecordAttachments } from "@/components/record-attachments";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ import { TemplatePanel, TypedFieldsForm, VersionBadge, appendText, nativeSelectC
 import {
   Archive, ArchiveRestore, ArrowLeft, Briefcase, FileText, Folder as FolderIcon, FolderOpen, FolderPlus, Inbox,
   Layers, Link2, Loader2, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, X,
+  Paperclip,
 } from "lucide-react";
 
 type FolderFilter = "all" | "none" | number;
@@ -531,6 +533,7 @@ function CaseLinks({ detail, canEdit }: { detail: CaseDetail; canEdit: boolean }
   const save = useSaveCaseLink();
   const remove = useRemoveCaseLink();
   const caseId = detail.case.id;
+  const [openFiles, setOpenFiles] = useState<Set<number>>(new Set());
   const linked = new Set(detail.links.map((l) => `${l.recordId}:${l.kind}`));
 
   const run = (kind: "document" | "object", recordId: number, op: "save" | "remove") => {
@@ -558,15 +561,27 @@ function CaseLinks({ detail, canEdit }: { detail: CaseDetail; canEdit: boolean }
       ) : (
         <ul className="divide-y">
           {detail.links.map((l) => (
-            <li key={`${l.recordId}:${l.kind}`} className="flex items-center gap-3 py-2" data-testid={`row-link-${l.recordId}-${l.kind}`}>
+            <li key={`${l.recordId}:${l.kind}`} className="py-2" data-testid={`row-link-${l.recordId}-${l.kind}`}>
+              <div className="flex items-center gap-3">
               {l.kind === "document" ? <FileText className="h-4 w-4 shrink-0 text-muted-foreground" /> : <Layers className="h-4 w-4 shrink-0 text-primary" />}
               <Link href={`/records/${l.recordId}`} className="min-w-0 flex-1 truncate text-sm hover:text-primary" data-testid={`link-case-record-${l.recordId}`}>{l.title}</Link>
               <Badge variant="outline" className="text-[10px]">{l.kind === "document" ? "Dokument" : "Obiekt"}</Badge>
+              {l.kind === "document" && (
+                <Button size="sm" variant="ghost" className="h-7" aria-expanded={openFiles.has(l.recordId)}
+                  onClick={() => setOpenFiles((prev) => { const n = new Set(prev); if (n.has(l.recordId)) n.delete(l.recordId); else n.add(l.recordId); return n; })}
+                  data-testid={`button-toggle-files-${l.recordId}`}>
+                  <Paperclip className="mr-1 h-3.5 w-3.5" /> Pliki
+                </Button>
+              )}
               {canEdit && (
                 <Button size="icon" variant="ghost" className="h-7 w-7" disabled={pendingKey !== null} aria-label={`Usuń powiązanie z ${l.title}`}
                   onClick={() => run(l.kind, l.recordId, "remove")} data-testid={`button-remove-link-${l.recordId}-${l.kind}`}>
                   {pendingKey === `${l.recordId}:${l.kind}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
                 </Button>
+              )}
+              </div>
+              {l.kind === "document" && openFiles.has(l.recordId) && (
+                <div className="mt-2 ml-7 rounded-md bg-muted/30 p-3"><RecordAttachments recordId={l.recordId} canEdit={canEdit} compact /></div>
               )}
             </li>
           ))}

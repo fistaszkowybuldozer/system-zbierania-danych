@@ -32,6 +32,75 @@ tags:
     description: Activity feed and unread notifications
 
 paths:
+  /records/{id}/attachments:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: listDocumentVersions
+      tags: [records]
+      responses:
+        "200":
+          description: All committed versions and legacy OCR originals; document access required
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DocumentVersion" } }
+    post:
+      operationId: requestDocumentUpload
+      tags: [records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentUploadInput" }
+      responses:
+        "200":
+          description: Idempotent reservation; PUT bytes directly to uploadUrl then complete
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentUpload" }
+  /records/{id}/attachments/{versionId}/complete:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: completeDocumentUpload
+      tags: [records]
+      responses:
+        "200":
+          description: Server checked actual size, signature and SHA256; immutable private copy committed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentVersion" }
+  /records/{id}/attachments/{versionId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadDocumentVersion
+      tags: [records]
+      parameters:
+        - { name: Range, in: header, schema: { type: string } }
+      responses:
+        "200":
+          description: Authorized original; private no-store, attachment disposition
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "206":
+          description: Authorized single byte range; Content-Range and Accept-Ranges headers
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "416": { description: Invalid or unsatisfiable range }
+    delete:
+      operationId: deleteDocumentVersion
+      tags: [records]
+      responses:
+        "200":
+          description: Version hidden immediately; storage deletion retried by worker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSuccess" }
   /folders:
     get:
       operationId: listFolders
@@ -1708,6 +1777,38 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    DocumentUploadInput:
+      type: object
+      required: [retryKey, fileName, contentType, size, sha256]
+      properties:
+        retryKey: { type: string, format: uuid }
+        attachmentId: { type: string, format: uuid }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, application/pdf, audio/mpeg, audio/wav, audio/ogg, video/mp4, video/webm]
+        size: { type: integer, minimum: 1, maximum: 536870912 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+    DocumentVersion:
+      type: object
+      required: [id, attachmentId, version, fileName, contentType, size, sha256, createdAt, legacy]
+      properties:
+        id: { type: string, format: uuid }
+        attachmentId: { type: string, format: uuid }
+        version: { type: integer }
+        fileName: { type: string }
+        contentType: { type: string }
+        size: { type: integer }
+        sha256: { type: ["string", "null"] }
+        createdAt: { type: string }
+        legacy: { type: boolean }
+    DocumentUpload:
+      type: object
+      required: [versionId, uploadUrl, ready]
+      properties:
+        versionId: { type: string, format: uuid }
+        uploadUrl: { type: ["string", "null"] }
+        ready: { type: boolean }
     FolderInput:
       type: object
       additionalProperties: false

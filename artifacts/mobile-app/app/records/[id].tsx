@@ -23,6 +23,7 @@ import {
 
 import { RecordHistoryList } from "@/components/RecordHistoryList";
 import { RecordEditModal } from "@/components/RecordEditModal";
+import { RecordAttachments } from "@/components/RecordAttachments";
 import { RecordCasesSection } from "@/components/CaseOrganization";
 import { ObjectValues } from "@/components/ObjectForm";
 import { useColors } from "@/hooks/useColors";
@@ -179,6 +180,8 @@ export default function RecordDetailsScreen() {
               )}
             </View>
           )}
+
+          <RecordAttachments recordId={recordId} canEdit={canEdit} />
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
