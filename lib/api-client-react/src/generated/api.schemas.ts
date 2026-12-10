@@ -953,6 +953,92 @@ export type OcrJobDetail = OcrJobSummary & {
   result: OcrResult | null;
 };
 
+export interface FieldExtractionInput {
+  idempotencyKey: string;
+  /** @minimum 1 */
+  objectTypeId: number;
+  /** @minimum 1 */
+  schemaVersion: number;
+}
+
+export type FieldExtractionJobSummaryStatus =
+  (typeof FieldExtractionJobSummaryStatus)[keyof typeof FieldExtractionJobSummaryStatus];
+
+export const FieldExtractionJobSummaryStatus = {
+  pending: "pending",
+  processing: "processing",
+  completed: "completed",
+  retry_needed: "retry_needed",
+} as const;
+
+export interface FieldExtractionJobSummary {
+  id: string;
+  status: FieldExtractionJobSummaryStatus;
+  /**
+   * @minimum 0
+   * @maximum 3
+   */
+  attemptCount: number;
+  /**
+   * @minimum 1
+   * @maximum 3
+   */
+  maxAttempts: number;
+  /** @minimum 1 */
+  recordId: number;
+  /** @minimum 1 */
+  recordVersion: number;
+  sourceVersionId: string;
+  /** @minimum 1 */
+  objectTypeId: number;
+  /** @minimum 1 */
+  schemaVersion: number;
+  /** @nullable */
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FieldExtractionProposal {
+  /** @pattern ^[a-z][a-z0-9_]{0,63}$ */
+  key: string;
+  value: FieldValue;
+  /**
+   * @maxLength 300
+   * @nullable
+   */
+  quote: string | null;
+  /**
+   * @minimum 1
+   * @maximum 4
+   * @nullable
+   */
+  page: number | null;
+  /**
+   * @minimum 0
+   * @maximum 1
+   * @nullable
+   */
+  confidence: number | null;
+  /**
+   * @maxLength 300
+   * @nullable
+   */
+  missingReason: string | null;
+}
+
+export interface FieldExtractionResult {
+  /** @maxItems 100 */
+  proposals: FieldExtractionProposal[];
+  /** @maxItems 4 */
+  processedPages: number[];
+  truncated: boolean;
+}
+
+export type FieldExtractionJobDetail = FieldExtractionJobSummary & {
+  result: FieldExtractionResult | null;
+};
+
 export interface HealthStatus {
   status: string;
 }

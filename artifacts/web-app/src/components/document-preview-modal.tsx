@@ -19,6 +19,7 @@ import {
   Maximize2,
   RotateCcw,
   ShieldAlert,
+  Sparkles,
   WrapText,
   ZoomIn,
   ZoomOut,
@@ -787,6 +788,7 @@ export function DocumentPreviewModal({
   onDownload,
   downloadingId,
   onOpenFormatMatrix,
+  onExtractFields,
 }: {
   recordId: number;
   groups: AttachmentGroup[];
@@ -796,6 +798,7 @@ export function DocumentPreviewModal({
   onDownload: (version: DocumentVersion) => void;
   downloadingId: string | null;
   onOpenFormatMatrix: () => void;
+  onExtractFields?: () => void;
 }) {
   const open = !!activeVersion;
   const activeGroupIndex = useMemo(
@@ -883,6 +886,17 @@ export function DocumentPreviewModal({
                     <Download className="mr-1.5 h-3.5 w-3.5" />
                   )}
                   Pobierz oryginał
+                </Button>
+              )}
+              {activeVersion && onExtractFields && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onExtractFields}
+                  data-testid="preview-extract-fields"
+                >
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" /> Wyodrębnij pola
                 </Button>
               )}
             </div>

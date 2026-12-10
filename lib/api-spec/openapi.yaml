@@ -1853,6 +1853,79 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /records/{id}/attachments/{versionId}/field-extractions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createRecordFieldExtraction
+      tags: [ocr]
+      summary: Create a bounded AI field-extraction job for one accessible document version
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldExtractionInput" }
+      responses:
+        "202":
+          description: Durable analysis job accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldExtractionJobSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Idempotency key belongs to another document or form }
+        "413": { description: Document exceeds the 8 MB analysis limit }
+        "415": { description: Unsupported source format }
+  /field-extractions/{jobId}:
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getFieldExtractionJob
+      tags: [ocr]
+      summary: Get a field-extraction job while the user can still access its record
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Job state and reviewed-source proposals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldExtractionJobDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /field-extractions/{jobId}/retry:
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: retryFieldExtractionJob
+      tags: [ocr]
+      summary: Retry a failed field-extraction job within its fixed attempt limit
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Job is already active or completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldExtractionJobSummary" }
+        "202":
+          description: Retry accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldExtractionJobSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Retry limit was reached }
+
   # ── Reports ──────────────────────────────────────────────────────────────────
   /report-definitions:
     get:
@@ -2917,6 +2990,67 @@ components:
                 - $ref: "#/components/schemas/OcrResult"
                 - type: "null"
           required: [result]
+
+    FieldExtractionInput:
+      type: object
+      additionalProperties: false
+      required: [idempotencyKey, objectTypeId, schemaVersion]
+      properties:
+        idempotencyKey: { type: string, format: uuid }
+        objectTypeId: { type: integer, minimum: 1 }
+        schemaVersion: { type: integer, minimum: 1 }
+    FieldExtractionJobSummary:
+      type: object
+      required:
+        [id, status, attemptCount, maxAttempts, recordId, recordVersion, sourceVersionId, objectTypeId, schemaVersion, errorMessage, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, processing, completed, retry_needed] }
+        attemptCount: { type: integer, minimum: 0, maximum: 3 }
+        maxAttempts: { type: integer, minimum: 1, maximum: 3 }
+        recordId: { type: integer, minimum: 1 }
+        recordVersion: { type: integer, minimum: 1 }
+        sourceVersionId: { type: string, format: uuid }
+        objectTypeId: { type: integer, minimum: 1 }
+        schemaVersion: { type: integer, minimum: 1 }
+        errorMessage: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    FieldExtractionProposal:
+      type: object
+      additionalProperties: false
+      required: [key, value, quote, page, confidence, missingReason]
+      properties:
+        key: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" }
+        value: { $ref: "#/components/schemas/FieldValue" }
+        quote: { type: [string, "null"], maxLength: 300 }
+        page: { type: [integer, "null"], minimum: 1, maximum: 4 }
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+        missingReason: { type: [string, "null"], maxLength: 300 }
+    FieldExtractionResult:
+      type: object
+      additionalProperties: false
+      required: [proposals, processedPages, truncated]
+      properties:
+        proposals:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/FieldExtractionProposal" }
+        processedPages:
+          type: array
+          maxItems: 4
+          items: { type: integer, minimum: 1, maximum: 4 }
+        truncated: { type: boolean }
+    FieldExtractionJobDetail:
+      allOf:
+        - $ref: "#/components/schemas/FieldExtractionJobSummary"
+        - type: object
+          required: [result]
+          properties:
+            result:
+              oneOf:
+                - $ref: "#/components/schemas/FieldExtractionResult"
+                - type: "null"
 
     HealthStatus:
       type: object

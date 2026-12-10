@@ -28,6 +28,7 @@ import {
 
 import { useColors } from "@/hooks/useColors";
 import { DocumentPreviewModal, MobileFormatMatrixModal } from "@/components/DocumentPreviewModal";
+import { FieldExtractionModal } from "@/components/FieldExtractionModal";
 import {
   PICKER_TYPES,
   UploadError,
@@ -48,6 +49,12 @@ import {
 } from "@/lib/attachments";
 import { apiMessage, apiStatus } from "@/lib/cases";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
+
+function supportsFieldExtraction(version: DocumentVersion | null) {
+  return !!version &&
+    ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(version.contentType) &&
+    version.size <= 8 * 1024 * 1024;
+}
 
 type UploadStage = "hashing" | "requesting" | "uploading" | "completing" | "done" | "failed";
 
@@ -104,6 +111,7 @@ export function RecordAttachments({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [confirmDelete, setConfirmDelete] = useState<DocumentVersion | null>(null);
   const [previewVersion, setPreviewVersion] = useState<DocumentVersion | null>(null);
+  const [extractionVersion, setExtractionVersion] = useState<DocumentVersion | null>(null);
   const [showFormatMatrix, setShowFormatMatrix] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -772,6 +780,19 @@ export function RecordAttachments({
         onDownload={(v) => void downloadVersion(v)}
         downloadingId={downloadingId}
         onOpenFormatMatrix={() => setShowFormatMatrix(true)}
+        onExtractFields={canEdit && supportsFieldExtraction(previewVersion)
+          ? () => {
+              setExtractionVersion(previewVersion);
+              setPreviewVersion(null);
+            }
+          : undefined}
+      />
+
+      <FieldExtractionModal
+        visible={!!extractionVersion}
+        onClose={() => setExtractionVersion(null)}
+        recordId={recordId}
+        documentVersion={extractionVersion}
       />
 
       <MobileFormatMatrixModal

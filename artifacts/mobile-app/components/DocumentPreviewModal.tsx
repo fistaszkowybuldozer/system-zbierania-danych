@@ -582,6 +582,7 @@ export function DocumentPreviewModal({
   onDownload,
   downloadingId,
   onOpenFormatMatrix,
+  onExtractFields,
 }: {
   recordId: number;
   groups: AttachmentGroup[];
@@ -591,6 +592,7 @@ export function DocumentPreviewModal({
   onDownload: (v: DocumentVersion) => void;
   downloadingId: string | null;
   onOpenFormatMatrix: () => void;
+  onExtractFields?: () => void;
 }) {
   const colors = useColors();
   const visible = !!activeVersion;
@@ -634,6 +636,17 @@ export function DocumentPreviewModal({
               style={styles.iconBtn}
             >
               <Feather name="download" size={18} color={colors.primary} />
+            </TouchableOpacity>
+          )}
+          {activeVersion && onExtractFields && (
+            <TouchableOpacity
+              onPress={onExtractFields}
+              accessibilityRole="button"
+              accessibilityLabel="Wyodrębnij pola z dokumentu"
+              testID="preview-extract-fields"
+              style={styles.iconBtn}
+            >
+              <Feather name="zap" size={18} color={colors.primary} />
             </TouchableOpacity>
           )}
           <TouchableOpacity onPress={onClose} accessibilityRole="button" style={styles.iconBtn}>

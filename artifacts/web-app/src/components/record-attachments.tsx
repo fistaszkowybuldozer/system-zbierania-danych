@@ -22,6 +22,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DocumentPreviewModal } from "@/components/document-preview-modal";
+import { FieldExtractionDialog } from "@/components/field-extraction-dialog";
 import { FormatMatrixDialog } from "@/components/format-matrix-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { sha256File } from "@/lib/sha256";
@@ -30,6 +31,12 @@ import { pruneReceipts, readReceipt, removeReceipt, writeReceipt, type ReceiptSc
 import {
   ACCEPT_ATTR, formatBytes, groupVersions, resolveContentType, validateAttachment, type UploadJob,
 } from "@/lib/attachments";
+
+function supportsFieldExtraction(version: DocumentVersion | null) {
+  return !!version &&
+    ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(version.contentType) &&
+    version.size <= 8 * 1024 * 1024;
+}
 
 function errMessage(e: unknown, fallback: string): string {
   if (e && typeof e === "object") {
@@ -96,6 +103,7 @@ export function RecordAttachments({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<DocumentVersion | null>(null);
   const [previewVersion, setPreviewVersion] = useState<DocumentVersion | null>(null);
+  const [extractionVersion, setExtractionVersion] = useState<DocumentVersion | null>(null);
   const [showFormatMatrix, setShowFormatMatrix] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -476,6 +484,19 @@ export function RecordAttachments({
         onDownload={(v) => void download(v)}
         downloadingId={downloading}
         onOpenFormatMatrix={() => setShowFormatMatrix(true)}
+        onExtractFields={canEdit && supportsFieldExtraction(previewVersion)
+          ? () => {
+              setExtractionVersion(previewVersion);
+              setPreviewVersion(null);
+            }
+          : undefined}
+      />
+
+      <FieldExtractionDialog
+        open={!!extractionVersion}
+        onOpenChange={(open) => { if (!open) setExtractionVersion(null); }}
+        recordId={recordId}
+        documentVersion={extractionVersion}
       />
 
       <FormatMatrixDialog open={showFormatMatrix} onOpenChange={setShowFormatMatrix} />

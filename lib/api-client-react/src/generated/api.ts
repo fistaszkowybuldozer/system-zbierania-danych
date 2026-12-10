@@ -58,6 +58,9 @@ import type {
   ErrorResponse,
   ExecuteWorkflowTransitionInput,
   ExtractTextFromImageBody,
+  FieldExtractionInput,
+  FieldExtractionJobDetail,
+  FieldExtractionJobSummary,
   Folder,
   FolderInput,
   FolderUpdate,
@@ -8533,6 +8536,310 @@ export function useGetOcrJobImage<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Create a bounded AI field-extraction job for one accessible document version
+ */
+export const getCreateRecordFieldExtractionUrl = (
+  id: number,
+  versionId: string,
+) => {
+  return `/api/records/${id}/attachments/${versionId}/field-extractions`;
+};
+
+export const createRecordFieldExtraction = async (
+  id: number,
+  versionId: string,
+  fieldExtractionInput: FieldExtractionInput,
+  options?: RequestInit,
+): Promise<FieldExtractionJobSummary> => {
+  return customFetch<FieldExtractionJobSummary>(
+    getCreateRecordFieldExtractionUrl(id, versionId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(fieldExtractionInput),
+    },
+  );
+};
+
+export const getCreateRecordFieldExtractionMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecordFieldExtraction>>,
+    TError,
+    { id: number; versionId: string; data: BodyType<FieldExtractionInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRecordFieldExtraction>>,
+  TError,
+  { id: number; versionId: string; data: BodyType<FieldExtractionInput> },
+  TContext
+> => {
+  const mutationKey = ["createRecordFieldExtraction"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRecordFieldExtraction>>,
+    { id: number; versionId: string; data: BodyType<FieldExtractionInput> }
+  > = (props) => {
+    const { id, versionId, data } = props ?? {};
+
+    return createRecordFieldExtraction(id, versionId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRecordFieldExtractionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createRecordFieldExtraction>>
+>;
+export type CreateRecordFieldExtractionMutationBody =
+  BodyType<FieldExtractionInput>;
+export type CreateRecordFieldExtractionMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | void
+>;
+
+/**
+ * @summary Create a bounded AI field-extraction job for one accessible document version
+ */
+export const useCreateRecordFieldExtraction = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecordFieldExtraction>>,
+    TError,
+    { id: number; versionId: string; data: BodyType<FieldExtractionInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createRecordFieldExtraction>>,
+  TError,
+  { id: number; versionId: string; data: BodyType<FieldExtractionInput> },
+  TContext
+> => {
+  return useMutation(getCreateRecordFieldExtractionMutationOptions(options));
+};
+
+/**
+ * @summary Get a field-extraction job while the user can still access its record
+ */
+export const getGetFieldExtractionJobUrl = (jobId: string) => {
+  return `/api/field-extractions/${jobId}`;
+};
+
+export const getFieldExtractionJob = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<FieldExtractionJobDetail> => {
+  return customFetch<FieldExtractionJobDetail>(
+    getGetFieldExtractionJobUrl(jobId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetFieldExtractionJobQueryKey = (jobId: string) => {
+  return [`/api/field-extractions/${jobId}`] as const;
+};
+
+export const getGetFieldExtractionJobQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFieldExtractionJob>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFieldExtractionJob>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetFieldExtractionJobQueryKey(jobId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getFieldExtractionJob>>
+  > = ({ signal }) =>
+    getFieldExtractionJob(jobId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!jobId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFieldExtractionJob>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFieldExtractionJobQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFieldExtractionJob>>
+>;
+export type GetFieldExtractionJobQueryError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Get a field-extraction job while the user can still access its record
+ */
+
+export function useGetFieldExtractionJob<
+  TData = Awaited<ReturnType<typeof getFieldExtractionJob>>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  >,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFieldExtractionJob>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFieldExtractionJobQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Retry a failed field-extraction job within its fixed attempt limit
+ */
+export const getRetryFieldExtractionJobUrl = (jobId: string) => {
+  return `/api/field-extractions/${jobId}/retry`;
+};
+
+export const retryFieldExtractionJob = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<FieldExtractionJobSummary> => {
+  return customFetch<FieldExtractionJobSummary>(
+    getRetryFieldExtractionJobUrl(jobId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getRetryFieldExtractionJobMutationOptions = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryFieldExtractionJob>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryFieldExtractionJob>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  const mutationKey = ["retryFieldExtractionJob"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryFieldExtractionJob>>,
+    { jobId: string }
+  > = (props) => {
+    const { jobId } = props ?? {};
+
+    return retryFieldExtractionJob(jobId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryFieldExtractionJobMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryFieldExtractionJob>>
+>;
+
+export type RetryFieldExtractionJobMutationError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | void
+>;
+
+/**
+ * @summary Retry a failed field-extraction job within its fixed attempt limit
+ */
+export const useRetryFieldExtractionJob = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryFieldExtractionJob>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryFieldExtractionJob>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  return useMutation(getRetryFieldExtractionJobMutationOptions(options));
+};
 
 /**
  * @summary List all report definitions

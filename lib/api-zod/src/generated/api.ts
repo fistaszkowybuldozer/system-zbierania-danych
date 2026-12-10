@@ -4204,6 +4204,174 @@ export const GetOcrJobImageParams = zod.object({
 });
 
 /**
+ * @summary Create a bounded AI field-extraction job for one accessible document version
+ */
+
+export const CreateRecordFieldExtractionParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const CreateRecordFieldExtractionHeader = zod.object({
+  "Idempotency-Key": zod.string().uuid(),
+});
+
+export const CreateRecordFieldExtractionBody = zod.object({
+  idempotencyKey: zod.string().uuid(),
+  objectTypeId: zod.number().min(1),
+  schemaVersion: zod.number().min(1),
+});
+
+/**
+ * @summary Get a field-extraction job while the user can still access its record
+ */
+export const GetFieldExtractionJobParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const getFieldExtractionJobResponseOneAttemptCountMin = 0;
+export const getFieldExtractionJobResponseOneAttemptCountMax = 3;
+
+export const getFieldExtractionJobResponseOneMaxAttemptsMax = 3;
+
+export const getFieldExtractionJobResponseTwoResultOneProposalsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const getFieldExtractionJobResponseTwoResultOneProposalsItemQuoteMax = 300;
+
+export const getFieldExtractionJobResponseTwoResultOneProposalsItemPageMax = 4;
+
+export const getFieldExtractionJobResponseTwoResultOneProposalsItemConfidenceMin = 0;
+export const getFieldExtractionJobResponseTwoResultOneProposalsItemConfidenceMax = 1;
+
+export const getFieldExtractionJobResponseTwoResultOneProposalsItemMissingReasonMax = 300;
+
+export const getFieldExtractionJobResponseTwoResultOneProposalsMax = 100;
+
+export const getFieldExtractionJobResponseTwoResultOneProcessedPagesItemMax = 4;
+
+export const getFieldExtractionJobResponseTwoResultOneProcessedPagesMax = 4;
+
+export const GetFieldExtractionJobResponse = zod
+  .object({
+    id: zod.string().uuid(),
+    status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+    attemptCount: zod
+      .number()
+      .min(getFieldExtractionJobResponseOneAttemptCountMin)
+      .max(getFieldExtractionJobResponseOneAttemptCountMax),
+    maxAttempts: zod
+      .number()
+      .min(1)
+      .max(getFieldExtractionJobResponseOneMaxAttemptsMax),
+    recordId: zod.number().min(1),
+    recordVersion: zod.number().min(1),
+    sourceVersionId: zod.string().uuid(),
+    objectTypeId: zod.number().min(1),
+    schemaVersion: zod.number().min(1),
+    errorMessage: zod.string().nullable(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      result: zod.union([
+        zod.object({
+          proposals: zod
+            .array(
+              zod.object({
+                key: zod
+                  .string()
+                  .regex(
+                    getFieldExtractionJobResponseTwoResultOneProposalsItemKeyRegExp,
+                  ),
+                value: zod.union([
+                  zod.string(),
+                  zod.number(),
+                  zod.array(zod.string()),
+                  zod.null(),
+                ]),
+                quote: zod
+                  .string()
+                  .max(
+                    getFieldExtractionJobResponseTwoResultOneProposalsItemQuoteMax,
+                  )
+                  .nullable(),
+                page: zod
+                  .number()
+                  .min(1)
+                  .max(
+                    getFieldExtractionJobResponseTwoResultOneProposalsItemPageMax,
+                  )
+                  .nullable(),
+                confidence: zod
+                  .number()
+                  .min(
+                    getFieldExtractionJobResponseTwoResultOneProposalsItemConfidenceMin,
+                  )
+                  .max(
+                    getFieldExtractionJobResponseTwoResultOneProposalsItemConfidenceMax,
+                  )
+                  .nullable(),
+                missingReason: zod
+                  .string()
+                  .max(
+                    getFieldExtractionJobResponseTwoResultOneProposalsItemMissingReasonMax,
+                  )
+                  .nullable(),
+              }),
+            )
+            .max(getFieldExtractionJobResponseTwoResultOneProposalsMax),
+          processedPages: zod
+            .array(
+              zod
+                .number()
+                .min(1)
+                .max(
+                  getFieldExtractionJobResponseTwoResultOneProcessedPagesItemMax,
+                ),
+            )
+            .max(getFieldExtractionJobResponseTwoResultOneProcessedPagesMax),
+          truncated: zod.boolean(),
+        }),
+        zod.null(),
+      ]),
+    }),
+  );
+
+/**
+ * @summary Retry a failed field-extraction job within its fixed attempt limit
+ */
+export const RetryFieldExtractionJobParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const retryFieldExtractionJobResponseAttemptCountMin = 0;
+export const retryFieldExtractionJobResponseAttemptCountMax = 3;
+
+export const retryFieldExtractionJobResponseMaxAttemptsMax = 3;
+
+export const RetryFieldExtractionJobResponse = zod.object({
+  id: zod.string().uuid(),
+  status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+  attemptCount: zod
+    .number()
+    .min(retryFieldExtractionJobResponseAttemptCountMin)
+    .max(retryFieldExtractionJobResponseAttemptCountMax),
+  maxAttempts: zod
+    .number()
+    .min(1)
+    .max(retryFieldExtractionJobResponseMaxAttemptsMax),
+  recordId: zod.number().min(1),
+  recordVersion: zod.number().min(1),
+  sourceVersionId: zod.string().uuid(),
+  objectTypeId: zod.number().min(1),
+  schemaVersion: zod.number().min(1),
+  errorMessage: zod.string().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
  * @summary List all report definitions
  */
 

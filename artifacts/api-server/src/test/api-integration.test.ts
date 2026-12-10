@@ -9,6 +9,7 @@ import { db } from "@workspace/db";
 import {
   recordCreationIdempotencyTable,
   recordHistoryTable,
+  aiFieldExtractionJobsTable,
   ocrJobsTable,
   recordSourceAttachmentsTable,
   recordTagsTable,
@@ -19,8 +20,10 @@ import {
   workspaceMembersTable,
 } from "@workspace/db/schema";
 import ocrRouter from "../routes/ocr";
+import fieldExtractionsRouter from "../routes/field-extractions";
 import recordsRouter from "../routes/records";
-import { createRequireAuth } from "../middlewares/auth";
+import { createRequireAuth, requireRole } from "../middlewares/auth";
+import { requireWorkspace } from "../middlewares/workspace";
 import { recordActivityReadLock } from "../lib/record-activity-lock";
 import { deletePrivateSourceImage } from "../lib/sourceAttachmentStorage";
 import {
@@ -54,6 +57,7 @@ function mountRouteWithTestAuth(
   method: ApiMethod,
   path: string,
   auth: RequestHandler,
+  preRouteHandlers: RequestHandler[] = [],
 ): void {
   const route = (source as { stack: RouteLayer[] }).stack.find(
     (layer) =>
@@ -61,8 +65,8 @@ function mountRouteWithTestAuth(
   )?.route;
   assert.ok(route, `${method.toUpperCase()} ${path} should be registered`);
 
-  const handlers = route.stack?.map((entry, index) =>
-    index === 0 ? auth : entry.handle,
+  const handlers = route.stack?.flatMap((entry, index) =>
+    index === 0 ? [auth, requireWorkspace, ...preRouteHandlers] : [entry.handle],
   );
   assert.ok(handlers?.length, `${method.toUpperCase()} ${path} needs handlers`);
 
@@ -117,6 +121,16 @@ function createTestHttpApp(authByToken: Map<string, TestIdentity>): Express {
   mountRouteWithTestAuth(ocrRouter, apiRoutes, "get", "/ocr/jobs/:jobId", testAuth);
   mountRouteWithTestAuth(ocrRouter, apiRoutes, "get", "/ocr/jobs/:jobId/image", testAuth);
   mountRouteWithTestAuth(ocrRouter, apiRoutes, "post", "/ocr/jobs/:jobId/retry", testAuth);
+  mountRouteWithTestAuth(
+    fieldExtractionsRouter,
+    apiRoutes,
+    "post",
+    "/records/:id/attachments/:versionId/field-extractions",
+    testAuth,
+    [requireRole(["administrator", "operator"])],
+  );
+  mountRouteWithTestAuth(fieldExtractionsRouter, apiRoutes, "get", "/field-extractions/:jobId", testAuth);
+  mountRouteWithTestAuth(fieldExtractionsRouter, apiRoutes, "post", "/field-extractions/:jobId/retry", testAuth);
   app.use("/api", apiRoutes);
   return app;
 }
@@ -1416,6 +1430,44 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     });
     assert.equal(noAuthSave.status, 401, "record creation must reject missing auth");
 
+    const inaccessibleExtractionPath = `/records/2147483647/attachments/${randomUUID()}/field-extractions`;
+    const extractionBody = {
+      idempotencyKey: randomUUID(),
+      objectTypeId: 1,
+      schemaVersion: 1,
+    };
+    const noAuthExtraction = await originalFetch(`${runningHttpServer.baseUrl}${inaccessibleExtractionPath}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": extractionBody.idempotencyKey },
+      body: JSON.stringify(extractionBody),
+    });
+    assert.equal(noAuthExtraction.status, 401, "field extraction must require authentication");
+    const viewerExtraction = await originalFetch(`${runningHttpServer.baseUrl}${inaccessibleExtractionPath}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-test-auth": viewerToken,
+        "Idempotency-Key": extractionBody.idempotencyKey,
+      },
+      body: JSON.stringify(extractionBody),
+    });
+    assert.equal(viewerExtraction.status, 403, "viewers must not create field extraction jobs");
+    const inaccessibleExtraction = await originalFetch(`${runningHttpServer.baseUrl}${inaccessibleExtractionPath}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-test-auth": token,
+        "Idempotency-Key": extractionBody.idempotencyKey,
+      },
+      body: JSON.stringify(extractionBody),
+    });
+    assert.equal(inaccessibleExtraction.status, 404, "field extraction must not reveal inaccessible records");
+    const noAuthExtractionResult = await originalFetch(
+      `${runningHttpServer.baseUrl}/field-extractions/${randomUUID()}`,
+    );
+    assert.equal(noAuthExtractionResult.status, 401, "field extraction results must require authentication");
+    assert.equal(providerCallCount, 0, "denied field extraction must not call AI");
+
     const missingImage = await originalFetch(`${runningHttpServer.baseUrl}/ocr`, {
       method: "POST",
       headers: { "x-api-test-auth": token },
@@ -1822,6 +1874,30 @@ test("HTTP OCR multipart and authenticated record save/list/retry use real route
     assert.equal(firstSavedRecord.title, recordTitle);
     assert.equal(firstSavedRecord.source, "mobile");
     assert.equal(firstSavedRecord.hasSourceDocument, true);
+
+    const exhaustedExtractionId = randomUUID();
+    await db.insert(aiFieldExtractionJobsTable).values({
+      id: exhaustedExtractionId,
+      ownerId: userId,
+      recordId: firstSavedRecord.id,
+      recordVersion: 1,
+      sourceVersionId: ocrResult.attachmentId,
+      sourceIsLegacy: 1,
+      objectTypeId: 1,
+      schemaVersion: 1,
+      definitionSnapshot: { fields: [], recordTemplate: "", caseTemplate: "" },
+      idempotencyKey: randomUUID(),
+      status: "retry_needed",
+      attemptCount: 3,
+    });
+    const exhaustedRetry = await originalFetch(
+      `${runningHttpServer.baseUrl}/field-extractions/${exhaustedExtractionId}/retry`,
+      {
+        method: "POST",
+        headers: { "x-api-test-auth": token },
+      },
+    );
+    assert.equal(exhaustedRetry.status, 409, "field extraction retries stop at the configured attempt limit");
 
     const sourceForViewer = await originalFetch(
       `${runningHttpServer.baseUrl}/records/${firstSavedRecord.id}/source`,

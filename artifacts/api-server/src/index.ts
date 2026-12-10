@@ -6,6 +6,7 @@ import { startOcrJobWorker } from "./lib/ocrJobWorker";
 import { startBulkTagJobWorker } from "./lib/bulkTagJobWorker";
 import { startDocumentCleanup } from "./lib/document-cleanup";
 import { startWorkReminderWorker } from "./lib/work-reminders";
+import { startFieldExtractionWorker } from "./lib/fieldExtractionWorker";
 
 const rawPort = process.env["PORT"];
 
@@ -26,6 +27,7 @@ bootstrap()
     startSourceAttachmentCleanup();
     startDocumentCleanup();
     startOcrJobWorker();
+    startFieldExtractionWorker();
     startBulkTagJobWorker();
     startWorkReminderWorker();
     app.listen(port, (err) => {

@@ -7,6 +7,7 @@ import recordsRouter from "./records";
 import objectTypesRouter from "./objectTypes";
 import reportsRouter from "./reports";
 import ocrRouter from "./ocr";
+import fieldExtractionsRouter from "./field-extractions";
 import notificationsRouter from "./notifications";
 import recordViewsRouter from "./recordViews";
 import workspacesRouter from "./workspaces";
@@ -36,6 +37,7 @@ router.use(documentVersionsRouter);
 router.use(objectTypesRouter);
 router.use(reportsRouter);
 router.use(ocrRouter);
+router.use(fieldExtractionsRouter);
 router.use(notificationsRouter);
 router.use(recordViewsRouter);
 

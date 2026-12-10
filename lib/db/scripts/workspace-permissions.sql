@@ -4,7 +4,7 @@ GRANT USAGE ON SCHEMA public TO workspace_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   records, tags, record_tags, record_history, record_creation_idempotency,
   record_source_attachments, document_versions, entity_history, report_definitions, record_views,
-  ocr_jobs, bulk_tag_jobs, bulk_tag_job_records, push_devices,
+  ocr_jobs, ai_field_extraction_jobs, bulk_tag_jobs, bulk_tag_job_records, push_devices,
   object_types, object_type_versions, folders, cases, case_links, organization_history,
   approval_workflows, approval_workflow_versions, workflow_transitions_history,
   work_reminders, discussion_comments, discussion_comment_history, discussion_mentions,
