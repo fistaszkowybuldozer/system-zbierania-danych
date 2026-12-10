@@ -41,6 +41,7 @@ export function NotificationBell() {
 
   const entries = data?.entries ?? [];
   const reminders = data?.reminders ?? [];
+  const mentions = data?.mentions ?? [];
   const unreadCount = data?.unreadCount ?? 0;
 
   const refreshPanel = async () => {
@@ -104,12 +105,25 @@ export function NotificationBell() {
             <div role="status" className="flex justify-center gap-2 px-4 py-6 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Pobieranie powiadomień…
             </div>
-          ) : entries.length === 0 && reminders.length === 0 && !isError && !panelError ? (
+          ) : entries.length === 0 && reminders.length === 0 && mentions.length === 0 && !isError && !panelError ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
               Brak aktywności do wyświetlenia.
             </p>
           ) : (
             <div className="divide-y">
+              {mentions.map((mention) => (
+                <Link
+                  key={`mention-${mention.id}`}
+                  href={mention.entityType === "case" ? `/cases/${mention.entityId}` : `/records/${mention.entityId}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <div className="cursor-pointer space-y-1 px-4 py-3 transition-colors hover:bg-muted/50">
+                    <p className="truncate text-sm font-medium">{mention.entityTitle}</p>
+                    <p className="text-xs text-primary">{mention.actorName} oznaczył(a) Cię w dyskusji</p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(mention.createdAt), "dd.MM.yyyy HH:mm")}</p>
+                  </div>
+                </Link>
+              ))}
               {reminders.map((reminder) => (
                 <Link
                   key={`reminder-${reminder.id}`}

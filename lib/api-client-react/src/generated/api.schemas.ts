@@ -9,6 +9,96 @@ and named collections. Denied resources never reveal their metadata.
 
  * OpenAPI spec version: 0.1.0
  */
+export type DiscussionEntityType =
+  (typeof DiscussionEntityType)[keyof typeof DiscussionEntityType];
+
+export const DiscussionEntityType = {
+  case: "case",
+  record: "record",
+} as const;
+
+export interface DiscussionMentionCandidate {
+  userId: string;
+  displayName: string;
+}
+
+export interface DiscussionComment {
+  id: number;
+  entityType: DiscussionEntityType;
+  entityId: number;
+  /** @nullable */
+  parentId: number | null;
+  /** @nullable */
+  authorId: string | null;
+  authorName: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  /** @nullable */
+  deletedAt: string | null;
+  version: number;
+  canEdit: boolean;
+}
+
+export interface DiscussionPage {
+  entries: DiscussionComment[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface DiscussionCommentInput {
+  /**
+   * @minLength 1
+   * @maxLength 10000
+   */
+  content: string;
+  /** @nullable */
+  parentId: number | null;
+  clientRequestId: string;
+  /** @maxItems 20 */
+  mentionedUserIds: string[];
+}
+
+export interface DiscussionCommentUpdate {
+  /**
+   * @minLength 1
+   * @maxLength 10000
+   */
+  content: string;
+  /** @minimum 1 */
+  expectedVersion: number;
+}
+
+export interface CaseWorkingNoteInput {
+  /** @maxLength 50000 */
+  content: string;
+  /** @minimum 0 */
+  expectedVersion: number;
+}
+
+export interface CaseWorkingNote {
+  caseId: number;
+  content: string;
+  version: number;
+  /** @nullable */
+  updatedByName: string | null;
+  updatedAt: string;
+}
+
+export interface CaseWorkingNoteRevision {
+  id: number;
+  version: number;
+  content: string;
+  actorName: string;
+  createdAt: string;
+}
+
+export interface CaseWorkingNoteResponse {
+  note: CaseWorkingNote;
+  history: CaseWorkingNoteRevision[];
+}
+
 export type DocumentUploadInputContentType =
   (typeof DocumentUploadInputContentType)[keyof typeof DocumentUploadInputContentType];
 
@@ -1366,9 +1456,20 @@ export interface EntityHistoryResponse {
   offset: number;
 }
 
+export interface MentionNotification {
+  id: number;
+  entityType: DiscussionEntityType;
+  entityId: number;
+  entityTitle: string;
+  commentId: number;
+  actorName: string;
+  createdAt: string;
+}
+
 export interface NotificationsResponse {
   entries: RecordHistoryEntry[];
   reminders?: WorkReminder[];
+  mentions: MentionNotification[];
   unreadCount: number;
   /** Server snapshot cursor to acknowledge after displaying this feed. */
   readThrough: string;
@@ -1807,6 +1908,33 @@ export type ListCasesParams = {
 };
 
 export type DeleteCaseParams = {
+  /**
+   * @minimum 1
+   */
+  expectedVersion: number;
+};
+
+export type ListDiscussionParams = {
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   */
+  offset?: number;
+};
+
+export type ListDiscussionMentionCandidatesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  query: string;
+};
+
+export type DeleteDiscussionCommentParams = {
   /**
    * @minimum 1
    */

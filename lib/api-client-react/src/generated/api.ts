@@ -34,12 +34,21 @@ import type {
   CaseInput,
   CaseLinkInput,
   CaseUpdate,
+  CaseWorkingNoteInput,
+  CaseWorkingNoteResponse,
   ConflictResponse,
   CreateRecordBody,
   CreateReportDefinitionBody,
   CreateTagBody,
   DeleteCaseParams,
+  DeleteDiscussionCommentParams,
   DeleteFolderParams,
+  DiscussionComment,
+  DiscussionCommentInput,
+  DiscussionCommentUpdate,
+  DiscussionEntityType,
+  DiscussionMentionCandidate,
+  DiscussionPage,
   DocumentPreview,
   DocumentUpload,
   DocumentUploadInput,
@@ -68,6 +77,8 @@ import type {
   HealthStatus,
   ListAssignableMembersParams,
   ListCasesParams,
+  ListDiscussionMentionCandidatesParams,
+  ListDiscussionParams,
   ListRecordsParams,
   MigrateWorkflowVersionInput,
   MyTasksResponse,
@@ -1999,6 +2010,697 @@ export const useRemoveCaseLink = <
   TContext
 > => {
   return useMutation(getRemoveCaseLinkMutationOptions(options));
+};
+
+export const getGetCaseWorkingNoteUrl = (id: number) => {
+  return `/api/cases/${id}/working-note`;
+};
+
+export const getCaseWorkingNote = async (
+  id: number,
+  options?: RequestInit,
+): Promise<CaseWorkingNoteResponse> => {
+  return customFetch<CaseWorkingNoteResponse>(getGetCaseWorkingNoteUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCaseWorkingNoteQueryKey = (id: number) => {
+  return [`/api/cases/${id}/working-note`] as const;
+};
+
+export const getGetCaseWorkingNoteQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCaseWorkingNote>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCaseWorkingNote>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCaseWorkingNoteQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getCaseWorkingNote>>
+  > = ({ signal }) => getCaseWorkingNote(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCaseWorkingNote>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCaseWorkingNoteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCaseWorkingNote>>
+>;
+export type GetCaseWorkingNoteQueryError = ErrorType<void>;
+
+export function useGetCaseWorkingNote<
+  TData = Awaited<ReturnType<typeof getCaseWorkingNote>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCaseWorkingNote>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCaseWorkingNoteQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getSaveCaseWorkingNoteUrl = (id: number) => {
+  return `/api/cases/${id}/working-note`;
+};
+
+export const saveCaseWorkingNote = async (
+  id: number,
+  caseWorkingNoteInput: CaseWorkingNoteInput,
+  options?: RequestInit,
+): Promise<CaseWorkingNoteResponse> => {
+  return customFetch<CaseWorkingNoteResponse>(getSaveCaseWorkingNoteUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseWorkingNoteInput),
+  });
+};
+
+export const getSaveCaseWorkingNoteMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveCaseWorkingNote>>,
+    TError,
+    { id: number; data: BodyType<CaseWorkingNoteInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveCaseWorkingNote>>,
+  TError,
+  { id: number; data: BodyType<CaseWorkingNoteInput> },
+  TContext
+> => {
+  const mutationKey = ["saveCaseWorkingNote"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveCaseWorkingNote>>,
+    { id: number; data: BodyType<CaseWorkingNoteInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return saveCaseWorkingNote(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveCaseWorkingNoteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveCaseWorkingNote>>
+>;
+export type SaveCaseWorkingNoteMutationBody = BodyType<CaseWorkingNoteInput>;
+export type SaveCaseWorkingNoteMutationError = ErrorType<void>;
+
+export const useSaveCaseWorkingNote = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveCaseWorkingNote>>,
+    TError,
+    { id: number; data: BodyType<CaseWorkingNoteInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveCaseWorkingNote>>,
+  TError,
+  { id: number; data: BodyType<CaseWorkingNoteInput> },
+  TContext
+> => {
+  return useMutation(getSaveCaseWorkingNoteMutationOptions(options));
+};
+
+export const getListDiscussionUrl = (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params?: ListDiscussionParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/discussion/${entityType}/${entityId}?${stringifiedParams}`
+    : `/api/discussion/${entityType}/${entityId}`;
+};
+
+export const listDiscussion = async (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params?: ListDiscussionParams,
+  options?: RequestInit,
+): Promise<DiscussionPage> => {
+  return customFetch<DiscussionPage>(
+    getListDiscussionUrl(entityType, entityId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListDiscussionQueryKey = (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params?: ListDiscussionParams,
+) => {
+  return [
+    `/api/discussion/${entityType}/${entityId}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListDiscussionQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDiscussion>>,
+  TError = ErrorType<void>,
+>(
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params?: ListDiscussionParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDiscussion>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListDiscussionQueryKey(entityType, entityId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listDiscussion>>> = ({
+    signal,
+  }) =>
+    listDiscussion(entityType, entityId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(entityType && entityId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDiscussion>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDiscussionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDiscussion>>
+>;
+export type ListDiscussionQueryError = ErrorType<void>;
+
+export function useListDiscussion<
+  TData = Awaited<ReturnType<typeof listDiscussion>>,
+  TError = ErrorType<void>,
+>(
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params?: ListDiscussionParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDiscussion>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDiscussionQueryOptions(
+    entityType,
+    entityId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateDiscussionCommentUrl = (
+  entityType: DiscussionEntityType,
+  entityId: number,
+) => {
+  return `/api/discussion/${entityType}/${entityId}`;
+};
+
+export const createDiscussionComment = async (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  discussionCommentInput: DiscussionCommentInput,
+  options?: RequestInit,
+): Promise<DiscussionComment> => {
+  return customFetch<DiscussionComment>(
+    getCreateDiscussionCommentUrl(entityType, entityId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(discussionCommentInput),
+    },
+  );
+};
+
+export const getCreateDiscussionCommentMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDiscussionComment>>,
+    TError,
+    {
+      entityType: DiscussionEntityType;
+      entityId: number;
+      data: BodyType<DiscussionCommentInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createDiscussionComment>>,
+  TError,
+  {
+    entityType: DiscussionEntityType;
+    entityId: number;
+    data: BodyType<DiscussionCommentInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["createDiscussionComment"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createDiscussionComment>>,
+    {
+      entityType: DiscussionEntityType;
+      entityId: number;
+      data: BodyType<DiscussionCommentInput>;
+    }
+  > = (props) => {
+    const { entityType, entityId, data } = props ?? {};
+
+    return createDiscussionComment(entityType, entityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateDiscussionCommentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createDiscussionComment>>
+>;
+export type CreateDiscussionCommentMutationBody =
+  BodyType<DiscussionCommentInput>;
+export type CreateDiscussionCommentMutationError = ErrorType<void>;
+
+export const useCreateDiscussionComment = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDiscussionComment>>,
+    TError,
+    {
+      entityType: DiscussionEntityType;
+      entityId: number;
+      data: BodyType<DiscussionCommentInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createDiscussionComment>>,
+  TError,
+  {
+    entityType: DiscussionEntityType;
+    entityId: number;
+    data: BodyType<DiscussionCommentInput>;
+  },
+  TContext
+> => {
+  return useMutation(getCreateDiscussionCommentMutationOptions(options));
+};
+
+export const getListDiscussionMentionCandidatesUrl = (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params: ListDiscussionMentionCandidatesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {});
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/discussion/${entityType}/${entityId}/mention-candidates?${stringifiedParams}`
+    : `/api/discussion/${entityType}/${entityId}/mention-candidates`;
+};
+
+export const listDiscussionMentionCandidates = async (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params: ListDiscussionMentionCandidatesParams,
+  options?: RequestInit,
+): Promise<DiscussionMentionCandidate[]> => {
+  return customFetch<DiscussionMentionCandidate[]>(
+    getListDiscussionMentionCandidatesUrl(entityType, entityId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListDiscussionMentionCandidatesQueryKey = (
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params?: ListDiscussionMentionCandidatesParams,
+) => {
+  return [
+    `/api/discussion/${entityType}/${entityId}/mention-candidates`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListDiscussionMentionCandidatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDiscussionMentionCandidates>>,
+  TError = ErrorType<void>,
+>(
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params: ListDiscussionMentionCandidatesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDiscussionMentionCandidates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListDiscussionMentionCandidatesQueryKey(entityType, entityId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDiscussionMentionCandidates>>
+  > = ({ signal }) =>
+    listDiscussionMentionCandidates(entityType, entityId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(entityType && entityId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDiscussionMentionCandidates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDiscussionMentionCandidatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDiscussionMentionCandidates>>
+>;
+export type ListDiscussionMentionCandidatesQueryError = ErrorType<void>;
+
+export function useListDiscussionMentionCandidates<
+  TData = Awaited<ReturnType<typeof listDiscussionMentionCandidates>>,
+  TError = ErrorType<void>,
+>(
+  entityType: DiscussionEntityType,
+  entityId: number,
+  params: ListDiscussionMentionCandidatesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDiscussionMentionCandidates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDiscussionMentionCandidatesQueryOptions(
+    entityType,
+    entityId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getEditDiscussionCommentUrl = (commentId: number) => {
+  return `/api/discussion/comments/${commentId}`;
+};
+
+export const editDiscussionComment = async (
+  commentId: number,
+  discussionCommentUpdate: DiscussionCommentUpdate,
+  options?: RequestInit,
+): Promise<DiscussionComment> => {
+  return customFetch<DiscussionComment>(
+    getEditDiscussionCommentUrl(commentId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(discussionCommentUpdate),
+    },
+  );
+};
+
+export const getEditDiscussionCommentMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof editDiscussionComment>>,
+    TError,
+    { commentId: number; data: BodyType<DiscussionCommentUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof editDiscussionComment>>,
+  TError,
+  { commentId: number; data: BodyType<DiscussionCommentUpdate> },
+  TContext
+> => {
+  const mutationKey = ["editDiscussionComment"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof editDiscussionComment>>,
+    { commentId: number; data: BodyType<DiscussionCommentUpdate> }
+  > = (props) => {
+    const { commentId, data } = props ?? {};
+
+    return editDiscussionComment(commentId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EditDiscussionCommentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof editDiscussionComment>>
+>;
+export type EditDiscussionCommentMutationBody =
+  BodyType<DiscussionCommentUpdate>;
+export type EditDiscussionCommentMutationError = ErrorType<void>;
+
+export const useEditDiscussionComment = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof editDiscussionComment>>,
+    TError,
+    { commentId: number; data: BodyType<DiscussionCommentUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof editDiscussionComment>>,
+  TError,
+  { commentId: number; data: BodyType<DiscussionCommentUpdate> },
+  TContext
+> => {
+  return useMutation(getEditDiscussionCommentMutationOptions(options));
+};
+
+export const getDeleteDiscussionCommentUrl = (
+  commentId: number,
+  params: DeleteDiscussionCommentParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/discussion/comments/${commentId}?${stringifiedParams}`
+    : `/api/discussion/comments/${commentId}`;
+};
+
+export const deleteDiscussionComment = async (
+  commentId: number,
+  params: DeleteDiscussionCommentParams,
+  options?: RequestInit,
+): Promise<WorkspaceSuccess> => {
+  return customFetch<WorkspaceSuccess>(
+    getDeleteDiscussionCommentUrl(commentId, params),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteDiscussionCommentMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteDiscussionComment>>,
+    TError,
+    { commentId: number; params: DeleteDiscussionCommentParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteDiscussionComment>>,
+  TError,
+  { commentId: number; params: DeleteDiscussionCommentParams },
+  TContext
+> => {
+  const mutationKey = ["deleteDiscussionComment"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteDiscussionComment>>,
+    { commentId: number; params: DeleteDiscussionCommentParams }
+  > = (props) => {
+    const { commentId, params } = props ?? {};
+
+    return deleteDiscussionComment(commentId, params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteDiscussionCommentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteDiscussionComment>>
+>;
+
+export type DeleteDiscussionCommentMutationError = ErrorType<void>;
+
+export const useDeleteDiscussionComment = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteDiscussionComment>>,
+    TError,
+    { commentId: number; params: DeleteDiscussionCommentParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteDiscussionComment>>,
+  TError,
+  { commentId: number; params: DeleteDiscussionCommentParams },
+  TContext
+> => {
+  return useMutation(getDeleteDiscussionCommentMutationOptions(options));
 };
 
 export const getListRecordCasesUrl = (id: number) => {

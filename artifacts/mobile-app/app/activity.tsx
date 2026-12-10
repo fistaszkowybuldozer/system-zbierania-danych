@@ -74,6 +74,7 @@ export default function ActivityScreen() {
   );
 
   const entries = data?.entries ?? [];
+  const mentions = data?.mentions ?? [];
   const unreadCount = data?.unreadCount ?? 0;
 
   return (
@@ -133,6 +134,25 @@ export default function ActivityScreen() {
                   ))}
                 </View>
               )}
+              {mentions.length > 0 && (
+                <View style={{ gap: 8, marginTop: 8 }}>
+                  <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>Wzmianki</Text>
+                  {mentions.map((mention) => (
+                    <TouchableOpacity
+                      key={`mention-${mention.id}`}
+                      onPress={() => router.push(mention.entityType === "case"
+                        ? { pathname: "/cases/[id]", params: { id: String(mention.entityId) } }
+                        : { pathname: "/records/[id]", params: { id: String(mention.entityId) } })}
+                      style={{ padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.card, gap: 4 }}
+                      testID={`activity-mention-${mention.id}`}
+                    >
+                      <Text style={{ color: colors.text, fontWeight: "600" }}>{mention.entityTitle}</Text>
+                      <Text style={{ color: colors.primary, fontSize: 12 }}>{mention.actorName} oznaczył(a) Cię w dyskusji</Text>
+                      <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{formatHistoryDate(mention.createdAt)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
               {markReadError && data && (
                 <TouchableOpacity
                   onPress={() =>
@@ -166,6 +186,7 @@ export default function ActivityScreen() {
             </View>
           }
           ListEmptyComponent={
+            mentions.length > 0 || (data?.reminders?.length ?? 0) > 0 ? null : (
             <View style={styles.empty}>
               <Feather
                 name={isError ? "alert-circle" : "check-circle"}
@@ -181,6 +202,7 @@ export default function ActivityScreen() {
                   : "Tutaj pojawią się zmiany wprowadzone przez innych użytkowników."}
               </Text>
             </View>
+            )
           }
           renderItem={({ item }) => {
             const details = historyChangeDetails(item);

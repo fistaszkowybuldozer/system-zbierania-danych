@@ -735,6 +735,191 @@ export const RemoveCaseLinkResponse = zod.object({
   success: zod.boolean(),
 });
 
+export const GetCaseWorkingNoteParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const GetCaseWorkingNoteResponse = zod.object({
+  note: zod.object({
+    caseId: zod.number(),
+    content: zod.string(),
+    version: zod.number(),
+    updatedByName: zod.string().nullable(),
+    updatedAt: zod.coerce.date(),
+  }),
+  history: zod.array(
+    zod.object({
+      id: zod.number(),
+      version: zod.number(),
+      content: zod.string(),
+      actorName: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+export const SaveCaseWorkingNoteParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const saveCaseWorkingNoteBodyContentMax = 50000;
+
+export const saveCaseWorkingNoteBodyExpectedVersionMin = 0;
+
+export const SaveCaseWorkingNoteBody = zod.object({
+  content: zod.string().max(saveCaseWorkingNoteBodyContentMax),
+  expectedVersion: zod.number().min(saveCaseWorkingNoteBodyExpectedVersionMin),
+});
+
+export const SaveCaseWorkingNoteResponse = zod.object({
+  note: zod.object({
+    caseId: zod.number(),
+    content: zod.string(),
+    version: zod.number(),
+    updatedByName: zod.string().nullable(),
+    updatedAt: zod.coerce.date(),
+  }),
+  history: zod.array(
+    zod.object({
+      id: zod.number(),
+      version: zod.number(),
+      content: zod.string(),
+      actorName: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+export const ListDiscussionParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const listDiscussionQueryLimitDefault = 20;
+export const listDiscussionQueryLimitMax = 50;
+
+export const listDiscussionQueryOffsetDefault = 0;
+export const listDiscussionQueryOffsetMin = 0;
+
+export const ListDiscussionQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listDiscussionQueryLimitMax)
+    .default(listDiscussionQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(listDiscussionQueryOffsetMin)
+    .default(listDiscussionQueryOffsetDefault),
+});
+
+export const ListDiscussionResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["case", "record"]),
+      entityId: zod.number(),
+      parentId: zod.number().nullable(),
+      authorId: zod.string().nullable(),
+      authorName: zod.string(),
+      content: zod.string(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+      deletedAt: zod.coerce.date().nullable(),
+      version: zod.number(),
+      canEdit: zod.boolean(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+export const CreateDiscussionCommentParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const createDiscussionCommentBodyContentMax = 10000;
+
+export const createDiscussionCommentBodyMentionedUserIdsItemMax = 255;
+
+export const createDiscussionCommentBodyMentionedUserIdsMax = 20;
+
+export const CreateDiscussionCommentBody = zod.object({
+  content: zod.string().min(1).max(createDiscussionCommentBodyContentMax),
+  parentId: zod.number().nullable(),
+  clientRequestId: zod.string().uuid(),
+  mentionedUserIds: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(createDiscussionCommentBodyMentionedUserIdsItemMax),
+    )
+    .max(createDiscussionCommentBodyMentionedUserIdsMax),
+});
+
+export const ListDiscussionMentionCandidatesParams = zod.object({
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.coerce.number().min(1),
+});
+
+export const listDiscussionMentionCandidatesQueryQueryMax = 100;
+
+export const ListDiscussionMentionCandidatesQueryParams = zod.object({
+  query: zod.coerce
+    .string()
+    .min(1)
+    .max(listDiscussionMentionCandidatesQueryQueryMax),
+});
+
+export const ListDiscussionMentionCandidatesResponseItem = zod.object({
+  userId: zod.string(),
+  displayName: zod.string(),
+});
+export const ListDiscussionMentionCandidatesResponse = zod.array(
+  ListDiscussionMentionCandidatesResponseItem,
+);
+
+export const EditDiscussionCommentParams = zod.object({
+  commentId: zod.coerce.number().min(1),
+});
+
+export const editDiscussionCommentBodyContentMax = 10000;
+
+export const EditDiscussionCommentBody = zod.object({
+  content: zod.string().min(1).max(editDiscussionCommentBodyContentMax),
+  expectedVersion: zod.number().min(1),
+});
+
+export const EditDiscussionCommentResponse = zod.object({
+  id: zod.number(),
+  entityType: zod.enum(["case", "record"]),
+  entityId: zod.number(),
+  parentId: zod.number().nullable(),
+  authorId: zod.string().nullable(),
+  authorName: zod.string(),
+  content: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  deletedAt: zod.coerce.date().nullable(),
+  version: zod.number(),
+  canEdit: zod.boolean(),
+});
+
+export const DeleteDiscussionCommentParams = zod.object({
+  commentId: zod.coerce.number().min(1),
+});
+
+export const DeleteDiscussionCommentQueryParams = zod.object({
+  expectedVersion: zod.coerce.number().min(1),
+});
+
+export const DeleteDiscussionCommentResponse = zod.object({
+  success: zod.boolean(),
+});
+
 export const ListRecordCasesParams = zod.object({
   id: zod.coerce.number().min(1),
 });
@@ -3792,6 +3977,17 @@ export const ListNotificationsResponse = zod.object({
       }),
     )
     .optional(),
+  mentions: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["case", "record"]),
+      entityId: zod.number(),
+      entityTitle: zod.string(),
+      commentId: zod.number(),
+      actorName: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
   unreadCount: zod.number(),
   readThrough: zod.coerce
     .date()

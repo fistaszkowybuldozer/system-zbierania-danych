@@ -14,3 +14,4 @@
 - [Bulk tag retention](bulk-tag-retention-policy.md) — operational results expire after completion; preserve immutable final timestamps and keep record audit history outside cleanup.
 - [Workspace security pitfalls](workspace-security-lessons.md) — lazy database builders must execute inside authorization scope; verify actual RLS conditions after schema synchronization.
 - [Additive reference keys](additive-reference-keys.md) — verify unique-key prerequisites before composite foreign keys; Drizzle push can misorder changes on populated tables.
+- [Recipient-scoped notification inserts](recipient-scoped-notification-inserts.md) — avoid `INSERT ... RETURNING` when the sender's RLS SELECT policy hides notifications addressed to another user.

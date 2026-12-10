@@ -25,6 +25,7 @@ import { RecordHistoryList } from "@/components/RecordHistoryList";
 import { RecordEditModal } from "@/components/RecordEditModal";
 import { RecordAttachments } from "@/components/RecordAttachments";
 import { RecordCasesSection } from "@/components/CaseOrganization";
+import { DiscussionSection } from "@/components/DiscussionSections";
 import { WorkflowPanel } from "@/components/WorkflowPanel";
 import { ObjectValues } from "@/components/ObjectForm";
 import { useColors } from "@/hooks/useColors";
@@ -283,6 +284,9 @@ export default function RecordDetailsScreen() {
         {record && (
         <View style={{ marginTop: 16 }}>
           <RecordCasesSection recordId={recordId} />
+          <View style={{ marginTop: 16 }}>
+            <DiscussionSection entityType="record" entityId={recordId} />
+          </View>
         </View>
       )}
       <View style={styles.sectionHeader}>

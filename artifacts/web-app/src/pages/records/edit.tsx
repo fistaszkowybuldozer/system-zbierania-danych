@@ -52,6 +52,7 @@ import { RecordAttachments } from "@/components/record-attachments";
 import { WorkflowPanel } from "@/components/workflow-panel";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
 import { WorkFieldsSection, type WorkFieldsValue } from "@/components/work-fields";
+import { DiscussionSection } from "@/components/discussion-section";
 
 function typedFromRecord(r: RecordWithTags, types: ObjectType[] | undefined): TypedDraft | null {
   const t = r.typedObject;
@@ -407,6 +408,7 @@ function RecordEditForm() {
         </Card>
 
         <RecordCasesSection recordId={id} />
+        <DiscussionSection entityType="record" entityId={id} />
         <RecordHistorySection recordId={id} />
       </div>
     );
@@ -616,6 +618,7 @@ function RecordEditForm() {
       </Card>
 
       <RecordCasesSection recordId={id} />
+      <DiscussionSection entityType="record" entityId={id} />
       <RecordHistorySection recordId={id} />
     </div>
   );

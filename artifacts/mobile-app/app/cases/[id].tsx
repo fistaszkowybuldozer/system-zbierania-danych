@@ -25,6 +25,7 @@ import { useColors } from "@/hooks/useColors";
 import { apiMessage, apiStatus, folderDestinations, folderPath, nextTemplateDescription } from "@/lib/cases";
 import { useWorkspace } from "@/lib/WorkspaceProvider";
 import { WorkFieldsEditor, type MobileWorkFields } from "@/components/WorkFieldsEditor";
+import { CaseWorkingNoteSection, DiscussionSection } from "@/components/DiscussionSections";
 
 export default function CaseScreen() {
   const { id, folderId } = useLocalSearchParams<{ id: string; folderId?: string }>();
@@ -239,6 +240,8 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
         deadlineStatus={c?.deadlineStatus}
         disabled={ro}
       />
+      {c && <CaseWorkingNoteSection caseId={c.id} />}
+      {c && <DiscussionSection entityType="case" entityId={c.id} />}
 
       {outdated && <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: colors.warning }} testID="case-outdated">Sprawa zmieniła się na serwerze. Zapis Twoich zmian zostanie odrzucony jako konflikt.</Text><Btn label="Wczytaj aktualną wersję" variant="outline" onPress={loadFresh} testID="case-load-fresh" /></View>}
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.destructive }} testID="case-error">{error}</Text>}

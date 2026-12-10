@@ -8,6 +8,10 @@ import {
   usersTable,
   workspaceMembersTable,
   workRemindersTable,
+  discussionMentionsTable,
+  discussionCommentsTable,
+  casesTable,
+  recordsTable,
 } from "@workspace/db/schema";
 import {
   and,
@@ -203,72 +207,86 @@ export async function readNotificationFeedAtCutoff(
       const reminderUnreadSinceCursor = sql`${workRemindersTable.createdAt} > ${readAt}::timestamptz`;
       const reminderForUser = eq(workRemindersTable.recipientUserId, userId);
 
-      const [entries, [unreadRow], reminders, [unreadReminderRow]] = await Promise.all([
-        tx
-          .select({
-            id: recordHistoryTable.id,
-            recordId: recordHistoryTable.recordId,
-            recordTitle: recordHistoryTable.recordTitle,
-            action: recordHistoryTable.action,
-            changes: recordHistoryTable.changes,
-            createdAt: recordHistoryTable.createdAt,
-            userId: recordHistoryTable.userId,
-            userEmail: usersTable.email,
-            userFirstName: usersTable.firstName,
-            userLastName: usersTable.lastName,
-          })
-          .from(recordHistoryTable)
-          .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
-          .where(
-            and(fromOthers, allowedActions, matchingTags, atOrBeforeCutoff),
-          )
-          .orderBy(
-            desc(recordHistoryTable.createdAt),
-            desc(recordHistoryTable.id),
-          )
-          .limit(FEED_LIMIT),
-        tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(recordHistoryTable)
-          .where(
-            and(
-              fromOthers,
-              allowedActions,
-              matchingTags,
-              unreadSinceCursor,
-              atOrBeforeCutoff,
-            ),
-          ),
-        tx
-          .select({
-            id: workRemindersTable.id,
-            entityType: workRemindersTable.entityType,
-            entityId: workRemindersTable.entityId,
-            entityTitle: workRemindersTable.entityTitle,
-            ruleKey: workRemindersTable.ruleKey,
-            dueAt: workRemindersTable.dueAt,
-            dueTimezone: workRemindersTable.dueTimezone,
-            priority: workRemindersTable.priority,
-            workflowStatusLabel: workRemindersTable.workflowStatusLabel,
-            message: workRemindersTable.message,
-            createdAt: workRemindersTable.createdAt,
-          })
-          .from(workRemindersTable)
-          .where(and(reminderForUser, allowedReminderRules, reminderAtOrBeforeCutoff))
-          .orderBy(desc(workRemindersTable.createdAt), desc(workRemindersTable.id))
-          .limit(FEED_LIMIT),
-        tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(workRemindersTable)
-          .where(
-            and(
-              reminderForUser,
-              allowedReminderRules,
-              reminderUnreadSinceCursor,
-              reminderAtOrBeforeCutoff,
-            ),
-          ),
-      ]);
+      const mentionForUser = eq(discussionMentionsTable.recipientId, userId);
+      const mentionAtOrBeforeCutoff = sql`${discussionMentionsTable.createdAt} <= ${readThrough}::timestamptz`;
+      const mentionUnreadSinceCursor = sql`${discussionMentionsTable.createdAt} > ${readAt}::timestamptz`;
+      // A Drizzle transaction owns one PostgreSQL client. Keep these statements
+      // sequential rather than queuing concurrent client.query() calls.
+      const entries = await tx
+        .select({
+          id: recordHistoryTable.id,
+          recordId: recordHistoryTable.recordId,
+          recordTitle: recordHistoryTable.recordTitle,
+          action: recordHistoryTable.action,
+          changes: recordHistoryTable.changes,
+          createdAt: recordHistoryTable.createdAt,
+          userId: recordHistoryTable.userId,
+          userEmail: usersTable.email,
+          userFirstName: usersTable.firstName,
+          userLastName: usersTable.lastName,
+        })
+        .from(recordHistoryTable)
+        .leftJoin(usersTable, eq(recordHistoryTable.userId, usersTable.id))
+        .where(and(fromOthers, allowedActions, matchingTags, atOrBeforeCutoff))
+        .orderBy(desc(recordHistoryTable.createdAt), desc(recordHistoryTable.id))
+        .limit(FEED_LIMIT);
+      const [unreadRow] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(recordHistoryTable)
+        .where(and(fromOthers, allowedActions, matchingTags, unreadSinceCursor, atOrBeforeCutoff));
+      const reminders = await tx
+        .select({
+          id: workRemindersTable.id,
+          entityType: workRemindersTable.entityType,
+          entityId: workRemindersTable.entityId,
+          entityTitle: workRemindersTable.entityTitle,
+          ruleKey: workRemindersTable.ruleKey,
+          dueAt: workRemindersTable.dueAt,
+          dueTimezone: workRemindersTable.dueTimezone,
+          priority: workRemindersTable.priority,
+          workflowStatusLabel: workRemindersTable.workflowStatusLabel,
+          message: workRemindersTable.message,
+          createdAt: workRemindersTable.createdAt,
+        })
+        .from(workRemindersTable)
+        .where(and(reminderForUser, allowedReminderRules, reminderAtOrBeforeCutoff))
+        .orderBy(desc(workRemindersTable.createdAt), desc(workRemindersTable.id))
+        .limit(FEED_LIMIT);
+      const [unreadReminderRow] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(workRemindersTable)
+        .where(and(reminderForUser, allowedReminderRules, reminderUnreadSinceCursor, reminderAtOrBeforeCutoff));
+      const mentions = await tx
+        .select({
+          id: discussionMentionsTable.id,
+          entityType: discussionCommentsTable.entityType,
+          entityId: discussionCommentsTable.entityId,
+          entityTitle: sql<string>`coalesce(${casesTable.subject}, ${recordsTable.title}, 'Kontekst')`,
+          commentId: discussionCommentsTable.id,
+          actorId: discussionCommentsTable.authorId,
+          actorFirstName: usersTable.firstName,
+          actorLastName: usersTable.lastName,
+          actorEmail: usersTable.email,
+          createdAt: discussionMentionsTable.createdAt,
+        })
+        .from(discussionMentionsTable)
+        .innerJoin(discussionCommentsTable, eq(discussionCommentsTable.id, discussionMentionsTable.commentId))
+        .leftJoin(casesTable, and(
+          eq(discussionCommentsTable.entityType, "case"),
+          eq(casesTable.id, discussionCommentsTable.entityId),
+        ))
+        .leftJoin(recordsTable, and(
+          eq(discussionCommentsTable.entityType, "record"),
+          eq(recordsTable.id, discussionCommentsTable.entityId),
+        ))
+        .leftJoin(usersTable, eq(usersTable.id, discussionCommentsTable.authorId))
+        .where(and(mentionForUser, mentionAtOrBeforeCutoff))
+        .orderBy(desc(discussionMentionsTable.createdAt), desc(discussionMentionsTable.id))
+        .limit(FEED_LIMIT);
+      const [unreadMentionRow] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(discussionMentionsTable)
+        .where(and(mentionForUser, mentionUnreadSinceCursor, mentionAtOrBeforeCutoff));
 
       return {
         entries,
@@ -277,7 +295,16 @@ export async function readNotificationFeedAtCutoff(
           dueAt: r.dueAt ? r.dueAt.toISOString() : null,
           createdAt: r.createdAt.toISOString(),
         })),
-        unreadCount: (unreadRow?.count ?? 0) + (unreadReminderRow?.count ?? 0),
+        mentions: mentions.map((mention) => ({
+          id: mention.id,
+          entityType: mention.entityType,
+          entityId: mention.entityId,
+          entityTitle: mention.entityTitle,
+          commentId: mention.commentId,
+          actorName: [mention.actorFirstName, mention.actorLastName].filter(Boolean).join(" ").trim() || mention.actorEmail || "Użytkownik",
+          createdAt: mention.createdAt.toISOString(),
+        })),
+        unreadCount: (unreadRow?.count ?? 0) + (unreadReminderRow?.count ?? 0) + (unreadMentionRow?.count ?? 0),
         readThrough,
       };
     },
