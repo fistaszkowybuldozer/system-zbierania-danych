@@ -174,6 +174,35 @@ export async function inspectPdfPages(buffer: Buffer, timeoutMs = DEFAULT_CONVER
   });
 }
 
+export async function extractPdfText(
+  buffer: Buffer,
+  maxPages = 4,
+  timeoutMs = DEFAULT_CONVERSION_TIMEOUT_MS,
+): Promise<{ text: string; totalPages: number; truncated: boolean }> {
+  return withTempFile(buffer, ".pdf", async (_dir, filePath) => {
+    const { totalPages } = await inspectPdfPages(buffer, timeoutMs);
+    const pageCount = Math.min(totalPages, maxPages);
+    try {
+      const { stdout } = await execFileAsync(
+        "pdftotext",
+        ["-layout", "-enc", "UTF-8", "-f", "1", "-l", String(pageCount), filePath, "-"],
+        { timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024 },
+      );
+      return {
+        text: stdout.replace(/\u0000/g, "").slice(0, 48_000),
+        totalPages,
+        truncated: totalPages > pageCount || stdout.length > 48_000,
+      };
+    } catch (error) {
+      const stderr = String((error as { stderr?: unknown })?.stderr ?? "");
+      if (/incorrect password|encrypted/i.test(stderr)) {
+        throw new PreviewEncryptedError("Dokument PDF jest zabezpieczony hasłem.");
+      }
+      throw new PreviewCorruptedError("Nie udało się odczytać tekstu z dokumentu PDF.");
+    }
+  });
+}
+
 export async function renderPdfPagePng(
   buffer: Buffer,
   pageNumber: number,

@@ -13,6 +13,7 @@ export * from "./reportDefinitions";
 export * from "./recordViews";
 export * from "./ocrJobs";
 export * from "./aiFieldExtractionJobs";
+export * from "./documentAnalysisJobs";
 export * from "./bulkTagJobs";
 export * from "./pushDevices";
 export * from "./workspaces";

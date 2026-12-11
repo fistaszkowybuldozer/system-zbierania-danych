@@ -12,6 +12,6 @@
 - [Development database schema drift](dev-database-schema-drift.md) — API integration tests may be blocked when the dev cluster schema lags the shared Drizzle model; verify before any push.
 - [Bulk tag concurrency](bulk-tag-concurrency.md) — lock selected records before reading tag links, and use read committed so waiters observe prior committed tag changes.
 - [Bulk tag retention](bulk-tag-retention-policy.md) — operational results expire after completion; preserve immutable final timestamps and keep record audit history outside cleanup.
-- [Workspace security pitfalls](workspace-security-lessons.md) — lazy database builders must execute inside authorization scope; verify actual RLS conditions after schema synchronization.
+- [Workspace security pitfalls](workspace-security-lessons.md) — keep lazy queries scoped, verify RLS, and recheck source access in background jobs.
 - [Additive reference keys](additive-reference-keys.md) — verify unique-key prerequisites before composite foreign keys; Drizzle push can misorder changes on populated tables.
 - [Recipient-scoped notification inserts](recipient-scoped-notification-inserts.md) — avoid `INSERT ... RETURNING` when the sender's RLS SELECT policy hides notifications addressed to another user.

@@ -49,6 +49,7 @@ import { RecordHistorySection } from "@/components/record-history-section";
 import { RecordCasesSection } from "@/components/case-shared";
 import { RecordSourcePreview } from "@/components/record-source-preview";
 import { RecordAttachments } from "@/components/record-attachments";
+import { DocumentAnalysisPanel } from "@/components/document-analysis-panel";
 import { WorkflowPanel } from "@/components/workflow-panel";
 import { useScopedDraft } from "@/hooks/use-scoped-draft";
 import { WorkFieldsSection, type WorkFieldsValue } from "@/components/work-fields";
@@ -354,6 +355,10 @@ function RecordEditForm() {
               hasSourceDocument={record.hasSourceDocument}
             />
             <RecordAttachments recordId={id} canEdit={false} />
+            <DocumentAnalysisPanel
+              sources={[{ recordId: id, title: record.title }]}
+              canWrite={false}
+            />
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tytuł</p>
               <p className="text-base font-medium">{record.title}</p>
@@ -521,6 +526,10 @@ function RecordEditForm() {
               hasSourceDocument={record.hasSourceDocument}
             />
             <RecordAttachments recordId={id} canEdit />
+            <DocumentAnalysisPanel
+              sources={[{ recordId: id, title: record.title }]}
+              canWrite={canEdit}
+            />
             {(typed || record.typedObject) && (
               <RecordTypedSection
                 mode="edit"

@@ -20,6 +20,7 @@ import { Btn, ImpactSheet, RecordPickerSheet, useInvalidateOrganization, type Im
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { ObjectForm, emptyObjectForm, type ObjectFormDraft } from "@/components/ObjectForm";
 import { RecordAttachments } from "@/components/RecordAttachments";
+import { DocumentAnalysisSection } from "@/components/DocumentAnalysisSection";
 import { WorkflowPanel } from "@/components/WorkflowPanel";
 import { useColors } from "@/hooks/useColors";
 import { apiMessage, apiStatus, folderDestinations, folderPath, nextTemplateDescription } from "@/lib/cases";
@@ -290,6 +291,16 @@ function CaseEditor({ detail, folders, initialFolderId = null, canEdit, onConfli
         {canEdit && <Btn label="Powiąż rekord" icon="link" variant="outline" onPress={() => setPicker(true)} testID="case-add-link" />}
         {canEdit && <RecordPickerSheet visible={picker} onClose={() => setPicker(false)} linked={new Set(detail.links.map((l) => `${l.recordId}:${l.kind}`))} pendingKey={pendingKey} onPick={(r, kind) => link(r.id, kind, "save")} />}
       </View>}
+      {detail && c && (
+        <DocumentAnalysisSection
+          caseId={c.id}
+          sources={detail.links.filter((entry) => entry.kind === "document").map((entry) => ({
+            recordId: entry.recordId,
+            title: entry.title,
+          }))}
+          canWrite={canEdit}
+        />
+      )}
       <ImpactSheet target={impact} currentVersion={c?.version} onClose={() => setImpact(null)} onConfirm={confirm} pending={update.isPending || del.isPending} error={impactError} />
     </KeyboardAwareScrollViewCompat>
   );

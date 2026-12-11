@@ -27,3 +27,9 @@ Row-locking reads also require the relevant UPDATE policy, even when the applica
 
 **How to apply:** when reading shared configuration with stricter write permissions, check the RLS effects of locks before adding them. Do not widen write policies just to make validation reads succeed.
 
+Background jobs that retain source content must recheck access before processing and before storing results. If access is revoked, the job must leave the pending queue without exposing its contents.
+
+**Why:** a worker update under the source owner's RLS context can be denied after access is revoked, leaving a pending job eligible for repeated claims.
+
+**How to apply:** park only the job's status and safe error metadata with a narrowly filtered worker-side update; keep source reads and result serialization behind current access checks, and test revocation after enqueue.
+

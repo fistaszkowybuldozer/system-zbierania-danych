@@ -8,6 +8,7 @@ import objectTypesRouter from "./objectTypes";
 import reportsRouter from "./reports";
 import ocrRouter from "./ocr";
 import fieldExtractionsRouter from "./field-extractions";
+import documentAnalysesRouter from "./document-analyses";
 import notificationsRouter from "./notifications";
 import recordViewsRouter from "./recordViews";
 import workspacesRouter from "./workspaces";
@@ -38,6 +39,7 @@ router.use(objectTypesRouter);
 router.use(reportsRouter);
 router.use(ocrRouter);
 router.use(fieldExtractionsRouter);
+router.use(documentAnalysesRouter);
 router.use(notificationsRouter);
 router.use(recordViewsRouter);
 

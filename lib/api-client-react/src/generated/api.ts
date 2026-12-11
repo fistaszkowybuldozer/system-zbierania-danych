@@ -49,6 +49,11 @@ import type {
   DiscussionEntityType,
   DiscussionMentionCandidate,
   DiscussionPage,
+  DocumentAnalysisDetail,
+  DocumentAnalysisInput,
+  DocumentAnalysisSaveInput,
+  DocumentAnalysisSavedResult,
+  DocumentAnalysisSummary,
   DocumentPreview,
   DocumentUpload,
   DocumentUploadInput,
@@ -82,6 +87,7 @@ import type {
   ListCasesParams,
   ListDiscussionMentionCandidatesParams,
   ListDiscussionParams,
+  ListDocumentAnalysesParams,
   ListRecordsParams,
   MigrateWorkflowVersionInput,
   MyTasksResponse,
@@ -8839,6 +8845,471 @@ export const useRetryFieldExtractionJob = <
   TContext
 > => {
   return useMutation(getRetryFieldExtractionJobMutationOptions(options));
+};
+
+/**
+ * @summary List the current user's analyses for accessible sources
+ */
+export const getListDocumentAnalysesUrl = (
+  params?: ListDocumentAnalysesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/document-analyses?${stringifiedParams}`
+    : `/api/document-analyses`;
+};
+
+export const listDocumentAnalyses = async (
+  params?: ListDocumentAnalysesParams,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSummary[]> => {
+  return customFetch<DocumentAnalysisSummary[]>(
+    getListDocumentAnalysesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListDocumentAnalysesQueryKey = (
+  params?: ListDocumentAnalysesParams,
+) => {
+  return [`/api/document-analyses`, ...(params ? [params] : [])] as const;
+};
+
+export const getListDocumentAnalysesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDocumentAnalyses>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListDocumentAnalysesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDocumentAnalyses>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListDocumentAnalysesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDocumentAnalyses>>
+  > = ({ signal }) =>
+    listDocumentAnalyses(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDocumentAnalyses>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDocumentAnalysesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDocumentAnalyses>>
+>;
+export type ListDocumentAnalysesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List the current user's analyses for accessible sources
+ */
+
+export function useListDocumentAnalyses<
+  TData = Awaited<ReturnType<typeof listDocumentAnalyses>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListDocumentAnalysesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDocumentAnalyses>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDocumentAnalysesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Start an analysis over one to five explicitly selected records
+ */
+export const getCreateDocumentAnalysisUrl = () => {
+  return `/api/document-analyses`;
+};
+
+export const createDocumentAnalysis = async (
+  documentAnalysisInput: DocumentAnalysisInput,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSummary> => {
+  return customFetch<DocumentAnalysisSummary>(getCreateDocumentAnalysisUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(documentAnalysisInput),
+  });
+};
+
+export const getCreateDocumentAnalysisMutationOptions = <
+  TError = ErrorType<
+    BadRequestResponse | ForbiddenResponse | NotFoundResponse | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDocumentAnalysis>>,
+    TError,
+    { data: BodyType<DocumentAnalysisInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createDocumentAnalysis>>,
+  TError,
+  { data: BodyType<DocumentAnalysisInput> },
+  TContext
+> => {
+  const mutationKey = ["createDocumentAnalysis"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createDocumentAnalysis>>,
+    { data: BodyType<DocumentAnalysisInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createDocumentAnalysis(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateDocumentAnalysisMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createDocumentAnalysis>>
+>;
+export type CreateDocumentAnalysisMutationBody =
+  BodyType<DocumentAnalysisInput>;
+export type CreateDocumentAnalysisMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse | NotFoundResponse | void
+>;
+
+/**
+ * @summary Start an analysis over one to five explicitly selected records
+ */
+export const useCreateDocumentAnalysis = <
+  TError = ErrorType<
+    BadRequestResponse | ForbiddenResponse | NotFoundResponse | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDocumentAnalysis>>,
+    TError,
+    { data: BodyType<DocumentAnalysisInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createDocumentAnalysis>>,
+  TError,
+  { data: BodyType<DocumentAnalysisInput> },
+  TContext
+> => {
+  return useMutation(getCreateDocumentAnalysisMutationOptions(options));
+};
+
+/**
+ * @summary Read a job only while access to every source remains active
+ */
+export const getGetDocumentAnalysisUrl = (jobId: string) => {
+  return `/api/document-analyses/${jobId}`;
+};
+
+export const getDocumentAnalysis = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<DocumentAnalysisDetail> => {
+  return customFetch<DocumentAnalysisDetail>(getGetDocumentAnalysisUrl(jobId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDocumentAnalysisQueryKey = (jobId: string) => {
+  return [`/api/document-analyses/${jobId}`] as const;
+};
+
+export const getGetDocumentAnalysisQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDocumentAnalysis>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDocumentAnalysis>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDocumentAnalysisQueryKey(jobId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDocumentAnalysis>>
+  > = ({ signal }) => getDocumentAnalysis(jobId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!jobId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDocumentAnalysis>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDocumentAnalysisQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDocumentAnalysis>>
+>;
+export type GetDocumentAnalysisQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Read a job only while access to every source remains active
+ */
+
+export function useGetDocumentAnalysis<
+  TData = Awaited<ReturnType<typeof getDocumentAnalysis>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDocumentAnalysis>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDocumentAnalysisQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Retry a failed analysis within its fixed attempt limit
+ */
+export const getRetryDocumentAnalysisUrl = (jobId: string) => {
+  return `/api/document-analyses/${jobId}/retry`;
+};
+
+export const retryDocumentAnalysis = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSummary> => {
+  return customFetch<DocumentAnalysisSummary>(
+    getRetryDocumentAnalysisUrl(jobId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getRetryDocumentAnalysisMutationOptions = <
+  TError = ErrorType<NotFoundResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryDocumentAnalysis>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryDocumentAnalysis>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  const mutationKey = ["retryDocumentAnalysis"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryDocumentAnalysis>>,
+    { jobId: string }
+  > = (props) => {
+    const { jobId } = props ?? {};
+
+    return retryDocumentAnalysis(jobId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryDocumentAnalysisMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryDocumentAnalysis>>
+>;
+
+export type RetryDocumentAnalysisMutationError =
+  ErrorType<NotFoundResponse | void>;
+
+/**
+ * @summary Retry a failed analysis within its fixed attempt limit
+ */
+export const useRetryDocumentAnalysis = <
+  TError = ErrorType<NotFoundResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryDocumentAnalysis>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryDocumentAnalysis>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  return useMutation(getRetryDocumentAnalysisMutationOptions(options));
+};
+
+/**
+ * @summary Explicitly save a completed result as a new record or appended case note
+ */
+export const getSaveDocumentAnalysisUrl = (jobId: string) => {
+  return `/api/document-analyses/${jobId}/save`;
+};
+
+export const saveDocumentAnalysis = async (
+  jobId: string,
+  documentAnalysisSaveInput: DocumentAnalysisSaveInput,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSavedResult> => {
+  return customFetch<DocumentAnalysisSavedResult>(
+    getSaveDocumentAnalysisUrl(jobId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(documentAnalysisSaveInput),
+    },
+  );
+};
+
+export const getSaveDocumentAnalysisMutationOptions = <
+  TError = ErrorType<ForbiddenResponse | NotFoundResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveDocumentAnalysis>>,
+    TError,
+    { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveDocumentAnalysis>>,
+  TError,
+  { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+  TContext
+> => {
+  const mutationKey = ["saveDocumentAnalysis"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveDocumentAnalysis>>,
+    { jobId: string; data: BodyType<DocumentAnalysisSaveInput> }
+  > = (props) => {
+    const { jobId, data } = props ?? {};
+
+    return saveDocumentAnalysis(jobId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveDocumentAnalysisMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveDocumentAnalysis>>
+>;
+export type SaveDocumentAnalysisMutationBody =
+  BodyType<DocumentAnalysisSaveInput>;
+export type SaveDocumentAnalysisMutationError = ErrorType<
+  ForbiddenResponse | NotFoundResponse | void
+>;
+
+/**
+ * @summary Explicitly save a completed result as a new record or appended case note
+ */
+export const useSaveDocumentAnalysis = <
+  TError = ErrorType<ForbiddenResponse | NotFoundResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveDocumentAnalysis>>,
+    TError,
+    { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveDocumentAnalysis>>,
+  TError,
+  { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+  TContext
+> => {
+  return useMutation(getSaveDocumentAnalysisMutationOptions(options));
 };
 
 /**

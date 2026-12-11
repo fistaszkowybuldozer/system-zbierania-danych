@@ -10,6 +10,7 @@ import {
 import { renderTemplate, validateValues, defaultValues, type FormDefinition, type FormValues } from "@workspace/api-client-react/forms";
 import { Button } from "@/components/ui/button";
 import { RecordAttachments } from "@/components/record-attachments";
+import { DocumentAnalysisPanel } from "@/components/document-analysis-panel";
 import { CaseWorkingNoteSection, DiscussionSection } from "@/components/discussion-section";
 import { WorkflowPanel } from "@/components/workflow-panel";
 import { Input } from "@/components/ui/input";
@@ -595,6 +596,16 @@ function CaseEditor({ mode, detail, folders, defaultFolderId = null, canEdit, on
       {detail && c && <CaseWorkingNoteSection caseId={c.id} />}
       {detail && c && <DiscussionSection entityType="case" entityId={c.id} />}
       {detail && c && <CaseLinks detail={detail} canEdit={canEdit} />}
+      {detail && c && (
+        <DocumentAnalysisPanel
+          caseId={c.id}
+          sources={detail.links.filter((link) => link.kind === "document").map((link) => ({
+            recordId: link.recordId,
+            title: link.title,
+          }))}
+          canWrite={canEdit}
+        />
+      )}
       <ImpactConfirmDialog target={impact} currentVersion={c?.version} onClose={() => setImpact(null)} onConfirm={confirmImpact} pending={update.isPending || del.isPending} error={impactError} />
     </div>
   );

@@ -24,6 +24,7 @@ import {
 import { RecordHistoryList } from "@/components/RecordHistoryList";
 import { RecordEditModal } from "@/components/RecordEditModal";
 import { RecordAttachments } from "@/components/RecordAttachments";
+import { DocumentAnalysisSection } from "@/components/DocumentAnalysisSection";
 import { RecordCasesSection } from "@/components/CaseOrganization";
 import { DiscussionSection } from "@/components/DiscussionSections";
 import { WorkflowPanel } from "@/components/WorkflowPanel";
@@ -193,6 +194,10 @@ export default function RecordDetailsScreen() {
           )}
 
           <RecordAttachments recordId={recordId} canEdit={canEdit} />
+          <DocumentAnalysisSection
+            sources={[{ recordId, title: record.title }]}
+            canWrite={canEdit}
+          />
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 

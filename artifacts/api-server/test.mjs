@@ -21,6 +21,8 @@ const apiDir = path.dirname(fileURLToPath(import.meta.url));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "api-role-tests-"));
 const testBundles = [
   "workflows.test",
+  "document-analysis.test",
+  "document-analysis-routes.test",
   "document-versions.test",
   "document-preview.test",
   "organization.test",
@@ -43,6 +45,8 @@ try {
   await build({
     entryPoints: [
       path.join(apiDir, "src/test/workflows.test.ts"),
+      path.join(apiDir, "src/test/document-analysis.test.ts"),
+      path.join(apiDir, "src/test/document-analysis-routes.test.ts"),
       path.join(apiDir, "src/test/document-versions.test.ts"),
       path.join(apiDir, "src/test/document-preview.test.ts"),
       path.join(apiDir, "src/test/organization.test.ts"),
@@ -75,6 +79,9 @@ try {
       const isApiIntegrationTest = testBundle.endsWith(
         "/api-integration.test.cjs",
       );
+      const isDocumentAnalysisRouteTest = testBundle.endsWith(
+        "/document-analysis-routes.test.cjs",
+      );
       // Give only this child a fake OCR provider configuration. Any existing
       // production AI values are replaced before the test process is spawned.
       const child = spawn(process.execPath, ["--test", testBundle], {
@@ -86,6 +93,8 @@ try {
                 "https://ocr-provider.invalid/v1",
               AI_INTEGRATIONS_OPENAI_API_KEY: "ephemeral-api-test-key",
             }
+          : isDocumentAnalysisRouteTest
+            ? { ...process.env, NODE_ENV: "test" }
           : process.env,
         stdio: "inherit",
       });

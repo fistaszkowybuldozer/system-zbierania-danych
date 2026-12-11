@@ -4372,6 +4372,266 @@ export const RetryFieldExtractionJobResponse = zod.object({
 });
 
 /**
+ * @summary List the current user's analyses for accessible sources
+ */
+
+export const listDocumentAnalysesQueryLimitDefault = 20;
+export const listDocumentAnalysesQueryLimitMax = 50;
+
+export const ListDocumentAnalysesQueryParams = zod.object({
+  recordId: zod.coerce.number().min(1).optional(),
+  caseId: zod.coerce.number().min(1).optional(),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listDocumentAnalysesQueryLimitMax)
+    .default(listDocumentAnalysesQueryLimitDefault),
+});
+
+export const listDocumentAnalysesResponseAttemptCountMin = 0;
+export const listDocumentAnalysesResponseAttemptCountMax = 3;
+
+export const listDocumentAnalysesResponseMaxAttemptsMax = 3;
+
+export const listDocumentAnalysesResponseSourcesMax = 5;
+
+export const ListDocumentAnalysesResponseItem = zod.object({
+  id: zod.string().uuid(),
+  analysisType: zod.enum(["summary", "compare", "question", "synthesis"]),
+  caseId: zod.number().nullable(),
+  status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+  attemptCount: zod
+    .number()
+    .min(listDocumentAnalysesResponseAttemptCountMin)
+    .max(listDocumentAnalysesResponseAttemptCountMax),
+  maxAttempts: zod
+    .number()
+    .min(1)
+    .max(listDocumentAnalysesResponseMaxAttemptsMax),
+  question: zod.string().nullable(),
+  sources: zod
+    .array(
+      zod.object({
+        recordId: zod.number().min(1),
+        title: zod.string(),
+        recordVersion: zod.number().min(1),
+        versionId: zod.string().uuid().nullable(),
+        documentVersion: zod.number().min(1).nullable(),
+        fileName: zod.string().nullable(),
+        stale: zod.boolean(),
+        truncated: zod.boolean(),
+      }),
+    )
+    .min(1)
+    .max(listDocumentAnalysesResponseSourcesMax),
+  stale: zod.boolean(),
+  sourceUnavailable: zod.boolean(),
+  errorMessage: zod.string().nullable(),
+  savedRecordId: zod.number().nullable(),
+  savedCommentId: zod.number().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListDocumentAnalysesResponse = zod.array(
+  ListDocumentAnalysesResponseItem,
+);
+
+/**
+ * @summary Start an analysis over one to five explicitly selected records
+ */
+
+export const createDocumentAnalysisBodySourceRecordIdsMax = 5;
+
+export const createDocumentAnalysisBodyQuestionMax = 2000;
+
+export const CreateDocumentAnalysisBody = zod.object({
+  idempotencyKey: zod.string().uuid(),
+  analysisType: zod.enum(["summary", "compare", "question", "synthesis"]),
+  sourceRecordIds: zod
+    .array(zod.number().min(1))
+    .min(1)
+    .max(createDocumentAnalysisBodySourceRecordIdsMax),
+  caseId: zod.number().min(1).nullish(),
+  question: zod.string().max(createDocumentAnalysisBodyQuestionMax).nullish(),
+});
+
+/**
+ * @summary Read a job only while access to every source remains active
+ */
+export const GetDocumentAnalysisParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const getDocumentAnalysisResponseOneAttemptCountMin = 0;
+export const getDocumentAnalysisResponseOneAttemptCountMax = 3;
+
+export const getDocumentAnalysisResponseOneMaxAttemptsMax = 3;
+
+export const getDocumentAnalysisResponseOneSourcesMax = 5;
+
+export const getDocumentAnalysisResponseTwoResultOneAnswerMax = 6000;
+
+export const getDocumentAnalysisResponseTwoResultOneFactsItemTextMax = 1200;
+
+export const getDocumentAnalysisResponseTwoResultOneFactsItemCitationsItemQuoteMax = 320;
+
+export const getDocumentAnalysisResponseTwoResultOneFactsItemCitationsMax = 5;
+
+export const getDocumentAnalysisResponseTwoResultOneFactsMax = 20;
+
+export const getDocumentAnalysisResponseTwoResultOneDiscrepanciesItemTextMax = 1200;
+
+export const getDocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsItemQuoteMax = 320;
+
+export const getDocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsMax = 5;
+
+export const getDocumentAnalysisResponseTwoResultOneDiscrepanciesMax = 20;
+
+export const getDocumentAnalysisResponseTwoResultOneMissingDataItemMax = 600;
+
+export const getDocumentAnalysisResponseTwoResultOneMissingDataMax = 20;
+
+export const GetDocumentAnalysisResponse = zod
+  .object({
+    id: zod.string().uuid(),
+    analysisType: zod.enum(["summary", "compare", "question", "synthesis"]),
+    caseId: zod.number().nullable(),
+    status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+    attemptCount: zod
+      .number()
+      .min(getDocumentAnalysisResponseOneAttemptCountMin)
+      .max(getDocumentAnalysisResponseOneAttemptCountMax),
+    maxAttempts: zod
+      .number()
+      .min(1)
+      .max(getDocumentAnalysisResponseOneMaxAttemptsMax),
+    question: zod.string().nullable(),
+    sources: zod
+      .array(
+        zod.object({
+          recordId: zod.number().min(1),
+          title: zod.string(),
+          recordVersion: zod.number().min(1),
+          versionId: zod.string().uuid().nullable(),
+          documentVersion: zod.number().min(1).nullable(),
+          fileName: zod.string().nullable(),
+          stale: zod.boolean(),
+          truncated: zod.boolean(),
+        }),
+      )
+      .min(1)
+      .max(getDocumentAnalysisResponseOneSourcesMax),
+    stale: zod.boolean(),
+    sourceUnavailable: zod.boolean(),
+    errorMessage: zod.string().nullable(),
+    savedRecordId: zod.number().nullable(),
+    savedCommentId: zod.number().nullable(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      result: zod.union([
+        zod.object({
+          answer: zod
+            .string()
+            .max(getDocumentAnalysisResponseTwoResultOneAnswerMax),
+          facts: zod
+            .array(
+              zod.object({
+                text: zod
+                  .string()
+                  .min(1)
+                  .max(getDocumentAnalysisResponseTwoResultOneFactsItemTextMax),
+                citations: zod
+                  .array(
+                    zod.object({
+                      sourceRecordId: zod.number().min(1),
+                      quote: zod
+                        .string()
+                        .min(1)
+                        .max(
+                          getDocumentAnalysisResponseTwoResultOneFactsItemCitationsItemQuoteMax,
+                        ),
+                    }),
+                  )
+                  .min(1)
+                  .max(
+                    getDocumentAnalysisResponseTwoResultOneFactsItemCitationsMax,
+                  ),
+              }),
+            )
+            .max(getDocumentAnalysisResponseTwoResultOneFactsMax),
+          discrepancies: zod
+            .array(
+              zod.object({
+                text: zod
+                  .string()
+                  .min(1)
+                  .max(
+                    getDocumentAnalysisResponseTwoResultOneDiscrepanciesItemTextMax,
+                  ),
+                citations: zod
+                  .array(
+                    zod.object({
+                      sourceRecordId: zod.number().min(1),
+                      quote: zod
+                        .string()
+                        .min(1)
+                        .max(
+                          getDocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsItemQuoteMax,
+                        ),
+                    }),
+                  )
+                  .min(1)
+                  .max(
+                    getDocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsMax,
+                  ),
+              }),
+            )
+            .max(getDocumentAnalysisResponseTwoResultOneDiscrepanciesMax),
+          missingData: zod
+            .array(
+              zod
+                .string()
+                .min(1)
+                .max(getDocumentAnalysisResponseTwoResultOneMissingDataItemMax),
+            )
+            .max(getDocumentAnalysisResponseTwoResultOneMissingDataMax),
+        }),
+        zod.null(),
+      ]),
+    }),
+  );
+
+/**
+ * @summary Retry a failed analysis within its fixed attempt limit
+ */
+export const RetryDocumentAnalysisParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+/**
+ * @summary Explicitly save a completed result as a new record or appended case note
+ */
+export const SaveDocumentAnalysisParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const saveDocumentAnalysisBodyTitleMax = 200;
+
+export const SaveDocumentAnalysisBody = zod.object({
+  kind: zod.enum(["record", "case_note"]),
+  title: zod.string().max(saveDocumentAnalysisBodyTitleMax),
+});
+
+export const SaveDocumentAnalysisResponse = zod.object({
+  kind: zod.enum(["record", "case_note"]),
+  recordId: zod.number().nullable(),
+  commentId: zod.number().nullable(),
+});
+
+/**
  * @summary List all report definitions
  */
 

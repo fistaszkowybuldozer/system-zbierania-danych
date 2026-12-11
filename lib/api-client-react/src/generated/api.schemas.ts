@@ -1039,6 +1039,178 @@ export type FieldExtractionJobDetail = FieldExtractionJobSummary & {
   result: FieldExtractionResult | null;
 };
 
+export type DocumentAnalysisInputAnalysisType =
+  (typeof DocumentAnalysisInputAnalysisType)[keyof typeof DocumentAnalysisInputAnalysisType];
+
+export const DocumentAnalysisInputAnalysisType = {
+  summary: "summary",
+  compare: "compare",
+  question: "question",
+  synthesis: "synthesis",
+} as const;
+
+export interface DocumentAnalysisInput {
+  idempotencyKey: string;
+  analysisType: DocumentAnalysisInputAnalysisType;
+  /**
+   * @minItems 1
+   * @maxItems 5
+   */
+  sourceRecordIds: number[];
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  caseId?: number | null;
+  /**
+   * @maxLength 2000
+   * @nullable
+   */
+  question?: string | null;
+}
+
+export interface DocumentAnalysisSource {
+  /** @minimum 1 */
+  recordId: number;
+  title: string;
+  /** @minimum 1 */
+  recordVersion: number;
+  /** @nullable */
+  versionId: string | null;
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  documentVersion: number | null;
+  /** @nullable */
+  fileName: string | null;
+  stale: boolean;
+  truncated: boolean;
+}
+
+export interface DocumentAnalysisCitation {
+  /** @minimum 1 */
+  sourceRecordId: number;
+  /**
+   * @minLength 1
+   * @maxLength 320
+   */
+  quote: string;
+}
+
+export interface DocumentAnalysisFinding {
+  /**
+   * @minLength 1
+   * @maxLength 1200
+   */
+  text: string;
+  /**
+   * @minItems 1
+   * @maxItems 5
+   */
+  citations: DocumentAnalysisCitation[];
+}
+
+export interface DocumentAnalysisResult {
+  /** @maxLength 6000 */
+  answer: string;
+  /** @maxItems 20 */
+  facts: DocumentAnalysisFinding[];
+  /** @maxItems 20 */
+  discrepancies: DocumentAnalysisFinding[];
+  /** @maxItems 20 */
+  missingData: string[];
+}
+
+export type DocumentAnalysisSummaryAnalysisType =
+  (typeof DocumentAnalysisSummaryAnalysisType)[keyof typeof DocumentAnalysisSummaryAnalysisType];
+
+export const DocumentAnalysisSummaryAnalysisType = {
+  summary: "summary",
+  compare: "compare",
+  question: "question",
+  synthesis: "synthesis",
+} as const;
+
+export type DocumentAnalysisSummaryStatus =
+  (typeof DocumentAnalysisSummaryStatus)[keyof typeof DocumentAnalysisSummaryStatus];
+
+export const DocumentAnalysisSummaryStatus = {
+  pending: "pending",
+  processing: "processing",
+  completed: "completed",
+  retry_needed: "retry_needed",
+} as const;
+
+export interface DocumentAnalysisSummary {
+  id: string;
+  analysisType: DocumentAnalysisSummaryAnalysisType;
+  /** @nullable */
+  caseId: number | null;
+  status: DocumentAnalysisSummaryStatus;
+  /**
+   * @minimum 0
+   * @maximum 3
+   */
+  attemptCount: number;
+  /**
+   * @minimum 1
+   * @maximum 3
+   */
+  maxAttempts: number;
+  /** @nullable */
+  question: string | null;
+  /**
+   * @minItems 1
+   * @maxItems 5
+   */
+  sources: DocumentAnalysisSource[];
+  stale: boolean;
+  sourceUnavailable: boolean;
+  /** @nullable */
+  errorMessage: string | null;
+  /** @nullable */
+  savedRecordId: number | null;
+  /** @nullable */
+  savedCommentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DocumentAnalysisDetail = DocumentAnalysisSummary & {
+  result: DocumentAnalysisResult | null;
+};
+
+export type DocumentAnalysisSaveInputKind =
+  (typeof DocumentAnalysisSaveInputKind)[keyof typeof DocumentAnalysisSaveInputKind];
+
+export const DocumentAnalysisSaveInputKind = {
+  record: "record",
+  case_note: "case_note",
+} as const;
+
+export interface DocumentAnalysisSaveInput {
+  kind: DocumentAnalysisSaveInputKind;
+  /** @maxLength 200 */
+  title: string;
+}
+
+export type DocumentAnalysisSavedResultKind =
+  (typeof DocumentAnalysisSavedResultKind)[keyof typeof DocumentAnalysisSavedResultKind];
+
+export const DocumentAnalysisSavedResultKind = {
+  record: "record",
+  case_note: "case_note",
+} as const;
+
+export interface DocumentAnalysisSavedResult {
+  kind: DocumentAnalysisSavedResultKind;
+  /** @nullable */
+  recordId: number | null;
+  /** @nullable */
+  commentId: number | null;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -2128,6 +2300,22 @@ export type ExtractTextFromImageBody = {
   image: Blob;
   /** Stable key reused when retrying the same upload request */
   idempotencyKey: string;
+};
+
+export type ListDocumentAnalysesParams = {
+  /**
+   * @minimum 1
+   */
+  recordId?: number;
+  /**
+   * @minimum 1
+   */
+  caseId?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
 };
 
 export type PreviewReportDefinitionBody = {

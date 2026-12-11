@@ -28,6 +28,8 @@ tags:
     description: Report definitions and execution
   - name: ocr
     description: OCR text extraction from images
+  - name: document-analyses
+    description: Bounded AI analyses of explicitly selected records and their pinned source versions
   - name: notifications
     description: Activity feed and unread notifications
 
@@ -1926,6 +1928,113 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: Retry limit was reached }
 
+  /document-analyses:
+    get:
+      operationId: listDocumentAnalyses
+      tags: [document-analyses]
+      summary: List the current user's analyses for accessible sources
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: recordId
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: caseId
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Recent jobs with source-version history; hidden if any source is inaccessible
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DocumentAnalysisSummary" } }
+    post:
+      operationId: createDocumentAnalysis
+      tags: [document-analyses]
+      summary: Start an analysis over one to five explicitly selected records
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentAnalysisInput" }
+      responses:
+        "202":
+          description: Bounded analysis accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: An idempotency key already identifies a different request }
+        "413": { description: Source text exceeds the fixed context limit }
+        "429": { description: Daily or active-job limit reached }
+  /document-analyses/{jobId}:
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDocumentAnalysis
+      tags: [document-analyses]
+      summary: Read a job only while access to every source remains active
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Result, source history and staleness indicators
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /document-analyses/{jobId}/retry:
+    post:
+      operationId: retryDocumentAnalysis
+      tags: [document-analyses]
+      summary: Retry a failed analysis within its fixed attempt limit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "202":
+          description: Retry accepted or job remains active
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisSummary" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Retry limit reached }
+  /document-analyses/{jobId}/save:
+    post:
+      operationId: saveDocumentAnalysis
+      tags: [document-analyses]
+      summary: Explicitly save a completed result as a new record or appended case note
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentAnalysisSaveInput" }
+      responses:
+        "200":
+          description: New record or append-only discussion note; repeated request returns the saved result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisSavedResult" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Result is not complete or save type is not available }
+
   # ── Reports ──────────────────────────────────────────────────────────────────
   /report-definitions:
     get:
@@ -3051,6 +3160,113 @@ components:
               oneOf:
                 - $ref: "#/components/schemas/FieldExtractionResult"
                 - type: "null"
+
+    DocumentAnalysisInput:
+      type: object
+      additionalProperties: false
+      required: [idempotencyKey, analysisType, sourceRecordIds]
+      properties:
+        idempotencyKey: { type: string, format: uuid }
+        analysisType: { type: string, enum: [summary, compare, question, synthesis] }
+        sourceRecordIds:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items: { type: integer, minimum: 1 }
+        caseId: { type: [integer, "null"], minimum: 1 }
+        question: { type: [string, "null"], maxLength: 2000 }
+    DocumentAnalysisSource:
+      type: object
+      required: [recordId, title, recordVersion, versionId, documentVersion, fileName, stale, truncated]
+      properties:
+        recordId: { type: integer, minimum: 1 }
+        title: { type: string }
+        recordVersion: { type: integer, minimum: 1 }
+        versionId: { type: [string, "null"], format: uuid }
+        documentVersion: { type: [integer, "null"], minimum: 1 }
+        fileName: { type: [string, "null"] }
+        stale: { type: boolean }
+        truncated: { type: boolean }
+    DocumentAnalysisCitation:
+      type: object
+      additionalProperties: false
+      required: [sourceRecordId, quote]
+      properties:
+        sourceRecordId: { type: integer, minimum: 1 }
+        quote: { type: string, minLength: 1, maxLength: 320 }
+    DocumentAnalysisFinding:
+      type: object
+      additionalProperties: false
+      required: [text, citations]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1200 }
+        citations:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { $ref: "#/components/schemas/DocumentAnalysisCitation" }
+    DocumentAnalysisResult:
+      type: object
+      additionalProperties: false
+      required: [answer, facts, discrepancies, missingData]
+      properties:
+        answer: { type: string, maxLength: 6000 }
+        facts:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/DocumentAnalysisFinding" }
+        discrepancies:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/DocumentAnalysisFinding" }
+        missingData:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 600 }
+    DocumentAnalysisSummary:
+      type: object
+      required: [id, analysisType, caseId, status, attemptCount, maxAttempts, question, sources, stale, sourceUnavailable, errorMessage, savedRecordId, savedCommentId, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        analysisType: { type: string, enum: [summary, compare, question, synthesis] }
+        caseId: { type: [integer, "null"] }
+        status: { type: string, enum: [pending, processing, completed, retry_needed] }
+        attemptCount: { type: integer, minimum: 0, maximum: 3 }
+        maxAttempts: { type: integer, minimum: 1, maximum: 3 }
+        question: { type: [string, "null"] }
+        sources: { type: array, minItems: 1, maxItems: 5, items: { $ref: "#/components/schemas/DocumentAnalysisSource" } }
+        stale: { type: boolean }
+        sourceUnavailable: { type: boolean }
+        errorMessage: { type: [string, "null"] }
+        savedRecordId: { type: [integer, "null"] }
+        savedCommentId: { type: [integer, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    DocumentAnalysisDetail:
+      allOf:
+        - $ref: "#/components/schemas/DocumentAnalysisSummary"
+        - type: object
+          required: [result]
+          properties:
+            result:
+              oneOf:
+                - $ref: "#/components/schemas/DocumentAnalysisResult"
+                - type: "null"
+    DocumentAnalysisSaveInput:
+      type: object
+      additionalProperties: false
+      required: [kind, title]
+      properties:
+        kind: { type: string, enum: [record, case_note] }
+        title: { type: string, maxLength: 200 }
+    DocumentAnalysisSavedResult:
+      type: object
+      required: [kind, recordId, commentId]
+      properties:
+        kind: { type: string, enum: [record, case_note] }
+        recordId: { type: [integer, "null"] }
+        commentId: { type: [integer, "null"] }
 
     HealthStatus:
       type: object
