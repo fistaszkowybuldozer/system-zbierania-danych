@@ -19,13 +19,16 @@ import discussionRouter from "./discussion";
 import documentVersionsRouter, { documentPreviewStreamRouter } from "./documentVersions";
 import { requireAuth } from "../middlewares/auth";
 import { requireWorkspace } from "../middlewares/workspace";
+import integrationsRouter, { integrationApiRouter } from "./integrations";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(workspacesRouter);
 router.use(documentPreviewStreamRouter);
+router.use("/v1", integrationApiRouter);
 router.use(requireAuth, requireWorkspace);
+router.use(integrationsRouter);
 router.use(usersRouter);
 router.use(rolesRouter);
 router.use(tagsRouter);

@@ -15,6 +15,8 @@ declare global {
     interface Request {
       userId?: string;
       userRole?: UserRole;
+      integrationId?: string;
+      integrationScopes?: import("@workspace/db/schema").IntegrationScope[];
     }
   }
 }

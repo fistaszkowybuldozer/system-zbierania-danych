@@ -83,12 +83,19 @@ import type {
   GetTagHistoryParams,
   GetTeamWorkloadParams,
   HealthStatus,
+  IntegrationAccessEvent,
+  IntegrationCredential,
+  IntegrationCredentialCreated,
+  IntegrationCredentialInput,
   ListAssignableMembersParams,
   ListCasesParams,
   ListDiscussionMentionCandidatesParams,
   ListDiscussionParams,
   ListDocumentAnalysesParams,
+  ListIntegrationUsageParams,
   ListRecordsParams,
+  ListV1CasesParams,
+  ListV1RecordsParams,
   MigrateWorkflowVersionInput,
   MyTasksResponse,
   NotFoundResponse,
@@ -152,6 +159,2235 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * Administrator only. Token values and token hashes are never returned.
+ * @summary List integration identities in the active workspace
+ */
+export const getListIntegrationsUrl = () => {
+  return `/api/integrations`;
+};
+
+export const listIntegrations = async (
+  options?: RequestInit,
+): Promise<IntegrationCredential[]> => {
+  return customFetch<IntegrationCredential[]>(getListIntegrationsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListIntegrationsQueryKey = () => {
+  return [`/api/integrations`] as const;
+};
+
+export const getListIntegrationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listIntegrations>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listIntegrations>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListIntegrationsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listIntegrations>>
+  > = ({ signal }) => listIntegrations({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listIntegrations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListIntegrationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listIntegrations>>
+>;
+export type ListIntegrationsQueryError = ErrorType<ForbiddenResponse>;
+
+/**
+ * @summary List integration identities in the active workspace
+ */
+
+export function useListIntegrations<
+  TData = Awaited<ReturnType<typeof listIntegrations>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listIntegrations>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListIntegrationsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Administrator only. Expires within 365 days, allows at most 120 requests per minute, and returns the bearer token once. Store it in a secrets manager.
+
+ * @summary Create a scoped integration credential
+ */
+export const getCreateIntegrationUrl = () => {
+  return `/api/integrations`;
+};
+
+export const createIntegration = async (
+  integrationCredentialInput: IntegrationCredentialInput,
+  options?: RequestInit,
+): Promise<IntegrationCredentialCreated> => {
+  return customFetch<IntegrationCredentialCreated>(getCreateIntegrationUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(integrationCredentialInput),
+  });
+};
+
+export const getCreateIntegrationMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createIntegration>>,
+    TError,
+    { data: BodyType<IntegrationCredentialInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createIntegration>>,
+  TError,
+  { data: BodyType<IntegrationCredentialInput> },
+  TContext
+> => {
+  const mutationKey = ["createIntegration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createIntegration>>,
+    { data: BodyType<IntegrationCredentialInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createIntegration(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateIntegrationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createIntegration>>
+>;
+export type CreateIntegrationMutationBody =
+  BodyType<IntegrationCredentialInput>;
+export type CreateIntegrationMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse
+>;
+
+/**
+ * @summary Create a scoped integration credential
+ */
+export const useCreateIntegration = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createIntegration>>,
+    TError,
+    { data: BodyType<IntegrationCredentialInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createIntegration>>,
+  TError,
+  { data: BodyType<IntegrationCredentialInput> },
+  TContext
+> => {
+  return useMutation(getCreateIntegrationMutationOptions(options));
+};
+
+/**
+ * @summary Revoke a credential immediately
+ */
+export const getRevokeIntegrationUrl = (id: string) => {
+  return `/api/integrations/${id}/revoke`;
+};
+
+export const revokeIntegration = async (
+  id: string,
+  options?: RequestInit,
+): Promise<IntegrationCredential> => {
+  return customFetch<IntegrationCredential>(getRevokeIntegrationUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRevokeIntegrationMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeIntegration>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof revokeIntegration>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["revokeIntegration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof revokeIntegration>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return revokeIntegration(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RevokeIntegrationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof revokeIntegration>>
+>;
+
+export type RevokeIntegrationMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Revoke a credential immediately
+ */
+export const useRevokeIntegration = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeIntegration>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof revokeIntegration>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getRevokeIntegrationMutationOptions(options));
+};
+
+/**
+ * Audit records contain method, normalized operation and status only, never tokens or document content.
+ * @summary List recent integration usage events
+ */
+export const getListIntegrationUsageUrl = (
+  id: string,
+  params?: ListIntegrationUsageParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {});
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/integrations/${id}/usage?${stringifiedParams}`
+    : `/api/integrations/${id}/usage`;
+};
+
+export const listIntegrationUsage = async (
+  id: string,
+  params?: ListIntegrationUsageParams,
+  options?: RequestInit,
+): Promise<IntegrationAccessEvent[]> => {
+  return customFetch<IntegrationAccessEvent[]>(
+    getListIntegrationUsageUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListIntegrationUsageQueryKey = (
+  id: string,
+  params?: ListIntegrationUsageParams,
+) => {
+  return [
+    `/api/integrations/${id}/usage`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListIntegrationUsageQueryOptions = <
+  TData = Awaited<ReturnType<typeof listIntegrationUsage>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  params?: ListIntegrationUsageParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listIntegrationUsage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListIntegrationUsageQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listIntegrationUsage>>
+  > = ({ signal }) =>
+    listIntegrationUsage(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listIntegrationUsage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListIntegrationUsageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listIntegrationUsage>>
+>;
+export type ListIntegrationUsageQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary List recent integration usage events
+ */
+
+export function useListIntegrationUsage<
+  TData = Awaited<ReturnType<typeof listIntegrationUsage>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  params?: ListIntegrationUsageParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listIntegrationUsage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListIntegrationUsageQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Requires records:read. Filters and pagination follow the normal workspace policies.
+ * @summary Search and page through accessible records
+ */
+export const getListV1RecordsUrl = (params?: ListV1RecordsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/records?${stringifiedParams}`
+    : `/api/v1/records`;
+};
+
+export const listV1Records = async (
+  params?: ListV1RecordsParams,
+  options?: RequestInit,
+): Promise<RecordListResponse> => {
+  return customFetch<RecordListResponse>(getListV1RecordsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListV1RecordsQueryKey = (params?: ListV1RecordsParams) => {
+  return [`/api/v1/records`, ...(params ? [params] : [])] as const;
+};
+
+export const getListV1RecordsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listV1Records>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListV1RecordsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listV1Records>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListV1RecordsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listV1Records>>> = ({
+    signal,
+  }) => listV1Records(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listV1Records>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListV1RecordsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listV1Records>>
+>;
+export type ListV1RecordsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Search and page through accessible records
+ */
+
+export function useListV1Records<
+  TData = Awaited<ReturnType<typeof listV1Records>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListV1RecordsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listV1Records>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListV1RecordsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Requires records:write. Reuse Idempotency-Key for safe retries; same key and body return the original record.
+ * @summary Deliver a record with optional typed fields
+ */
+export const getCreateV1RecordUrl = () => {
+  return `/api/v1/records`;
+};
+
+export const createV1Record = async (
+  createRecordBody: CreateRecordBody,
+  options?: RequestInit,
+): Promise<RecordWithTags> => {
+  return customFetch<RecordWithTags>(getCreateV1RecordUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createRecordBody),
+  });
+};
+
+export const getCreateV1RecordMutationOptions = <
+  TError = ErrorType<ConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1Record>>,
+    TError,
+    { data: BodyType<CreateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createV1Record>>,
+  TError,
+  { data: BodyType<CreateRecordBody> },
+  TContext
+> => {
+  const mutationKey = ["createV1Record"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createV1Record>>,
+    { data: BodyType<CreateRecordBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createV1Record(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateV1RecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createV1Record>>
+>;
+export type CreateV1RecordMutationBody = BodyType<CreateRecordBody>;
+export type CreateV1RecordMutationError = ErrorType<ConflictResponse>;
+
+/**
+ * @summary Deliver a record with optional typed fields
+ */
+export const useCreateV1Record = <
+  TError = ErrorType<ConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1Record>>,
+    TError,
+    { data: BodyType<CreateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createV1Record>>,
+  TError,
+  { data: BodyType<CreateRecordBody> },
+  TContext
+> => {
+  return useMutation(getCreateV1RecordMutationOptions(options));
+};
+
+/**
+ * @summary Get an accessible record
+ */
+export const getGetV1RecordUrl = (id: number) => {
+  return `/api/v1/records/${id}`;
+};
+
+export const getV1Record = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RecordWithTags> => {
+  return customFetch<RecordWithTags>(getGetV1RecordUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetV1RecordQueryKey = (id: number) => {
+  return [`/api/v1/records/${id}`] as const;
+};
+
+export const getGetV1RecordQueryOptions = <
+  TData = Awaited<ReturnType<typeof getV1Record>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getV1Record>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetV1RecordQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getV1Record>>> = ({
+    signal,
+  }) => getV1Record(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getV1Record>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetV1RecordQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getV1Record>>
+>;
+export type GetV1RecordQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Get an accessible record
+ */
+
+export function useGetV1Record<
+  TData = Awaited<ReturnType<typeof getV1Record>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getV1Record>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetV1RecordQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Requires records:write. Stale expectedVersion values return 409.
+ * @summary Update a record using its expected version
+ */
+export const getUpdateV1RecordUrl = (id: number) => {
+  return `/api/v1/records/${id}`;
+};
+
+export const updateV1Record = async (
+  id: number,
+  updateRecordBody: UpdateRecordBody,
+  options?: RequestInit,
+): Promise<RecordWithTags> => {
+  return customFetch<RecordWithTags>(getUpdateV1RecordUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateRecordBody),
+  });
+};
+
+export const getUpdateV1RecordMutationOptions = <
+  TError = ErrorType<RecordConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateV1Record>>,
+    TError,
+    { id: number; data: BodyType<UpdateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateV1Record>>,
+  TError,
+  { id: number; data: BodyType<UpdateRecordBody> },
+  TContext
+> => {
+  const mutationKey = ["updateV1Record"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateV1Record>>,
+    { id: number; data: BodyType<UpdateRecordBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateV1Record(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateV1RecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateV1Record>>
+>;
+export type UpdateV1RecordMutationBody = BodyType<UpdateRecordBody>;
+export type UpdateV1RecordMutationError = ErrorType<RecordConflictResponse>;
+
+/**
+ * @summary Update a record using its expected version
+ */
+export const useUpdateV1Record = <
+  TError = ErrorType<RecordConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateV1Record>>,
+    TError,
+    { id: number; data: BodyType<UpdateRecordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateV1Record>>,
+  TError,
+  { id: number; data: BodyType<UpdateRecordBody> },
+  TContext
+> => {
+  return useMutation(getUpdateV1RecordMutationOptions(options));
+};
+
+/**
+ * @summary List accessible file versions
+ */
+export const getListV1DocumentVersionsUrl = (id: number) => {
+  return `/api/v1/records/${id}/attachments`;
+};
+
+export const listV1DocumentVersions = async (
+  id: number,
+  options?: RequestInit,
+): Promise<DocumentVersion[]> => {
+  return customFetch<DocumentVersion[]>(getListV1DocumentVersionsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListV1DocumentVersionsQueryKey = (id: number) => {
+  return [`/api/v1/records/${id}/attachments`] as const;
+};
+
+export const getListV1DocumentVersionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listV1DocumentVersions>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listV1DocumentVersions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListV1DocumentVersionsQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listV1DocumentVersions>>
+  > = ({ signal }) => listV1DocumentVersions(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listV1DocumentVersions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListV1DocumentVersionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listV1DocumentVersions>>
+>;
+export type ListV1DocumentVersionsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List accessible file versions
+ */
+
+export function useListV1DocumentVersions<
+  TData = Awaited<ReturnType<typeof listV1DocumentVersions>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listV1DocumentVersions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListV1DocumentVersionsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Requires records:write. Upload bytes only to the returned private upload URL; server validates size, signature and hash.
+ * @summary Reserve a document version upload
+ */
+export const getRequestV1DocumentUploadUrl = (id: number) => {
+  return `/api/v1/records/${id}/attachments`;
+};
+
+export const requestV1DocumentUpload = async (
+  id: number,
+  documentUploadInput: DocumentUploadInput,
+  options?: RequestInit,
+): Promise<DocumentUpload> => {
+  return customFetch<DocumentUpload>(getRequestV1DocumentUploadUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(documentUploadInput),
+  });
+};
+
+export const getRequestV1DocumentUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestV1DocumentUpload>>,
+    TError,
+    { id: number; data: BodyType<DocumentUploadInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestV1DocumentUpload>>,
+  TError,
+  { id: number; data: BodyType<DocumentUploadInput> },
+  TContext
+> => {
+  const mutationKey = ["requestV1DocumentUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestV1DocumentUpload>>,
+    { id: number; data: BodyType<DocumentUploadInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return requestV1DocumentUpload(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestV1DocumentUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestV1DocumentUpload>>
+>;
+export type RequestV1DocumentUploadMutationBody = BodyType<DocumentUploadInput>;
+export type RequestV1DocumentUploadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Reserve a document version upload
+ */
+export const useRequestV1DocumentUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestV1DocumentUpload>>,
+    TError,
+    { id: number; data: BodyType<DocumentUploadInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestV1DocumentUpload>>,
+  TError,
+  { id: number; data: BodyType<DocumentUploadInput> },
+  TContext
+> => {
+  return useMutation(getRequestV1DocumentUploadMutationOptions(options));
+};
+
+/**
+ * @summary Validate and commit a pending file version
+ */
+export const getCompleteV1DocumentUploadUrl = (
+  id: number,
+  versionId: string,
+) => {
+  return `/api/v1/records/${id}/attachments/${versionId}/complete`;
+};
+
+export const completeV1DocumentUpload = async (
+  id: number,
+  versionId: string,
+  options?: RequestInit,
+): Promise<DocumentVersion> => {
+  return customFetch<DocumentVersion>(
+    getCompleteV1DocumentUploadUrl(id, versionId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getCompleteV1DocumentUploadMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeV1DocumentUpload>>,
+    TError,
+    { id: number; versionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeV1DocumentUpload>>,
+  TError,
+  { id: number; versionId: string },
+  TContext
+> => {
+  const mutationKey = ["completeV1DocumentUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeV1DocumentUpload>>,
+    { id: number; versionId: string }
+  > = (props) => {
+    const { id, versionId } = props ?? {};
+
+    return completeV1DocumentUpload(id, versionId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompleteV1DocumentUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeV1DocumentUpload>>
+>;
+
+export type CompleteV1DocumentUploadMutationError = ErrorType<
+  BadRequestResponse | ConflictResponse
+>;
+
+/**
+ * @summary Validate and commit a pending file version
+ */
+export const useCompleteV1DocumentUpload = <
+  TError = ErrorType<BadRequestResponse | ConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeV1DocumentUpload>>,
+    TError,
+    { id: number; versionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completeV1DocumentUpload>>,
+  TError,
+  { id: number; versionId: string },
+  TContext
+> => {
+  return useMutation(getCompleteV1DocumentUploadMutationOptions(options));
+};
+
+/**
+ * Requires files:download; the current access check runs for every request and response is private no-store.
+ * @summary Download one authorized immutable file version
+ */
+export const getDownloadV1DocumentVersionUrl = (
+  id: number,
+  versionId: string,
+) => {
+  return `/api/v1/records/${id}/attachments/${versionId}`;
+};
+
+export const downloadV1DocumentVersion = async (
+  id: number,
+  versionId: string,
+  options?: RequestInit,
+): Promise<Blob | void> => {
+  return customFetch<Blob | void>(
+    getDownloadV1DocumentVersionUrl(id, versionId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getDownloadV1DocumentVersionQueryKey = (
+  id: number,
+  versionId: string,
+) => {
+  return [`/api/v1/records/${id}/attachments/${versionId}`] as const;
+};
+
+export const getDownloadV1DocumentVersionQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadV1DocumentVersion>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  versionId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadV1DocumentVersion>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDownloadV1DocumentVersionQueryKey(id, versionId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof downloadV1DocumentVersion>>
+  > = ({ signal }) =>
+    downloadV1DocumentVersion(id, versionId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(id && versionId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof downloadV1DocumentVersion>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type DownloadV1DocumentVersionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof downloadV1DocumentVersion>>
+>;
+export type DownloadV1DocumentVersionQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Download one authorized immutable file version
+ */
+
+export function useDownloadV1DocumentVersion<
+  TData = Awaited<ReturnType<typeof downloadV1DocumentVersion>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  versionId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadV1DocumentVersion>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getDownloadV1DocumentVersionQueryOptions(
+    id,
+    versionId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List accessible cases and their filters
+ */
+export const getListV1CasesUrl = (params?: ListV1CasesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/cases?${stringifiedParams}`
+    : `/api/v1/cases`;
+};
+
+export const listV1Cases = async (
+  params?: ListV1CasesParams,
+  options?: RequestInit,
+): Promise<Case[]> => {
+  return customFetch<Case[]>(getListV1CasesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListV1CasesQueryKey = (params?: ListV1CasesParams) => {
+  return [`/api/v1/cases`, ...(params ? [params] : [])] as const;
+};
+
+export const getListV1CasesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listV1Cases>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListV1CasesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listV1Cases>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListV1CasesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listV1Cases>>> = ({
+    signal,
+  }) => listV1Cases(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listV1Cases>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListV1CasesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listV1Cases>>
+>;
+export type ListV1CasesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List accessible cases and their filters
+ */
+
+export function useListV1Cases<
+  TData = Awaited<ReturnType<typeof listV1Cases>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListV1CasesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listV1Cases>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListV1CasesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a case with typed custom fields
+ */
+export const getCreateV1CaseUrl = () => {
+  return `/api/v1/cases`;
+};
+
+export const createV1Case = async (
+  caseInput: CaseInput,
+  options?: RequestInit,
+): Promise<Case> => {
+  return customFetch<Case>(getCreateV1CaseUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseInput),
+  });
+};
+
+export const getCreateV1CaseMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1Case>>,
+    TError,
+    { data: BodyType<CaseInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createV1Case>>,
+  TError,
+  { data: BodyType<CaseInput> },
+  TContext
+> => {
+  const mutationKey = ["createV1Case"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createV1Case>>,
+    { data: BodyType<CaseInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createV1Case(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateV1CaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createV1Case>>
+>;
+export type CreateV1CaseMutationBody = BodyType<CaseInput>;
+export type CreateV1CaseMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a case with typed custom fields
+ */
+export const useCreateV1Case = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1Case>>,
+    TError,
+    { data: BodyType<CaseInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createV1Case>>,
+  TError,
+  { data: BodyType<CaseInput> },
+  TContext
+> => {
+  return useMutation(getCreateV1CaseMutationOptions(options));
+};
+
+/**
+ * @summary Get a case and its visible record relations
+ */
+export const getGetV1CaseUrl = (id: number) => {
+  return `/api/v1/cases/${id}`;
+};
+
+export const getV1Case = async (
+  id: number,
+  options?: RequestInit,
+): Promise<CaseDetail> => {
+  return customFetch<CaseDetail>(getGetV1CaseUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetV1CaseQueryKey = (id: number) => {
+  return [`/api/v1/cases/${id}`] as const;
+};
+
+export const getGetV1CaseQueryOptions = <
+  TData = Awaited<ReturnType<typeof getV1Case>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getV1Case>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetV1CaseQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getV1Case>>> = ({
+    signal,
+  }) => getV1Case(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getV1Case>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetV1CaseQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getV1Case>>
+>;
+export type GetV1CaseQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Get a case and its visible record relations
+ */
+
+export function useGetV1Case<
+  TData = Awaited<ReturnType<typeof getV1Case>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getV1Case>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetV1CaseQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update an accessible case using its expected version
+ */
+export const getUpdateV1CaseUrl = (id: number) => {
+  return `/api/v1/cases/${id}`;
+};
+
+export const updateV1Case = async (
+  id: number,
+  caseUpdate: CaseUpdate,
+  options?: RequestInit,
+): Promise<Case> => {
+  return customFetch<Case>(getUpdateV1CaseUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseUpdate),
+  });
+};
+
+export const getUpdateV1CaseMutationOptions = <
+  TError = ErrorType<ConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateV1Case>>,
+    TError,
+    { id: number; data: BodyType<CaseUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateV1Case>>,
+  TError,
+  { id: number; data: BodyType<CaseUpdate> },
+  TContext
+> => {
+  const mutationKey = ["updateV1Case"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateV1Case>>,
+    { id: number; data: BodyType<CaseUpdate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateV1Case(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateV1CaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateV1Case>>
+>;
+export type UpdateV1CaseMutationBody = BodyType<CaseUpdate>;
+export type UpdateV1CaseMutationError = ErrorType<ConflictResponse>;
+
+/**
+ * @summary Update an accessible case using its expected version
+ */
+export const useUpdateV1Case = <
+  TError = ErrorType<ConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateV1Case>>,
+    TError,
+    { id: number; data: BodyType<CaseUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateV1Case>>,
+  TError,
+  { id: number; data: BodyType<CaseUpdate> },
+  TContext
+> => {
+  return useMutation(getUpdateV1CaseMutationOptions(options));
+};
+
+/**
+ * @summary Link an accessible record or typed object to a case
+ */
+export const getLinkV1CaseRecordUrl = (id: number) => {
+  return `/api/v1/cases/${id}/links`;
+};
+
+export const linkV1CaseRecord = async (
+  id: number,
+  caseLinkInput: CaseLinkInput,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getLinkV1CaseRecordUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseLinkInput),
+  });
+};
+
+export const getLinkV1CaseRecordMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof linkV1CaseRecord>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof linkV1CaseRecord>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  const mutationKey = ["linkV1CaseRecord"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof linkV1CaseRecord>>,
+    { id: number; data: BodyType<CaseLinkInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return linkV1CaseRecord(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LinkV1CaseRecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof linkV1CaseRecord>>
+>;
+export type LinkV1CaseRecordMutationBody = BodyType<CaseLinkInput>;
+export type LinkV1CaseRecordMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Link an accessible record or typed object to a case
+ */
+export const useLinkV1CaseRecord = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof linkV1CaseRecord>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof linkV1CaseRecord>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  return useMutation(getLinkV1CaseRecordMutationOptions(options));
+};
+
+/**
+ * @summary Remove a case relation without deleting its record
+ */
+export const getUnlinkV1CaseRecordUrl = (id: number) => {
+  return `/api/v1/cases/${id}/links`;
+};
+
+export const unlinkV1CaseRecord = async (
+  id: number,
+  caseLinkInput: CaseLinkInput,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getUnlinkV1CaseRecordUrl(id), {
+    ...options,
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(caseLinkInput),
+  });
+};
+
+export const getUnlinkV1CaseRecordMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unlinkV1CaseRecord>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unlinkV1CaseRecord>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  const mutationKey = ["unlinkV1CaseRecord"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof unlinkV1CaseRecord>>,
+    { id: number; data: BodyType<CaseLinkInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return unlinkV1CaseRecord(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnlinkV1CaseRecordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof unlinkV1CaseRecord>>
+>;
+export type UnlinkV1CaseRecordMutationBody = BodyType<CaseLinkInput>;
+export type UnlinkV1CaseRecordMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove a case relation without deleting its record
+ */
+export const useUnlinkV1CaseRecord = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unlinkV1CaseRecord>>,
+    TError,
+    { id: number; data: BodyType<CaseLinkInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof unlinkV1CaseRecord>>,
+  TError,
+  { id: number; data: BodyType<CaseLinkInput> },
+  TContext
+> => {
+  return useMutation(getUnlinkV1CaseRecordMutationOptions(options));
+};
+
+/**
+ * @summary List custom types and published form versions
+ */
+export const getListV1ObjectTypesUrl = () => {
+  return `/api/v1/object-types`;
+};
+
+export const listV1ObjectTypes = async (
+  options?: RequestInit,
+): Promise<ObjectType[]> => {
+  return customFetch<ObjectType[]>(getListV1ObjectTypesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListV1ObjectTypesQueryKey = () => {
+  return [`/api/v1/object-types`] as const;
+};
+
+export const getListV1ObjectTypesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listV1ObjectTypes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listV1ObjectTypes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListV1ObjectTypesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listV1ObjectTypes>>
+  > = ({ signal }) => listV1ObjectTypes({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listV1ObjectTypes>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListV1ObjectTypesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listV1ObjectTypes>>
+>;
+export type ListV1ObjectTypesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List custom types and published form versions
+ */
+
+export function useListV1ObjectTypes<
+  TData = Awaited<ReturnType<typeof listV1ObjectTypes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listV1ObjectTypes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListV1ObjectTypesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Requires records:write and administrator role in the credential's workspace.
+ * @summary Create a custom type
+ */
+export const getCreateV1ObjectTypeUrl = () => {
+  return `/api/v1/object-types`;
+};
+
+export const createV1ObjectType = async (
+  objectTypeInput: ObjectTypeInput,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getCreateV1ObjectTypeUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(objectTypeInput),
+  });
+};
+
+export const getCreateV1ObjectTypeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1ObjectType>>,
+    TError,
+    { data: BodyType<ObjectTypeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createV1ObjectType>>,
+  TError,
+  { data: BodyType<ObjectTypeInput> },
+  TContext
+> => {
+  const mutationKey = ["createV1ObjectType"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createV1ObjectType>>,
+    { data: BodyType<ObjectTypeInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createV1ObjectType(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateV1ObjectTypeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createV1ObjectType>>
+>;
+export type CreateV1ObjectTypeMutationBody = BodyType<ObjectTypeInput>;
+export type CreateV1ObjectTypeMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a custom type
+ */
+export const useCreateV1ObjectType = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1ObjectType>>,
+    TError,
+    { data: BodyType<ObjectTypeInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createV1ObjectType>>,
+  TError,
+  { data: BodyType<ObjectTypeInput> },
+  TContext
+> => {
+  return useMutation(getCreateV1ObjectTypeMutationOptions(options));
+};
+
+/**
+ * Requires analysis:run. Source access is rechecked before any result is returned.
+ * @summary List analyses owned by this integration identity
+ */
+export const getListV1DocumentAnalysesUrl = () => {
+  return `/api/v1/document-analyses`;
+};
+
+export const listV1DocumentAnalyses = async (
+  options?: RequestInit,
+): Promise<DocumentAnalysisSummary[]> => {
+  return customFetch<DocumentAnalysisSummary[]>(
+    getListV1DocumentAnalysesUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListV1DocumentAnalysesQueryKey = () => {
+  return [`/api/v1/document-analyses`] as const;
+};
+
+export const getListV1DocumentAnalysesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listV1DocumentAnalyses>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listV1DocumentAnalyses>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListV1DocumentAnalysesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listV1DocumentAnalyses>>
+  > = ({ signal }) => listV1DocumentAnalyses({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listV1DocumentAnalyses>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListV1DocumentAnalysesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listV1DocumentAnalyses>>
+>;
+export type ListV1DocumentAnalysesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List analyses owned by this integration identity
+ */
+
+export function useListV1DocumentAnalyses<
+  TData = Awaited<ReturnType<typeof listV1DocumentAnalyses>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listV1DocumentAnalyses>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListV1DocumentAnalysesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Requires analysis:run. Existing source-access checks, idempotency, context caps and daily/active-job limits apply.
+ * @summary Start a bounded analysis, comparison or synthesis
+ */
+export const getCreateV1DocumentAnalysisUrl = () => {
+  return `/api/v1/document-analyses`;
+};
+
+export const createV1DocumentAnalysis = async (
+  documentAnalysisInput: DocumentAnalysisInput,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSummary> => {
+  return customFetch<DocumentAnalysisSummary>(
+    getCreateV1DocumentAnalysisUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(documentAnalysisInput),
+    },
+  );
+};
+
+export const getCreateV1DocumentAnalysisMutationOptions = <
+  TError = ErrorType<NotFoundResponse | ConflictResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1DocumentAnalysis>>,
+    TError,
+    { data: BodyType<DocumentAnalysisInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createV1DocumentAnalysis>>,
+  TError,
+  { data: BodyType<DocumentAnalysisInput> },
+  TContext
+> => {
+  const mutationKey = ["createV1DocumentAnalysis"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createV1DocumentAnalysis>>,
+    { data: BodyType<DocumentAnalysisInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createV1DocumentAnalysis(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateV1DocumentAnalysisMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createV1DocumentAnalysis>>
+>;
+export type CreateV1DocumentAnalysisMutationBody =
+  BodyType<DocumentAnalysisInput>;
+export type CreateV1DocumentAnalysisMutationError = ErrorType<
+  NotFoundResponse | ConflictResponse | void
+>;
+
+/**
+ * @summary Start a bounded analysis, comparison or synthesis
+ */
+export const useCreateV1DocumentAnalysis = <
+  TError = ErrorType<NotFoundResponse | ConflictResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createV1DocumentAnalysis>>,
+    TError,
+    { data: BodyType<DocumentAnalysisInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createV1DocumentAnalysis>>,
+  TError,
+  { data: BodyType<DocumentAnalysisInput> },
+  TContext
+> => {
+  return useMutation(getCreateV1DocumentAnalysisMutationOptions(options));
+};
+
+/**
+ * @summary Read an AI result while its source access remains valid
+ */
+export const getGetV1DocumentAnalysisUrl = (jobId: string) => {
+  return `/api/v1/document-analyses/${jobId}`;
+};
+
+export const getV1DocumentAnalysis = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<DocumentAnalysisDetail> => {
+  return customFetch<DocumentAnalysisDetail>(
+    getGetV1DocumentAnalysisUrl(jobId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetV1DocumentAnalysisQueryKey = (jobId: string) => {
+  return [`/api/v1/document-analyses/${jobId}`] as const;
+};
+
+export const getGetV1DocumentAnalysisQueryOptions = <
+  TData = Awaited<ReturnType<typeof getV1DocumentAnalysis>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getV1DocumentAnalysis>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetV1DocumentAnalysisQueryKey(jobId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getV1DocumentAnalysis>>
+  > = ({ signal }) =>
+    getV1DocumentAnalysis(jobId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!jobId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getV1DocumentAnalysis>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetV1DocumentAnalysisQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getV1DocumentAnalysis>>
+>;
+export type GetV1DocumentAnalysisQueryError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Read an AI result while its source access remains valid
+ */
+
+export function useGetV1DocumentAnalysis<
+  TData = Awaited<ReturnType<typeof getV1DocumentAnalysis>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  jobId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getV1DocumentAnalysis>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetV1DocumentAnalysisQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Retry a failed AI job within the fixed attempt limit
+ */
+export const getRetryV1DocumentAnalysisUrl = (jobId: string) => {
+  return `/api/v1/document-analyses/${jobId}/retry`;
+};
+
+export const retryV1DocumentAnalysis = async (
+  jobId: string,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSummary> => {
+  return customFetch<DocumentAnalysisSummary>(
+    getRetryV1DocumentAnalysisUrl(jobId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getRetryV1DocumentAnalysisMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryV1DocumentAnalysis>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryV1DocumentAnalysis>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  const mutationKey = ["retryV1DocumentAnalysis"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryV1DocumentAnalysis>>,
+    { jobId: string }
+  > = (props) => {
+    const { jobId } = props ?? {};
+
+    return retryV1DocumentAnalysis(jobId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryV1DocumentAnalysisMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryV1DocumentAnalysis>>
+>;
+
+export type RetryV1DocumentAnalysisMutationError = ErrorType<void>;
+
+/**
+ * @summary Retry a failed AI job within the fixed attempt limit
+ */
+export const useRetryV1DocumentAnalysis = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryV1DocumentAnalysis>>,
+    TError,
+    { jobId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryV1DocumentAnalysis>>,
+  TError,
+  { jobId: string },
+  TContext
+> => {
+  return useMutation(getRetryV1DocumentAnalysisMutationOptions(options));
+};
+
+/**
+ * Requires analysis:run and records:write.
+ * @summary Explicitly save an analysis as a record or case note
+ */
+export const getSaveV1DocumentAnalysisUrl = (jobId: string) => {
+  return `/api/v1/document-analyses/${jobId}/save`;
+};
+
+export const saveV1DocumentAnalysis = async (
+  jobId: string,
+  documentAnalysisSaveInput: DocumentAnalysisSaveInput,
+  options?: RequestInit,
+): Promise<DocumentAnalysisSavedResult> => {
+  return customFetch<DocumentAnalysisSavedResult>(
+    getSaveV1DocumentAnalysisUrl(jobId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(documentAnalysisSaveInput),
+    },
+  );
+};
+
+export const getSaveV1DocumentAnalysisMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveV1DocumentAnalysis>>,
+    TError,
+    { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveV1DocumentAnalysis>>,
+  TError,
+  { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+  TContext
+> => {
+  const mutationKey = ["saveV1DocumentAnalysis"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveV1DocumentAnalysis>>,
+    { jobId: string; data: BodyType<DocumentAnalysisSaveInput> }
+  > = (props) => {
+    const { jobId, data } = props ?? {};
+
+    return saveV1DocumentAnalysis(jobId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveV1DocumentAnalysisMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveV1DocumentAnalysis>>
+>;
+export type SaveV1DocumentAnalysisMutationBody =
+  BodyType<DocumentAnalysisSaveInput>;
+export type SaveV1DocumentAnalysisMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Explicitly save an analysis as a record or case note
+ */
+export const useSaveV1DocumentAnalysis = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveV1DocumentAnalysis>>,
+    TError,
+    { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveV1DocumentAnalysis>>,
+  TError,
+  { jobId: string; data: BodyType<DocumentAnalysisSaveInput> },
+  TContext
+> => {
+  return useMutation(getSaveV1DocumentAnalysisMutationOptions(options));
+};
 
 export const getListPreviewFormatsUrl = () => {
   return `/api/attachments/formats`;

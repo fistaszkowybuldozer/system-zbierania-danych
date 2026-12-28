@@ -30,10 +30,429 @@ tags:
     description: OCR text extraction from images
   - name: document-analyses
     description: Bounded AI analyses of explicitly selected records and their pinned source versions
+  - name: integrations
+    description: >
+      Scoped, expiring credentials and the versioned external API. Every /v1
+      request requires an integration Bearer token. Scopes are records:read,
+      records:write, files:download and analysis:run. Tokens expire within 365
+      days, are checked for revocation on every request, and are limited to 120
+      requests per minute (429 with Retry-After). JSON bodies are limited to
+      2 MiB; uploaded file bytes go directly to private storage, up to 512 MiB.
+      Common errors are 400 validation, 401 invalid/expired/revoked credential,
+      403 missing scope, 404 unavailable resource, 409 idempotency/version
+      conflict, 413 size/context limit and 429 rate/AI limit.
   - name: notifications
     description: Activity feed and unread notifications
 
 paths:
+  /integrations:
+    get:
+      operationId: listIntegrations
+      tags: [integrations]
+      summary: List integration identities in the active workspace
+      description: Administrator only. Token values and token hashes are never returned.
+      responses:
+        "200":
+          description: Credentials with scopes, expiry, revocation and last-use metadata
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/IntegrationCredential" } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createIntegration
+      tags: [integrations]
+      summary: Create a scoped integration credential
+      description: >
+        Administrator only. Expires within 365 days, allows at most 120 requests
+        per minute, and returns the bearer token once. Store it in a secrets manager.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IntegrationCredentialInput" }
+            examples:
+              recordsReadAndWrite:
+                summary: Record delivery with read access
+                value:
+                  name: Invoice importer
+                  scopes: [records:read, records:write]
+                  expiresAt: "2027-03-01T00:00:00.000Z"
+      responses:
+        "201":
+          description: Created credential; token is only included in this response
+          headers:
+            Cache-Control: { schema: { type: string, example: "no-store" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationCredentialCreated" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /integrations/{id}/revoke:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: revokeIntegration
+      tags: [integrations]
+      summary: Revoke a credential immediately
+      responses:
+        "200":
+          description: Revoked credential metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationCredential" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /integrations/{id}/usage:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    get:
+      operationId: listIntegrationUsage
+      tags: [integrations]
+      summary: List recent integration usage events
+      description: Audit records contain method, normalized operation and status only, never tokens or document content.
+      responses:
+        "200":
+          description: Recent usage events
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/IntegrationAccessEvent" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/records:
+    get:
+      operationId: listV1Records
+      tags: [integrations]
+      summary: Search and page through accessible records
+      description: Requires records:read. Filters and pagination follow the normal workspace policies.
+      parameters:
+        - { name: q, in: query, schema: { type: string, minLength: 1, maxLength: 200 }, description: Case-insensitive search in title and content }
+        - { name: tagId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: source, in: query, schema: { $ref: "#/components/schemas/RecordSource" } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: assigneeId, in: query, schema: { type: string } }
+        - { name: priority, in: query, schema: { $ref: "#/components/schemas/WorkPriority" } }
+        - { name: deadlineStatus, in: query, schema: { $ref: "#/components/schemas/DeadlineStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: Accessible record page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordListResponse" }
+    post:
+      operationId: createV1Record
+      tags: [integrations]
+      summary: Deliver a record with optional typed fields
+      description: Requires records:write. Reuse Idempotency-Key for safe retries; same key and body return the original record.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRecordBody" }
+            examples:
+              delivery:
+                summary: Create a record with an idempotency key
+                value:
+                  title: "Invoice INV-2027-001"
+                  content: "Source system delivered invoice metadata."
+                  source: api
+                  tagIds: []
+      responses:
+        "201":
+          description: Created or idempotently replayed record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordWithTags" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/records/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: getV1Record
+      tags: [integrations]
+      summary: Get an accessible record
+      responses:
+        "200":
+          description: Record including custom fields and tags
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordWithTags" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateV1Record
+      tags: [integrations]
+      summary: Update a record using its expected version
+      description: Requires records:write. Stale expectedVersion values return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRecordBody" }
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordWithTags" }
+        "409":
+          description: Version conflict with current record snapshot
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordConflictResponse" }
+  /v1/records/{id}/attachments:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: listV1DocumentVersions
+      tags: [integrations]
+      summary: List accessible file versions
+      responses:
+        "200":
+          description: File version metadata
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DocumentVersion" } }
+    post:
+      operationId: requestV1DocumentUpload
+      tags: [integrations]
+      summary: Reserve a document version upload
+      description: Requires records:write. Upload bytes only to the returned private upload URL; server validates size, signature and hash.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentUploadInput" }
+      responses:
+        "200":
+          description: Idempotent upload reservation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentUpload" }
+  /v1/records/{id}/attachments/{versionId}/complete:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: completeV1DocumentUpload
+      tags: [integrations]
+      summary: Validate and commit a pending file version
+      responses:
+        "200":
+          description: Committed immutable version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentVersion" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/records/{id}/attachments/{versionId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadV1DocumentVersion
+      tags: [integrations]
+      summary: Download one authorized immutable file version
+      description: Requires files:download; the current access check runs for every request and response is private no-store.
+      responses:
+        "200":
+          description: Original file bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "206": { description: Single valid byte range }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/cases:
+    get:
+      operationId: listV1Cases
+      tags: [integrations]
+      summary: List accessible cases and their filters
+      parameters:
+        - { name: assigneeId, in: query, schema: { type: string } }
+        - { name: priority, in: query, schema: { $ref: "#/components/schemas/WorkPriority" } }
+        - { name: deadlineStatus, in: query, schema: { $ref: "#/components/schemas/DeadlineStatus" } }
+        - { name: includeArchived, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Cases visible to the integration's identity
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Case" } }
+    post:
+      operationId: createV1Case
+      tags: [integrations]
+      summary: Create a case with typed custom fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaseInput" }
+      responses:
+        "201":
+          description: Created case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Case" }
+  /v1/cases/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: getV1Case
+      tags: [integrations]
+      summary: Get a case and its visible record relations
+      responses:
+        "200":
+          description: Case with visible document and typed-object links
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaseDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateV1Case
+      tags: [integrations]
+      summary: Update an accessible case using its expected version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaseUpdate" }
+      responses:
+        "200":
+          description: Updated case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Case" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/cases/{id}/links:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    put:
+      operationId: linkV1CaseRecord
+      tags: [integrations]
+      summary: Link an accessible record or typed object to a case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaseLinkInput" }
+      responses:
+        "200": { description: Relation saved }
+    delete:
+      operationId: unlinkV1CaseRecord
+      tags: [integrations]
+      summary: Remove a case relation without deleting its record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaseLinkInput" }
+      responses:
+        "200": { description: Relation removed }
+  /v1/object-types:
+    get:
+      operationId: listV1ObjectTypes
+      tags: [integrations]
+      summary: List custom types and published form versions
+      responses:
+        "200":
+          description: Workspace custom types
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ObjectType" } }
+    post:
+      operationId: createV1ObjectType
+      tags: [integrations]
+      summary: Create a custom type
+      description: Requires records:write and administrator role in the credential's workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ObjectTypeInput" }
+      responses:
+        "201": { description: Created custom type }
+  /v1/document-analyses:
+    get:
+      operationId: listV1DocumentAnalyses
+      tags: [integrations]
+      summary: List analyses owned by this integration identity
+      description: Requires analysis:run. Source access is rechecked before any result is returned.
+      responses:
+        "200":
+          description: Recent AI job statuses and bounded source metadata
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DocumentAnalysisSummary" } }
+    post:
+      operationId: createV1DocumentAnalysis
+      tags: [integrations]
+      summary: Start a bounded analysis, comparison or synthesis
+      description: Requires analysis:run. Existing source-access checks, idempotency, context caps and daily/active-job limits apply.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentAnalysisInput" }
+      responses:
+        "202":
+          description: AI task accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisSummary" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { description: Source text exceeds the existing context limit }
+        "429": { description: Existing daily or active-job limit reached }
+  /v1/document-analyses/{jobId}:
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getV1DocumentAnalysis
+      tags: [integrations]
+      summary: Read an AI result while its source access remains valid
+      responses:
+        "200":
+          description: Analysis result with source staleness metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/document-analyses/{jobId}/retry:
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: retryV1DocumentAnalysis
+      tags: [integrations]
+      summary: Retry a failed AI job within the fixed attempt limit
+      responses:
+        "202":
+          description: Retry accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisSummary" }
+        "409": { description: Retry limit reached }
+  /v1/document-analyses/{jobId}/save:
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: saveV1DocumentAnalysis
+      tags: [integrations]
+      summary: Explicitly save an analysis as a record or case note
+      description: Requires analysis:run and records:write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentAnalysisSaveInput" }
+      responses:
+        "200":
+          description: Saved record or note
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentAnalysisSavedResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /attachments/formats:
     get:
       operationId: listPreviewFormats
@@ -1170,6 +1589,13 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/DeadlineStatus"
+        - name: q
+          in: query
+          description: Case-insensitive search in title and content
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
         - name: limit
           in: query
           schema:
@@ -2367,6 +2793,47 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    IntegrationScope:
+      type: string
+      enum: [records:read, records:write, files:download, analysis:run]
+    IntegrationCredentialInput:
+      type: object
+      additionalProperties: false
+      required: [name, scopes, expiresAt]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        scopes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/IntegrationScope" }
+        expiresAt: { type: string, format: date-time, description: Must be within 365 days }
+    IntegrationCredential:
+      type: object
+      required: [id, name, scopes, expiresAt, revokedAt, createdAt, lastUsedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/IntegrationScope" } }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: ["string", "null"], format: date-time }
+    IntegrationCredentialCreated:
+      allOf:
+        - { $ref: "#/components/schemas/IntegrationCredential" }
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: Returned once only; save with a secrets manager }
+    IntegrationAccessEvent:
+      type: object
+      required: [occurredAt, method, operation, statusCode]
+      properties:
+        occurredAt: { type: string, format: date-time }
+        method: { type: string }
+        operation: { type: string }
+        statusCode: { type: integer }
     DiscussionEntityType:
       type: string
       enum: [case, record]

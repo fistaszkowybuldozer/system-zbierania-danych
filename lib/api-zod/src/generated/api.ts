@@ -11,6 +11,1407 @@ and named collections. Denied resources never reveal their metadata.
  */
 import * as zod from "zod";
 
+/**
+ * Administrator only. Token values and token hashes are never returned.
+ * @summary List integration identities in the active workspace
+ */
+export const ListIntegrationsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  scopes: zod.array(
+    zod.enum([
+      "records:read",
+      "records:write",
+      "files:download",
+      "analysis:run",
+    ]),
+  ),
+  expiresAt: zod.coerce.date(),
+  revokedAt: zod.coerce.date().nullable(),
+  createdAt: zod.coerce.date(),
+  lastUsedAt: zod.coerce.date().nullable(),
+});
+export const ListIntegrationsResponse = zod.array(ListIntegrationsResponseItem);
+
+/**
+ * Administrator only. Expires within 365 days, allows at most 120 requests per minute, and returns the bearer token once. Store it in a secrets manager.
+
+ * @summary Create a scoped integration credential
+ */
+export const createIntegrationBodyNameMax = 120;
+
+export const CreateIntegrationBody = zod.object({
+  name: zod.string().min(1).max(createIntegrationBodyNameMax),
+  scopes: zod
+    .array(
+      zod.enum([
+        "records:read",
+        "records:write",
+        "files:download",
+        "analysis:run",
+      ]),
+    )
+    .min(1),
+  expiresAt: zod.coerce.date().describe("Must be within 365 days"),
+});
+
+/**
+ * @summary Revoke a credential immediately
+ */
+export const RevokeIntegrationParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const RevokeIntegrationResponse = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  scopes: zod.array(
+    zod.enum([
+      "records:read",
+      "records:write",
+      "files:download",
+      "analysis:run",
+    ]),
+  ),
+  expiresAt: zod.coerce.date(),
+  revokedAt: zod.coerce.date().nullable(),
+  createdAt: zod.coerce.date(),
+  lastUsedAt: zod.coerce.date().nullable(),
+});
+
+/**
+ * Audit records contain method, normalized operation and status only, never tokens or document content.
+ * @summary List recent integration usage events
+ */
+export const ListIntegrationUsageParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const listIntegrationUsageQueryLimitDefault = 50;
+export const listIntegrationUsageQueryLimitMax = 100;
+
+export const ListIntegrationUsageQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listIntegrationUsageQueryLimitMax)
+    .default(listIntegrationUsageQueryLimitDefault),
+});
+
+export const ListIntegrationUsageResponseItem = zod.object({
+  occurredAt: zod.coerce.date(),
+  method: zod.string(),
+  operation: zod.string(),
+  statusCode: zod.number(),
+});
+export const ListIntegrationUsageResponse = zod.array(
+  ListIntegrationUsageResponseItem,
+);
+
+/**
+ * Requires records:read. Filters and pagination follow the normal workspace policies.
+ * @summary Search and page through accessible records
+ */
+export const listV1RecordsQueryQMax = 200;
+
+export const listV1RecordsQueryLimitDefault = 50;
+export const listV1RecordsQueryLimitMax = 200;
+
+export const listV1RecordsQueryOffsetDefault = 0;
+export const listV1RecordsQueryOffsetMin = 0;
+
+export const ListV1RecordsQueryParams = zod.object({
+  q: zod.coerce
+    .string()
+    .min(1)
+    .max(listV1RecordsQueryQMax)
+    .optional()
+    .describe("Case-insensitive search in title and content"),
+  tagId: zod.coerce.number().min(1).optional(),
+  source: zod.enum(["web_form", "mobile", "api"]).optional(),
+  from: zod.date().optional(),
+  to: zod.date().optional(),
+  assigneeId: zod.coerce.string().optional(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listV1RecordsQueryLimitMax)
+    .default(listV1RecordsQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(listV1RecordsQueryOffsetMin)
+    .default(listV1RecordsQueryOffsetDefault),
+});
+
+export const listV1RecordsResponseRecordsItemLocationMax = 1000;
+
+export const ListV1RecordsResponse = zod.object({
+  records: zod.array(
+    zod.object({
+      typedObject: zod
+        .union([
+          zod.object({
+            typeId: zod.number().min(1),
+            schemaVersion: zod.number().min(1),
+            values: zod.record(
+              zod.string(),
+              zod.union([
+                zod.string(),
+                zod.number(),
+                zod.array(zod.string()),
+                zod.null(),
+              ]),
+            ),
+          }),
+          zod.null(),
+        ])
+        .optional(),
+      workflowState: zod
+        .union([
+          zod.object({
+            workflowId: zod.number(),
+            workflowVersion: zod.number(),
+            statusKey: zod.string(),
+            statusLabel: zod.string(),
+            statusColor: zod.string().nullish(),
+            isFinal: zod.boolean(),
+            updatedAt: zod.coerce.date(),
+            updatedBy: zod.string().nullable(),
+            updatedByName: zod.string().nullable(),
+            lastReason: zod.string().nullish(),
+            lastTransitionKind: zod
+              .enum(["standard", "approve", "reject", "assigned", "migrated"])
+              .optional(),
+            approval: zod
+              .union([
+                zod.object({
+                  approvedBy: zod.string(),
+                  approvedByName: zod.string(),
+                  approvedAt: zod.coerce.date(),
+                  approvedVersion: zod.number(),
+                  transitionKey: zod.string(),
+                  transitionLabel: zod.string(),
+                  statusKey: zod.string(),
+                  statusLabel: zod.string(),
+                }),
+                zod.null(),
+              ])
+              .optional(),
+          }),
+          zod.null(),
+        ])
+        .optional(),
+      id: zod.number(),
+      title: zod.string(),
+      content: zod.string(),
+      location: zod
+        .string()
+        .max(listV1RecordsResponseRecordsItemLocationMax)
+        .nullish()
+        .describe(
+          "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+        ),
+      source: zod.enum(["web_form", "mobile", "api"]),
+      createdBy: zod.string().nullish(),
+      assigneeId: zod.string().nullish(),
+      assigneeName: zod.string().nullish(),
+      assigneeEmail: zod.string().nullish(),
+      assigneeActive: zod.boolean().optional(),
+      dueAt: zod.coerce.date().nullish(),
+      dueTimezone: zod.string().nullish(),
+      priority: zod
+        .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+        .optional(),
+      deadlineStatus: zod
+        .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+        .optional(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+      version: zod.number(),
+      tags: zod.array(
+        zod.object({
+          id: zod.number(),
+          name: zod.string(),
+          color: zod.string(),
+        }),
+      ),
+      hasSourceDocument: zod.boolean(),
+    }),
+  ),
+  total: zod.number(),
+});
+
+/**
+ * Requires records:write. Reuse Idempotency-Key for safe retries; same key and body return the original record.
+ * @summary Deliver a record with optional typed fields
+ */
+export const CreateV1RecordHeader = zod.object({
+  "Idempotency-Key": zod.string().uuid().optional(),
+});
+
+export const createV1RecordBodyLocationMax = 1000;
+
+export const createV1RecordBodyDueTimezoneMax = 100;
+
+export const CreateV1RecordBody = zod.object({
+  typedObject: zod
+    .object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    })
+    .optional(),
+  title: zod.string(),
+  content: zod.string().optional(),
+  location: zod
+    .string()
+    .max(createV1RecordBodyLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
+  source: zod.enum(["web_form", "mobile", "api"]).optional(),
+  tagIds: zod.array(zod.number()).optional(),
+  attachmentId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("ID returned by OCR for the source image to attach"),
+  assigneeId: zod.string().nullish(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().max(createV1RecordBodyDueTimezoneMax).nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+});
+
+/**
+ * @summary Get an accessible record
+ */
+
+export const GetV1RecordParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const getV1RecordResponseLocationMax = 1000;
+
+export const GetV1RecordResponse = zod.object({
+  typedObject: zod
+    .union([
+      zod.object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  location: zod
+    .string()
+    .max(getV1RecordResponseLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
+  source: zod.enum(["web_form", "mobile", "api"]),
+  createdBy: zod.string().nullish(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  version: zod.number(),
+  tags: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      color: zod.string(),
+    }),
+  ),
+  hasSourceDocument: zod.boolean(),
+});
+
+/**
+ * Requires records:write. Stale expectedVersion values return 409.
+ * @summary Update a record using its expected version
+ */
+
+export const UpdateV1RecordParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const updateV1RecordBodyLocationMax = 1000;
+
+export const updateV1RecordBodyDueTimezoneMax = 100;
+
+export const UpdateV1RecordBody = zod.object({
+  typedObject: zod
+    .object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    })
+    .optional(),
+  acceptSchemaChange: zod.boolean().optional(),
+  expectedVersion: zod.number().min(1),
+  title: zod.string().optional(),
+  content: zod.string().optional(),
+  location: zod
+    .string()
+    .max(updateV1RecordBodyLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
+  tagIds: zod.array(zod.number()).optional(),
+  assigneeId: zod.string().nullish(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().max(updateV1RecordBodyDueTimezoneMax).nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+});
+
+export const updateV1RecordResponseLocationMax = 1000;
+
+export const UpdateV1RecordResponse = zod.object({
+  typedObject: zod
+    .union([
+      zod.object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  location: zod
+    .string()
+    .max(updateV1RecordResponseLocationMax)
+    .nullish()
+    .describe(
+      "Plain-text storage description only; never opens a file. Null or empty clears the location; omission on update leaves it unchanged.",
+    ),
+  source: zod.enum(["web_form", "mobile", "api"]),
+  createdBy: zod.string().nullish(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  version: zod.number(),
+  tags: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      color: zod.string(),
+    }),
+  ),
+  hasSourceDocument: zod.boolean(),
+});
+
+/**
+ * @summary List accessible file versions
+ */
+
+export const ListV1DocumentVersionsParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const ListV1DocumentVersionsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  attachmentId: zod.string().uuid(),
+  version: zod.number(),
+  fileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  sha256: zod.string().nullable(),
+  createdAt: zod.string(),
+  legacy: zod.boolean(),
+});
+export const ListV1DocumentVersionsResponse = zod.array(
+  ListV1DocumentVersionsResponseItem,
+);
+
+/**
+ * Requires records:write. Upload bytes only to the returned private upload URL; server validates size, signature and hash.
+ * @summary Reserve a document version upload
+ */
+
+export const RequestV1DocumentUploadParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const requestV1DocumentUploadBodyFileNameMax = 255;
+
+export const requestV1DocumentUploadBodySizeMax = 536870912;
+
+export const requestV1DocumentUploadBodySha256RegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const RequestV1DocumentUploadBody = zod.object({
+  retryKey: zod.string().uuid(),
+  attachmentId: zod.string().uuid().optional(),
+  fileName: zod.string().min(1).max(requestV1DocumentUploadBodyFileNameMax),
+  contentType: zod.enum([
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "image/bmp",
+    "image/tiff",
+    "image/svg+xml",
+    "application/pdf",
+    "text/plain",
+    "text/markdown",
+    "application/json",
+    "application/xml",
+    "text/xml",
+    "application/yaml",
+    "text/yaml",
+    "text/html",
+    "text/csv",
+    "text/tab-separated-values",
+    "text/javascript",
+    "text/typescript",
+    "text/css",
+    "text/x-python",
+    "text/x-sql",
+    "text/x-shellscript",
+    "text/x-java-source",
+    "text/x-c",
+    "text/x-go",
+    "text/x-rust",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.oasis.opendocument.text",
+    "application/rtf",
+    "text/rtf",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/ogg",
+    "audio/mp4",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+  ]),
+  size: zod.number().min(1).max(requestV1DocumentUploadBodySizeMax),
+  sha256: zod.string().regex(requestV1DocumentUploadBodySha256RegExp),
+});
+
+export const RequestV1DocumentUploadResponse = zod.object({
+  versionId: zod.string().uuid(),
+  uploadUrl: zod.string().nullable(),
+  ready: zod.boolean(),
+});
+
+/**
+ * @summary Validate and commit a pending file version
+ */
+
+export const CompleteV1DocumentUploadParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+export const CompleteV1DocumentUploadResponse = zod.object({
+  id: zod.string().uuid(),
+  attachmentId: zod.string().uuid(),
+  version: zod.number(),
+  fileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  sha256: zod.string().nullable(),
+  createdAt: zod.string(),
+  legacy: zod.boolean(),
+});
+
+/**
+ * Requires files:download; the current access check runs for every request and response is private no-store.
+ * @summary Download one authorized immutable file version
+ */
+
+export const DownloadV1DocumentVersionParams = zod.object({
+  id: zod.coerce.number().min(1),
+  versionId: zod.coerce.string().uuid(),
+});
+
+/**
+ * @summary List accessible cases and their filters
+ */
+export const ListV1CasesQueryParams = zod.object({
+  assigneeId: zod.coerce.string().optional(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  includeArchived: zod.coerce.boolean().optional(),
+});
+
+export const ListV1CasesResponseItem = zod.object({
+  id: zod.number(),
+  subject: zod.string(),
+  description: zod.string(),
+  notes: zod.string(),
+  folderId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  typedObject: zod.union([
+    zod.object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    }),
+    zod.null(),
+  ]),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+});
+export const ListV1CasesResponse = zod.array(ListV1CasesResponseItem);
+
+/**
+ * @summary Create a case with typed custom fields
+ */
+export const createV1CaseBodySubjectMax = 500;
+
+export const createV1CaseBodyDescriptionMax = 50000;
+
+export const createV1CaseBodyNotesMax = 50000;
+
+export const createV1CaseBodyDueTimezoneMax = 100;
+
+export const CreateV1CaseBody = zod.object({
+  subject: zod.string().min(1).max(createV1CaseBodySubjectMax),
+  description: zod.string().max(createV1CaseBodyDescriptionMax),
+  notes: zod.string().max(createV1CaseBodyNotesMax),
+  folderId: zod.number().min(1).nullable(),
+  typedObject: zod
+    .object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    })
+    .optional(),
+  assigneeId: zod.string().nullish(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().max(createV1CaseBodyDueTimezoneMax).nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+});
+
+/**
+ * @summary Get a case and its visible record relations
+ */
+
+export const GetV1CaseParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const GetV1CaseResponse = zod.object({
+  case: zod.object({
+    id: zod.number(),
+    subject: zod.string(),
+    description: zod.string(),
+    notes: zod.string(),
+    folderId: zod.number().nullable(),
+    archived: zod.boolean(),
+    version: zod.number(),
+    assigneeId: zod.string().nullish(),
+    assigneeName: zod.string().nullish(),
+    assigneeEmail: zod.string().nullish(),
+    assigneeActive: zod.boolean().optional(),
+    dueAt: zod.coerce.date().nullish(),
+    dueTimezone: zod.string().nullish(),
+    priority: zod
+      .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+      .optional(),
+    deadlineStatus: zod
+      .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+      .optional(),
+    typedObject: zod.union([
+      zod.object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      }),
+      zod.null(),
+    ]),
+    workflowState: zod
+      .union([
+        zod.object({
+          workflowId: zod.number(),
+          workflowVersion: zod.number(),
+          statusKey: zod.string(),
+          statusLabel: zod.string(),
+          statusColor: zod.string().nullish(),
+          isFinal: zod.boolean(),
+          updatedAt: zod.coerce.date(),
+          updatedBy: zod.string().nullable(),
+          updatedByName: zod.string().nullable(),
+          lastReason: zod.string().nullish(),
+          lastTransitionKind: zod
+            .enum(["standard", "approve", "reject", "assigned", "migrated"])
+            .optional(),
+          approval: zod
+            .union([
+              zod.object({
+                approvedBy: zod.string(),
+                approvedByName: zod.string(),
+                approvedAt: zod.coerce.date(),
+                approvedVersion: zod.number(),
+                transitionKey: zod.string(),
+                transitionLabel: zod.string(),
+                statusKey: zod.string(),
+                statusLabel: zod.string(),
+              }),
+              zod.null(),
+            ])
+            .optional(),
+        }),
+        zod.null(),
+      ])
+      .optional(),
+  }),
+  links: zod.array(
+    zod.object({
+      recordId: zod.number(),
+      kind: zod.enum(["document", "object"]),
+      title: zod.string(),
+      typeId: zod.number().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary Update an accessible case using its expected version
+ */
+
+export const UpdateV1CaseParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const updateV1CaseBodyOneSubjectMax = 500;
+
+export const updateV1CaseBodyOneDescriptionMax = 50000;
+
+export const updateV1CaseBodyOneNotesMax = 50000;
+
+export const updateV1CaseBodyOneDueTimezoneMax = 100;
+
+export const UpdateV1CaseBody = zod
+  .object({
+    subject: zod.string().min(1).max(updateV1CaseBodyOneSubjectMax),
+    description: zod.string().max(updateV1CaseBodyOneDescriptionMax),
+    notes: zod.string().max(updateV1CaseBodyOneNotesMax),
+    folderId: zod.number().min(1).nullable(),
+    typedObject: zod
+      .object({
+        typeId: zod.number().min(1),
+        schemaVersion: zod.number().min(1),
+        values: zod.record(
+          zod.string(),
+          zod.union([
+            zod.string(),
+            zod.number(),
+            zod.array(zod.string()),
+            zod.null(),
+          ]),
+        ),
+      })
+      .optional(),
+    assigneeId: zod.string().nullish(),
+    dueAt: zod.coerce.date().nullish(),
+    dueTimezone: zod.string().max(updateV1CaseBodyOneDueTimezoneMax).nullish(),
+    priority: zod
+      .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      archived: zod.boolean(),
+      expectedVersion: zod.number().min(1),
+    }),
+  );
+
+export const UpdateV1CaseResponse = zod.object({
+  id: zod.number(),
+  subject: zod.string(),
+  description: zod.string(),
+  notes: zod.string(),
+  folderId: zod.number().nullable(),
+  archived: zod.boolean(),
+  version: zod.number(),
+  assigneeId: zod.string().nullish(),
+  assigneeName: zod.string().nullish(),
+  assigneeEmail: zod.string().nullish(),
+  assigneeActive: zod.boolean().optional(),
+  dueAt: zod.coerce.date().nullish(),
+  dueTimezone: zod.string().nullish(),
+  priority: zod
+    .union([zod.enum(["low", "normal", "high", "urgent"]), zod.null()])
+    .optional(),
+  deadlineStatus: zod
+    .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
+    .optional(),
+  typedObject: zod.union([
+    zod.object({
+      typeId: zod.number().min(1),
+      schemaVersion: zod.number().min(1),
+      values: zod.record(
+        zod.string(),
+        zod.union([
+          zod.string(),
+          zod.number(),
+          zod.array(zod.string()),
+          zod.null(),
+        ]),
+      ),
+    }),
+    zod.null(),
+  ]),
+  workflowState: zod
+    .union([
+      zod.object({
+        workflowId: zod.number(),
+        workflowVersion: zod.number(),
+        statusKey: zod.string(),
+        statusLabel: zod.string(),
+        statusColor: zod.string().nullish(),
+        isFinal: zod.boolean(),
+        updatedAt: zod.coerce.date(),
+        updatedBy: zod.string().nullable(),
+        updatedByName: zod.string().nullable(),
+        lastReason: zod.string().nullish(),
+        lastTransitionKind: zod
+          .enum(["standard", "approve", "reject", "assigned", "migrated"])
+          .optional(),
+        approval: zod
+          .union([
+            zod.object({
+              approvedBy: zod.string(),
+              approvedByName: zod.string(),
+              approvedAt: zod.coerce.date(),
+              approvedVersion: zod.number(),
+              transitionKey: zod.string(),
+              transitionLabel: zod.string(),
+              statusKey: zod.string(),
+              statusLabel: zod.string(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+});
+
+/**
+ * @summary Link an accessible record or typed object to a case
+ */
+
+export const LinkV1CaseRecordParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const LinkV1CaseRecordBody = zod.object({
+  recordId: zod.number().min(1),
+  kind: zod.enum(["document", "object"]),
+});
+
+/**
+ * @summary Remove a case relation without deleting its record
+ */
+
+export const UnlinkV1CaseRecordParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const UnlinkV1CaseRecordBody = zod.object({
+  recordId: zod.number().min(1),
+  kind: zod.enum(["document", "object"]),
+});
+
+/**
+ * @summary List custom types and published form versions
+ */
+export const listV1ObjectTypesResponseOneNameMax = 200;
+
+export const listV1ObjectTypesResponseOnePositionMin = 0;
+
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemKeyRegExp =
+  new RegExp("^[a-z][a-z0-9_]{0,63}$");
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemLabelMax = 200;
+
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemHelpMax = 1000;
+
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemMaxLengthMax = 50000;
+
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsMax = 100;
+
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionRecordTemplateMax = 10000;
+
+export const listV1ObjectTypesResponseTwoVersionsItemDefinitionCaseTemplateMax = 10000;
+
+export const ListV1ObjectTypesResponseItem = zod
+  .object({
+    name: zod.string().min(1).max(listV1ObjectTypesResponseOneNameMax),
+    position: zod.number().min(listV1ObjectTypesResponseOnePositionMin),
+    retired: zod.boolean(),
+  })
+  .and(
+    zod.object({
+      id: zod.number(),
+      versions: zod.array(
+        zod.object({
+          version: zod.number(),
+          status: zod.enum(["draft", "published", "withdrawn"]),
+          definition: zod.object({
+            fields: zod
+              .array(
+                zod.object({
+                  key: zod
+                    .string()
+                    .regex(
+                      listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemKeyRegExp,
+                    ),
+                  label: zod
+                    .string()
+                    .min(1)
+                    .max(
+                      listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemLabelMax,
+                    ),
+                  kind: zod.enum([
+                    "text",
+                    "number",
+                    "textarea",
+                    "select",
+                    "multiselect",
+                    "date",
+                    "datetime",
+                    "richtext",
+                  ]),
+                  help: zod
+                    .string()
+                    .max(
+                      listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemHelpMax,
+                    )
+                    .optional(),
+                  required: zod.boolean().optional(),
+                  options: zod.array(zod.string()).optional(),
+                  defaultValue: zod
+                    .union([
+                      zod.string(),
+                      zod.number(),
+                      zod.array(zod.string()),
+                      zod.null(),
+                    ])
+                    .optional(),
+                  min: zod.number().optional(),
+                  max: zod.number().optional(),
+                  maxLength: zod
+                    .number()
+                    .min(1)
+                    .max(
+                      listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsItemMaxLengthMax,
+                    )
+                    .optional(),
+                }),
+              )
+              .max(listV1ObjectTypesResponseTwoVersionsItemDefinitionFieldsMax),
+            recordTemplate: zod
+              .string()
+              .max(
+                listV1ObjectTypesResponseTwoVersionsItemDefinitionRecordTemplateMax,
+              ),
+            caseTemplate: zod
+              .string()
+              .max(
+                listV1ObjectTypesResponseTwoVersionsItemDefinitionCaseTemplateMax,
+              ),
+          }),
+        }),
+      ),
+    }),
+  );
+export const ListV1ObjectTypesResponse = zod.array(
+  ListV1ObjectTypesResponseItem,
+);
+
+/**
+ * Requires records:write and administrator role in the credential's workspace.
+ * @summary Create a custom type
+ */
+export const createV1ObjectTypeBodyNameMax = 200;
+
+export const createV1ObjectTypeBodyPositionMin = 0;
+
+export const CreateV1ObjectTypeBody = zod.object({
+  name: zod.string().min(1).max(createV1ObjectTypeBodyNameMax),
+  position: zod.number().min(createV1ObjectTypeBodyPositionMin),
+  retired: zod.boolean(),
+});
+
+/**
+ * Requires analysis:run. Source access is rechecked before any result is returned.
+ * @summary List analyses owned by this integration identity
+ */
+export const listV1DocumentAnalysesResponseAttemptCountMin = 0;
+export const listV1DocumentAnalysesResponseAttemptCountMax = 3;
+
+export const listV1DocumentAnalysesResponseMaxAttemptsMax = 3;
+
+export const listV1DocumentAnalysesResponseSourcesMax = 5;
+
+export const ListV1DocumentAnalysesResponseItem = zod.object({
+  id: zod.string().uuid(),
+  analysisType: zod.enum(["summary", "compare", "question", "synthesis"]),
+  caseId: zod.number().nullable(),
+  status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+  attemptCount: zod
+    .number()
+    .min(listV1DocumentAnalysesResponseAttemptCountMin)
+    .max(listV1DocumentAnalysesResponseAttemptCountMax),
+  maxAttempts: zod
+    .number()
+    .min(1)
+    .max(listV1DocumentAnalysesResponseMaxAttemptsMax),
+  question: zod.string().nullable(),
+  sources: zod
+    .array(
+      zod.object({
+        recordId: zod.number().min(1),
+        title: zod.string(),
+        recordVersion: zod.number().min(1),
+        versionId: zod.string().uuid().nullable(),
+        documentVersion: zod.number().min(1).nullable(),
+        fileName: zod.string().nullable(),
+        stale: zod.boolean(),
+        truncated: zod.boolean(),
+      }),
+    )
+    .min(1)
+    .max(listV1DocumentAnalysesResponseSourcesMax),
+  stale: zod.boolean(),
+  sourceUnavailable: zod.boolean(),
+  errorMessage: zod.string().nullable(),
+  savedRecordId: zod.number().nullable(),
+  savedCommentId: zod.number().nullable(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListV1DocumentAnalysesResponse = zod.array(
+  ListV1DocumentAnalysesResponseItem,
+);
+
+/**
+ * Requires analysis:run. Existing source-access checks, idempotency, context caps and daily/active-job limits apply.
+ * @summary Start a bounded analysis, comparison or synthesis
+ */
+
+export const createV1DocumentAnalysisBodySourceRecordIdsMax = 5;
+
+export const createV1DocumentAnalysisBodyQuestionMax = 2000;
+
+export const CreateV1DocumentAnalysisBody = zod.object({
+  idempotencyKey: zod.string().uuid(),
+  analysisType: zod.enum(["summary", "compare", "question", "synthesis"]),
+  sourceRecordIds: zod
+    .array(zod.number().min(1))
+    .min(1)
+    .max(createV1DocumentAnalysisBodySourceRecordIdsMax),
+  caseId: zod.number().min(1).nullish(),
+  question: zod.string().max(createV1DocumentAnalysisBodyQuestionMax).nullish(),
+});
+
+/**
+ * @summary Read an AI result while its source access remains valid
+ */
+export const GetV1DocumentAnalysisParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const getV1DocumentAnalysisResponseOneAttemptCountMin = 0;
+export const getV1DocumentAnalysisResponseOneAttemptCountMax = 3;
+
+export const getV1DocumentAnalysisResponseOneMaxAttemptsMax = 3;
+
+export const getV1DocumentAnalysisResponseOneSourcesMax = 5;
+
+export const getV1DocumentAnalysisResponseTwoResultOneAnswerMax = 6000;
+
+export const getV1DocumentAnalysisResponseTwoResultOneFactsItemTextMax = 1200;
+
+export const getV1DocumentAnalysisResponseTwoResultOneFactsItemCitationsItemQuoteMax = 320;
+
+export const getV1DocumentAnalysisResponseTwoResultOneFactsItemCitationsMax = 5;
+
+export const getV1DocumentAnalysisResponseTwoResultOneFactsMax = 20;
+
+export const getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesItemTextMax = 1200;
+
+export const getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsItemQuoteMax = 320;
+
+export const getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsMax = 5;
+
+export const getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesMax = 20;
+
+export const getV1DocumentAnalysisResponseTwoResultOneMissingDataItemMax = 600;
+
+export const getV1DocumentAnalysisResponseTwoResultOneMissingDataMax = 20;
+
+export const GetV1DocumentAnalysisResponse = zod
+  .object({
+    id: zod.string().uuid(),
+    analysisType: zod.enum(["summary", "compare", "question", "synthesis"]),
+    caseId: zod.number().nullable(),
+    status: zod.enum(["pending", "processing", "completed", "retry_needed"]),
+    attemptCount: zod
+      .number()
+      .min(getV1DocumentAnalysisResponseOneAttemptCountMin)
+      .max(getV1DocumentAnalysisResponseOneAttemptCountMax),
+    maxAttempts: zod
+      .number()
+      .min(1)
+      .max(getV1DocumentAnalysisResponseOneMaxAttemptsMax),
+    question: zod.string().nullable(),
+    sources: zod
+      .array(
+        zod.object({
+          recordId: zod.number().min(1),
+          title: zod.string(),
+          recordVersion: zod.number().min(1),
+          versionId: zod.string().uuid().nullable(),
+          documentVersion: zod.number().min(1).nullable(),
+          fileName: zod.string().nullable(),
+          stale: zod.boolean(),
+          truncated: zod.boolean(),
+        }),
+      )
+      .min(1)
+      .max(getV1DocumentAnalysisResponseOneSourcesMax),
+    stale: zod.boolean(),
+    sourceUnavailable: zod.boolean(),
+    errorMessage: zod.string().nullable(),
+    savedRecordId: zod.number().nullable(),
+    savedCommentId: zod.number().nullable(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      result: zod.union([
+        zod.object({
+          answer: zod
+            .string()
+            .max(getV1DocumentAnalysisResponseTwoResultOneAnswerMax),
+          facts: zod
+            .array(
+              zod.object({
+                text: zod
+                  .string()
+                  .min(1)
+                  .max(
+                    getV1DocumentAnalysisResponseTwoResultOneFactsItemTextMax,
+                  ),
+                citations: zod
+                  .array(
+                    zod.object({
+                      sourceRecordId: zod.number().min(1),
+                      quote: zod
+                        .string()
+                        .min(1)
+                        .max(
+                          getV1DocumentAnalysisResponseTwoResultOneFactsItemCitationsItemQuoteMax,
+                        ),
+                    }),
+                  )
+                  .min(1)
+                  .max(
+                    getV1DocumentAnalysisResponseTwoResultOneFactsItemCitationsMax,
+                  ),
+              }),
+            )
+            .max(getV1DocumentAnalysisResponseTwoResultOneFactsMax),
+          discrepancies: zod
+            .array(
+              zod.object({
+                text: zod
+                  .string()
+                  .min(1)
+                  .max(
+                    getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesItemTextMax,
+                  ),
+                citations: zod
+                  .array(
+                    zod.object({
+                      sourceRecordId: zod.number().min(1),
+                      quote: zod
+                        .string()
+                        .min(1)
+                        .max(
+                          getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsItemQuoteMax,
+                        ),
+                    }),
+                  )
+                  .min(1)
+                  .max(
+                    getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesItemCitationsMax,
+                  ),
+              }),
+            )
+            .max(getV1DocumentAnalysisResponseTwoResultOneDiscrepanciesMax),
+          missingData: zod
+            .array(
+              zod
+                .string()
+                .min(1)
+                .max(
+                  getV1DocumentAnalysisResponseTwoResultOneMissingDataItemMax,
+                ),
+            )
+            .max(getV1DocumentAnalysisResponseTwoResultOneMissingDataMax),
+        }),
+        zod.null(),
+      ]),
+    }),
+  );
+
+/**
+ * @summary Retry a failed AI job within the fixed attempt limit
+ */
+export const RetryV1DocumentAnalysisParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+/**
+ * Requires analysis:run and records:write.
+ * @summary Explicitly save an analysis as a record or case note
+ */
+export const SaveV1DocumentAnalysisParams = zod.object({
+  jobId: zod.coerce.string().uuid(),
+});
+
+export const saveV1DocumentAnalysisBodyTitleMax = 200;
+
+export const SaveV1DocumentAnalysisBody = zod.object({
+  kind: zod.enum(["record", "case_note"]),
+  title: zod.string().max(saveV1DocumentAnalysisBodyTitleMax),
+});
+
+export const SaveV1DocumentAnalysisResponse = zod.object({
+  kind: zod.enum(["record", "case_note"]),
+  recordId: zod.number().nullable(),
+  commentId: zod.number().nullable(),
+});
+
 export const ListPreviewFormatsResponseItem = zod.object({
   id: zod.string(),
   category: zod.string(),
@@ -2988,6 +4389,8 @@ export const DeleteTagResponse = zod.object({
 /**
  * @summary List records with optional filters
  */
+export const listRecordsQueryQMax = 200;
+
 export const listRecordsQueryLimitDefault = 50;
 export const listRecordsQueryOffsetDefault = 0;
 
@@ -3001,6 +4404,12 @@ export const ListRecordsQueryParams = zod.object({
   deadlineStatus: zod
     .enum(["none", "upcoming", "due_soon", "overdue", "closed"])
     .optional(),
+  q: zod.coerce
+    .string()
+    .min(1)
+    .max(listRecordsQueryQMax)
+    .optional()
+    .describe("Case-insensitive search in title and content"),
   limit: zod.coerce.number().default(listRecordsQueryLimitDefault),
   offset: zod.coerce.number().default(listRecordsQueryOffsetDefault),
 });

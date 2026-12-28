@@ -8,7 +8,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   object_types, object_type_versions, folders, cases, case_links, organization_history,
   approval_workflows, approval_workflow_versions, workflow_transitions_history,
   work_reminders, discussion_comments, discussion_comment_history, discussion_mentions,
-  case_working_notes, case_working_note_history TO workspace_runtime;
+  case_working_notes, case_working_note_history, integration_credentials,
+  integration_access_events TO workspace_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO workspace_runtime;
 GRANT SELECT ON users, roles, workspaces, workspace_members, workspace_groups, workspace_access_rules TO workspace_runtime;
 GRANT UPDATE (notifications_read_at, notifications_on_created, notifications_on_updated,

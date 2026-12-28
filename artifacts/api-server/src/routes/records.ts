@@ -14,7 +14,7 @@ import {
   bulkTagJobsTable,
   bulkTagJobRecordsTable,
 } from "@workspace/db/schema";
-import { eq, and, inArray, notInArray, gt, sql, desc, gte, lte, isNull, asc, type SQL } from "drizzle-orm";
+import { eq, and, inArray, notInArray, gt, sql, desc, gte, lte, isNull, asc, ilike, or, type SQL } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { recordActivityWriteLock } from "../lib/record-activity-lock";
 import { z } from "zod";
@@ -1187,6 +1187,7 @@ router.get("/records", requireAuth, async (req, res) => {
     assigneeId: z.string().optional(),
     priority: workPrioritySchema.optional(),
     deadlineStatus: deadlineStatusSchema.optional(),
+    q: z.string().trim().min(1).max(200).optional(),
     limit: z.coerce.number().min(1).max(200).default(50),
     offset: z.coerce.number().min(0).default(0),
   });
@@ -1196,7 +1197,7 @@ router.get("/records", requireAuth, async (req, res) => {
     return;
   }
 
-  const { tagId, source, from, to, assigneeId, priority, deadlineStatus, limit, offset } = parsed.data;
+  const { tagId, source, from, to, assigneeId, priority, deadlineStatus, q, limit, offset } = parsed.data;
 
   // Validate ISO date strings before constructing Date objects
   if (from && isNaN(Date.parse(from))) {
@@ -1213,6 +1214,11 @@ router.get("/records", requireAuth, async (req, res) => {
   if (from) conditions.push(gte(recordsTable.createdAt, new Date(from)));
   if (to) conditions.push(lte(recordsTable.createdAt, new Date(to)));
   if (priority) conditions.push(eq(recordsTable.priority, priority));
+  if (q) {
+    const escaped = q.replace(/[\\%_]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+    conditions.push(or(ilike(recordsTable.title, pattern), ilike(recordsTable.content, pattern))!);
+  }
   if (assigneeId) {
     if (assigneeId === "me") {
       conditions.push(eq(recordsTable.assigneeId, req.userId!));

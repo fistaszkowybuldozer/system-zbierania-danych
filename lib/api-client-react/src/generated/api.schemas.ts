@@ -9,6 +9,52 @@ and named collections. Denied resources never reveal their metadata.
 
  * OpenAPI spec version: 0.1.0
  */
+export type IntegrationScope =
+  (typeof IntegrationScope)[keyof typeof IntegrationScope];
+
+export const IntegrationScope = {
+  "records:read": "records:read",
+  "records:write": "records:write",
+  "files:download": "files:download",
+  "analysis:run": "analysis:run",
+} as const;
+
+export interface IntegrationCredentialInput {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** @minItems 1 */
+  scopes: IntegrationScope[];
+  /** Must be within 365 days */
+  expiresAt: string;
+}
+
+export interface IntegrationCredential {
+  id: string;
+  name: string;
+  scopes: IntegrationScope[];
+  expiresAt: string;
+  /** @nullable */
+  revokedAt: string | null;
+  createdAt: string;
+  /** @nullable */
+  lastUsedAt: string | null;
+}
+
+export type IntegrationCredentialCreated = IntegrationCredential & {
+  /** Returned once only; save with a secrets manager */
+  token: string;
+};
+
+export interface IntegrationAccessEvent {
+  occurredAt: string;
+  method: string;
+  operation: string;
+  statusCode: number;
+}
+
 export type DiscussionEntityType =
   (typeof DiscussionEntityType)[keyof typeof DiscussionEntityType];
 
@@ -2143,6 +2189,49 @@ export type BadRequestResponse = ErrorResponse;
  */
 export type ConflictResponse = ErrorResponse;
 
+export type ListIntegrationUsageParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ListV1RecordsParams = {
+  /**
+   * Case-insensitive search in title and content
+   * @minLength 1
+   * @maxLength 200
+   */
+  q?: string;
+  /**
+   * @minimum 1
+   */
+  tagId?: number;
+  source?: RecordSource;
+  from?: string;
+  to?: string;
+  assigneeId?: string;
+  priority?: WorkPriority;
+  deadlineStatus?: DeadlineStatus;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   */
+  offset?: number;
+};
+
+export type ListV1CasesParams = {
+  assigneeId?: string;
+  priority?: WorkPriority;
+  deadlineStatus?: DeadlineStatus;
+  includeArchived?: boolean;
+};
+
 export type GetDocumentPreviewPageParams = {
   token?: string;
 };
@@ -2233,6 +2322,12 @@ export type ListRecordsParams = {
   assigneeId?: string;
   priority?: WorkPriority;
   deadlineStatus?: DeadlineStatus;
+  /**
+   * Case-insensitive search in title and content
+   * @minLength 1
+   * @maxLength 200
+   */
+  q?: string;
   limit?: number;
   offset?: number;
 };

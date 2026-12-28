@@ -19,6 +19,7 @@ import { format } from "date-fns";
 import { useUser } from "@clerk/react";
 import { Redirect } from "wouter";
 import { Loader2, ShieldAlert } from "lucide-react";
+import { IntegrationsPanel } from "./integrations";
 
 export default function UsersManage() {
   const { toast } = useToast();
@@ -136,6 +137,7 @@ export default function UsersManage() {
           )}
         </CardContent>
       </Card>
+      <IntegrationsPanel />
     </div>
   );
 }
