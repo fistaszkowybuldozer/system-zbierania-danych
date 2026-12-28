@@ -9,6 +9,13 @@ and named collections. Denied resources never reveal their metadata.
 
  * OpenAPI spec version: 0.1.0
  */
+export type McpProtectedResourceMetadataBearerMethodsSupportedItem =
+  (typeof McpProtectedResourceMetadataBearerMethodsSupportedItem)[keyof typeof McpProtectedResourceMetadataBearerMethodsSupportedItem];
+
+export const McpProtectedResourceMetadataBearerMethodsSupportedItem = {
+  header: "header",
+} as const;
+
 export type IntegrationScope =
   (typeof IntegrationScope)[keyof typeof IntegrationScope];
 
@@ -18,6 +25,99 @@ export const IntegrationScope = {
   "files:download": "files:download",
   "analysis:run": "analysis:run",
 } as const;
+
+export interface McpProtectedResourceMetadata {
+  resource: string;
+  authorization_servers: string[];
+  scopes_supported: IntegrationScope[];
+  bearer_methods_supported: McpProtectedResourceMetadataBearerMethodsSupportedItem[];
+}
+
+export type McpOAuthAuthorizationServerMetadataGrantTypesSupportedItem =
+  (typeof McpOAuthAuthorizationServerMetadataGrantTypesSupportedItem)[keyof typeof McpOAuthAuthorizationServerMetadataGrantTypesSupportedItem];
+
+export const McpOAuthAuthorizationServerMetadataGrantTypesSupportedItem = {
+  client_credentials: "client_credentials",
+} as const;
+
+export type McpOAuthAuthorizationServerMetadataTokenEndpointAuthMethodsSupportedItem =
+  (typeof McpOAuthAuthorizationServerMetadataTokenEndpointAuthMethodsSupportedItem)[keyof typeof McpOAuthAuthorizationServerMetadataTokenEndpointAuthMethodsSupportedItem];
+
+export const McpOAuthAuthorizationServerMetadataTokenEndpointAuthMethodsSupportedItem =
+  {
+    client_secret_basic: "client_secret_basic",
+  } as const;
+
+export interface McpOAuthAuthorizationServerMetadata {
+  issuer: string;
+  token_endpoint: string;
+  grant_types_supported: McpOAuthAuthorizationServerMetadataGrantTypesSupportedItem[];
+  response_types_supported: string[];
+  token_endpoint_auth_methods_supported: McpOAuthAuthorizationServerMetadataTokenEndpointAuthMethodsSupportedItem[];
+  scopes_supported: IntegrationScope[];
+}
+
+export type McpOAuthTokenRequestGrantType =
+  (typeof McpOAuthTokenRequestGrantType)[keyof typeof McpOAuthTokenRequestGrantType];
+
+export const McpOAuthTokenRequestGrantType = {
+  client_credentials: "client_credentials",
+} as const;
+
+export interface McpOAuthTokenRequest {
+  grant_type: McpOAuthTokenRequestGrantType;
+  resource: string;
+  /** @maxLength 200 */
+  scope?: string;
+}
+
+export type McpOAuthTokenResponseTokenType =
+  (typeof McpOAuthTokenResponseTokenType)[keyof typeof McpOAuthTokenResponseTokenType];
+
+export const McpOAuthTokenResponseTokenType = {
+  Bearer: "Bearer",
+} as const;
+
+export interface McpOAuthTokenResponse {
+  access_token: string;
+  token_type: McpOAuthTokenResponseTokenType;
+  /**
+   * @minimum 1
+   * @maximum 900
+   */
+  expires_in: number;
+  scope: string;
+}
+
+export type OAuthErrorResponseError =
+  (typeof OAuthErrorResponseError)[keyof typeof OAuthErrorResponseError];
+
+export const OAuthErrorResponseError = {
+  invalid_request: "invalid_request",
+  invalid_client: "invalid_client",
+  invalid_target: "invalid_target",
+  invalid_scope: "invalid_scope",
+  unsupported_grant_type: "unsupported_grant_type",
+  rate_limit_exceeded: "rate_limit_exceeded",
+} as const;
+
+export interface OAuthErrorResponse {
+  error: OAuthErrorResponseError;
+}
+
+export type McpJsonRpcMessageParams = { [key: string]: unknown };
+
+export interface McpJsonRpcMessage {
+  jsonrpc: "2.0";
+  id?: string | number | null;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  method: string;
+  params?: McpJsonRpcMessageParams;
+  [key: string]: unknown;
+}
 
 export interface IntegrationCredentialInput {
   /**
@@ -2188,6 +2288,16 @@ export type BadRequestResponse = ErrorResponse;
  * Idempotency-Key was already used with a different request body
  */
 export type ConflictResponse = ErrorResponse;
+
+/**
+ * Invalid target resource, grant type or requested scope
+ */
+export type OAuthBadRequestResponse = OAuthErrorResponse;
+
+/**
+ * Invalid, expired or revoked client credential
+ */
+export type OAuthUnauthorizedResponse = OAuthErrorResponse;
 
 export type ListIntegrationUsageParams = {
   /**

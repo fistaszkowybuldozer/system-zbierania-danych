@@ -11,6 +11,7 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { mcpRootDiscoveryRouter } from "./routes/mcp";
 
 const app: Express = express();
 
@@ -73,6 +74,7 @@ app.use(
   })),
 );
 
+app.use("/.well-known", mcpRootDiscoveryRouter);
 app.use("/api", router);
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof FormInputError) {

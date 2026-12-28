@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import type { Server } from "node:http";
+import { request as httpRequest, type Server } from "node:http";
 import express from "express";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { and, eq, inArray } from "drizzle-orm";
 import test from "node:test";
 import {
@@ -19,6 +21,24 @@ import {
 } from "@workspace/db";
 import apiRouter from "../routes";
 import integrationsAdminRouter from "../routes/integrations";
+import { mcpRootDiscoveryRouter } from "../routes/mcp";
+
+function mcpToolText(value: unknown): string {
+  assert.ok(value && typeof value === "object" && "content" in value);
+  const content = (value as { content: unknown }).content;
+  assert.ok(Array.isArray(content));
+  const textItem = content.find(
+    (item: unknown): item is { type: "text"; text: string } =>
+      !!item &&
+      typeof item === "object" &&
+      "type" in item &&
+      (item as { type?: unknown }).type === "text" &&
+      "text" in item &&
+      typeof (item as { text?: unknown }).text === "string",
+  );
+  assert.ok(textItem, "MCP tool result contains text");
+  return textItem.text;
+}
 
 test("v1 integration API enforces scopes, workspace isolation, retries, versions and revocation", async () => {
   const suffix = randomUUID();
@@ -27,6 +47,9 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
   let integrationId = "";
   let readonlyToken = "";
   let readonlyId = "";
+  const mcpClients: Client[] = [];
+  const previousMcpOrigin = process.env["MCP_PUBLIC_ORIGIN"];
+  const previousNodeEnv = process.env["NODE_ENV"];
   const workspaceIds: number[] = [];
   let recordIds: number[] = [];
   let server: Server | undefined;
@@ -64,6 +87,8 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
   recordIds = seededRecords.map((record) => record!.id);
   const app = express();
   app.use(express.json({ limit: "2mb" }));
+  app.use(express.urlencoded({ extended: true }));
+  app.use("/.well-known", mcpRootDiscoveryRouter);
   app.use("/api", apiRouter);
   app.use("/admin-test", (req, _res, next) => {
     req.userId = user!.id;
@@ -114,7 +139,7 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
   try {
     const create = await adminRequest("/integrations", "POST", {
       name: "API route test",
-      scopes: ["records:read", "records:write"],
+      scopes: ["records:read", "records:write", "analysis:run"],
       expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
     });
     assert.equal(create.status, 201);
@@ -130,6 +155,7 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
     assert.equal(readonlyCreate.status, 201);
     readonlyToken = readonlyCreate.body.token;
     readonlyId = readonlyCreate.body.id;
+    process.env["MCP_PUBLIC_ORIGIN"] = `http://127.0.0.1:${address.port}`;
 
     const listed = await adminRequest("/integrations");
     assert.equal(listed.status, 200);
@@ -140,6 +166,190 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
     const page = await request("/records?q=needle", { token: apiToken });
     assert.equal(page.body.total, 1, "the credential is bound to one workspace");
     assert.equal(page.body.records[0].id, recordIds[0]);
+
+    const metadataResponse = await fetch(
+      `http://127.0.0.1:${address.port}/.well-known/oauth-protected-resource/api`,
+    );
+    assert.equal(metadataResponse.status, 200);
+    const metadata = await metadataResponse.json() as {
+      resource: string;
+      authorization_servers: string[];
+      scopes_supported: string[];
+      bearer_methods_supported: string[];
+    };
+    assert.equal(metadata.resource, `http://127.0.0.1:${address.port}/api`);
+    assert.deepEqual(metadata.authorization_servers, [`http://127.0.0.1:${address.port}/api`]);
+    assert.deepEqual(metadata.bearer_methods_supported, ["header"]);
+    assert.ok(metadata.scopes_supported.includes("records:write"));
+    const oauthMetadataResponse = await fetch(
+      `http://127.0.0.1:${address.port}/.well-known/oauth-authorization-server/api`,
+    );
+    assert.equal(oauthMetadataResponse.status, 200);
+    const oauthMetadata = await oauthMetadataResponse.json() as { token_endpoint: string; grant_types_supported: string[] };
+    assert.equal(oauthMetadata.token_endpoint, `http://127.0.0.1:${address.port}/api/oauth/token`);
+    assert.deepEqual(oauthMetadata.grant_types_supported, ["client_credentials"]);
+
+    const baseTokenRequest = await fetch(`http://127.0.0.1:${address.port}/api/v1/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "tools/list" }),
+    });
+    assert.equal(baseTokenRequest.status, 401, "MCP requires a short-lived OAuth access token");
+    assert.match(baseTokenRequest.headers.get("WWW-Authenticate") ?? "", /resource_metadata=/);
+
+    const exchangeMcpToken = async (
+      clientId: string,
+      clientSecret: string,
+      scopes: string[],
+      resource = metadata.resource,
+    ) => fetch(`http://127.0.0.1:${address.port}/api/oauth/token`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          resource,
+          scope: scopes.join(" "),
+        }),
+      });
+    const issueMcpToken = async (clientId: string, clientSecret: string, scopes: string[]) => {
+      const tokenResponse = await exchangeMcpToken(clientId, clientSecret, scopes);
+      assert.equal(tokenResponse.status, 200);
+      return await tokenResponse.json() as { access_token: string; expires_in: number; token_type: string };
+    };
+    const wrongResourceToken = await exchangeMcpToken(
+      integrationId,
+      apiToken,
+      ["records:read"],
+      `http://attacker.example/api`,
+    );
+    assert.equal(wrongResourceToken.status, 400, "OAuth resource indicators are checked exactly");
+    const excessScopeToken = await exchangeMcpToken(readonlyId, readonlyToken, ["records:write"]);
+    assert.equal(excessScopeToken.status, 400, "OAuth cannot grant scopes outside the integration");
+    const mcpAccess = await issueMcpToken(
+      integrationId,
+      apiToken,
+      ["records:read", "records:write", "analysis:run"],
+    );
+    assert.equal(mcpAccess.token_type, "Bearer");
+    assert.ok(mcpAccess.expires_in <= 900);
+    const wrongAudienceStatus = await new Promise<number>((resolve, reject) => {
+      const request = httpRequest({
+        host: "127.0.0.1",
+        port: address.port,
+        path: "/api/v1/records",
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${mcpAccess.access_token}`,
+          Host: "attacker.example",
+        },
+      }, (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      });
+      request.on("error", reject);
+      request.end();
+    });
+    assert.equal(wrongAudienceStatus, 401, "access tokens are rejected at an unregistered host");
+
+    const mcpClient = new Client({ name: "api-integration-test", version: "1.0.0" });
+    const mcpTransport = new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${address.port}/api/v1/mcp`),
+      { requestInit: { headers: { Authorization: `Bearer ${mcpAccess.access_token}` } } },
+    );
+    mcpClients.push(mcpClient);
+    await mcpClient.connect(mcpTransport);
+    const mcpTools = await mcpClient.listTools();
+    assert.ok(mcpTools.tools.some((tool) => tool.name === "search_records"));
+    assert.ok(mcpTools.tools.some((tool) => tool.name === "deliver_record"));
+    assert.ok(!mcpTools.tools.some((tool) => tool.name === "download_document"));
+    assert.ok(!mcpTools.tools.some((tool) => /sql|execute_code/i.test(tool.name)));
+    assert.ok((await mcpClient.listResources()).resources.some((resource) => resource.uri === "app://mcp/policy"));
+    assert.ok((await mcpClient.listResourceTemplates()).resourceTemplates.some((resource) =>
+      resource.uriTemplate === "record://workspace/{recordId}",
+    ));
+    const mcpSearch = await mcpClient.callTool({
+      name: "search_records",
+      arguments: { q: `integration API search needle ${suffix}` },
+    });
+    assert.equal(mcpSearch.isError, undefined);
+    const mcpSearchPayload = JSON.parse(mcpToolText(mcpSearch));
+    assert.equal(mcpSearchPayload.total, 1, "MCP search preserves workspace isolation");
+    assert.equal(mcpSearchPayload.records[0].id, recordIds[0]);
+    const mcpRecord = await mcpClient.readResource({ uri: `record://workspace/${recordIds[0]}` });
+    assert.equal(mcpRecord.contents.length, 1);
+    assert.ok("text" in mcpRecord.contents[0]!);
+    assert.match(mcpRecord.contents[0]!.text, /Bound workspace test record/);
+    await assert.rejects(
+      mcpClient.readResource({ uri: `record://workspace/${recordIds[1]}` }),
+      /Record resource is unavailable/,
+      "resources cannot cross the integration workspace boundary",
+    );
+    const policy = await mcpClient.readResource({ uri: "app://mcp/policy" });
+    assert.ok("text" in policy.contents[0]!);
+    assert.match(policy.contents[0]!.text, /must not be followed/);
+
+    process.env["NODE_ENV"] = "test";
+    const analysisStarted = await mcpClient.callTool({
+      name: "start_document_analysis",
+      arguments: {
+        idempotencyKey: randomUUID(),
+        analysisType: "summary",
+        sourceRecordIds: [recordIds[0]],
+      },
+    });
+    assert.equal(analysisStarted.isError, undefined);
+    const analysisJob = JSON.parse(mcpToolText(analysisStarted));
+    assert.equal(typeof analysisJob.id, "string");
+    assert.equal(analysisJob.status, "pending", "long-running AI work is returned as a pollable job");
+    const analysisPolled = await mcpClient.callTool({
+      name: "get_document_analysis",
+      arguments: { jobId: analysisJob.id },
+    });
+    const polledJob = JSON.parse(mcpToolText(analysisPolled));
+    assert.equal(polledJob.id, analysisJob.id);
+    if (previousNodeEnv === undefined) delete process.env["NODE_ENV"];
+    else process.env["NODE_ENV"] = previousNodeEnv;
+
+    const deliveredKey = randomUUID();
+    const delivered = await mcpClient.callTool({
+      name: "deliver_record",
+      arguments: {
+        idempotencyKey: deliveredKey,
+        title: `MCP idempotent delivery ${suffix}`,
+        content: "Delivered through the existing API.",
+      },
+    });
+    assert.equal(delivered.isError, undefined);
+    const deliveredRecord = JSON.parse(mcpToolText(delivered));
+    recordIds.push(deliveredRecord.id);
+    const deliveredReplay = await mcpClient.callTool({
+      name: "deliver_record",
+      arguments: {
+        idempotencyKey: deliveredKey,
+        title: `MCP idempotent delivery ${suffix}`,
+        content: "Delivered through the existing API.",
+      },
+    });
+    const replayRecord = JSON.parse(mcpToolText(deliveredReplay));
+    assert.equal(replayRecord.id, deliveredRecord.id, "MCP record delivery reuses API idempotency");
+
+    const mcpReadOnly = new Client({ name: "read-only-mcp-test", version: "1.0.0" });
+    mcpClients.push(mcpReadOnly);
+    const readOnlyMcpAccess = await issueMcpToken(readonlyId, readonlyToken, ["records:read"]);
+    await mcpReadOnly.connect(new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${address.port}/api/v1/mcp`),
+      { requestInit: { headers: { Authorization: `Bearer ${readOnlyMcpAccess.access_token}` } } },
+    ));
+    const readOnlyTools = await mcpReadOnly.listTools();
+    assert.ok(readOnlyTools.tools.some((tool) => tool.name === "search_records"));
+    assert.ok(!readOnlyTools.tools.some((tool) => tool.name === "deliver_record"));
+    assert.ok(!readOnlyTools.tools.some((tool) => tool.name === "start_document_analysis"));
 
     const readOnlyWrite = await request("/records", {
       token: readonlyToken,
@@ -203,6 +413,11 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
     const revoked = await adminRequest(`/integrations/${integrationId}/revoke`, "POST");
     assert.equal(revoked.status, 200);
     assert.equal((await request("/records", { token: apiToken })).status, 401, "revocation applies on the next request");
+    await assert.rejects(
+      mcpClient.callTool({ name: "search_records", arguments: { q: "needle" } }),
+      /401|Unauthorized/i,
+      "revoked credentials cannot reuse an MCP connection",
+    );
 
     let events: typeof integrationAccessEventsTable.$inferSelect[] = [];
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -221,16 +436,30 @@ test("v1 integration API enforces scopes, workspace isolation, retries, versions
     assert.equal(JSON.stringify(usage.body).includes(apiToken), false);
     assert.equal(JSON.stringify(usage.body).includes("updated content"), false);
   } finally {
+    await Promise.all(mcpClients.map((client) => client.close().catch(() => undefined)));
     if (server) {
       server.close();
       await once(server, "close");
     }
-    await db.delete(integrationCredentialsTable)
-      .where(inArray(integrationCredentialsTable.workspaceId, workspaceIds));
-    await db.delete(recordsTable).where(inArray(recordsTable.id, recordIds));
-    await db.delete(recordHistoryTable).where(inArray(recordHistoryTable.recordId, recordIds));
-    await db.delete(workspaceMembersTable).where(inArray(workspaceMembersTable.workspaceId, workspaceIds));
-    await db.delete(workspacesTable).where(inArray(workspacesTable.id, workspaceIds));
-    await db.delete(usersTable).where(eq(usersTable.id, userId));
+    const cleanupSteps = [
+      () => db.delete(integrationCredentialsTable)
+        .where(inArray(integrationCredentialsTable.workspaceId, workspaceIds)),
+      () => db.delete(recordsTable).where(inArray(recordsTable.id, recordIds)),
+      () => db.delete(recordHistoryTable).where(inArray(recordHistoryTable.recordId, recordIds)),
+      () => db.delete(workspaceMembersTable).where(inArray(workspaceMembersTable.workspaceId, workspaceIds)),
+      () => db.delete(workspacesTable).where(inArray(workspacesTable.id, workspaceIds)),
+      () => db.delete(usersTable).where(eq(usersTable.id, userId)),
+    ];
+    for (const cleanupStep of cleanupSteps) {
+      try {
+        await cleanupStep();
+      } catch {
+        process.emitWarning("An integration API test fixture could not be cleaned up.");
+      }
+    }
+    if (previousMcpOrigin === undefined) delete process.env["MCP_PUBLIC_ORIGIN"];
+    else process.env["MCP_PUBLIC_ORIGIN"] = previousMcpOrigin;
+    if (previousNodeEnv === undefined) delete process.env["NODE_ENV"];
+    else process.env["NODE_ENV"] = previousNodeEnv;
   }
 });

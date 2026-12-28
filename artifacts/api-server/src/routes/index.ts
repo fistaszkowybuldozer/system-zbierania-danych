@@ -20,12 +20,15 @@ import documentVersionsRouter, { documentPreviewStreamRouter } from "./documentV
 import { requireAuth } from "../middlewares/auth";
 import { requireWorkspace } from "../middlewares/workspace";
 import integrationsRouter, { integrationApiRouter } from "./integrations";
+import { mcpDiscoveryRouter, mcpOAuthRouter } from "./mcp";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(workspacesRouter);
 router.use(documentPreviewStreamRouter);
+router.use(mcpOAuthRouter);
+router.use(mcpDiscoveryRouter);
 router.use("/v1", integrationApiRouter);
 router.use(requireAuth, requireWorkspace);
 router.use(integrationsRouter);

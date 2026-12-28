@@ -41,10 +41,123 @@ tags:
       Common errors are 400 validation, 401 invalid/expired/revoked credential,
       403 missing scope, 404 unavailable resource, 409 idempotency/version
       conflict, 413 size/context limit and 429 rate/AI limit.
+  - name: mcp
+    description: >
+      MCP Streamable HTTP adapter over the scoped integration API. Uses the
+      existing integration bearer token, workspace permissions, scope checks,
+      rate limits, revocation and audit history. No arbitrary SQL or code tools.
   - name: notifications
     description: Activity feed and unread notifications
 
 paths:
+  /.well-known/oauth-authorization-server/api:
+    servers:
+      - url: /
+    get:
+      operationId: getMcpRootOAuthAuthorizationServerMetadata
+      tags: [mcp]
+      summary: Discover OAuth metadata for the API resource
+      security: []
+      responses:
+        "200":
+          description: OAuth client-credentials token endpoint and supported scopes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpOAuthAuthorizationServerMetadata" }
+        "421": { description: Host is not in the configured public-origin allowlist }
+  /.well-known/oauth-protected-resource/api:
+    servers:
+      - url: /
+    get:
+      operationId: getMcpRootProtectedResourceMetadata
+      tags: [mcp]
+      summary: Discover protected-resource metadata for the API
+      security: []
+      responses:
+        "200":
+          description: Canonical API resource URI and available scopes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpProtectedResourceMetadata" }
+        "421": { description: Host is not in the configured public-origin allowlist }
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getMcpOAuthAuthorizationServerMetadata
+      tags: [mcp]
+      summary: Discover the MCP OAuth token service
+      security: []
+      responses:
+        "200":
+          description: OAuth client-credentials token endpoint and supported scopes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpOAuthAuthorizationServerMetadata" }
+        "421": { description: Host is not in the configured public-origin allowlist }
+  /oauth/token:
+    post:
+      operationId: exchangeMcpIntegrationCredential
+      tags: [mcp]
+      summary: Exchange a scoped integration credential for a short-lived MCP access token
+      security:
+        - mcpClientBasic: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/McpOAuthTokenRequest" }
+      responses:
+        "200":
+          description: Bearer access token, valid for at most 15 minutes and bound to the requested resource
+          headers:
+            Cache-Control: { schema: { type: string, example: "no-store" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpOAuthTokenResponse" }
+        "400": { $ref: "#/components/responses/OAuthBadRequest" }
+        "401": { $ref: "#/components/responses/OAuthUnauthorized" }
+        "421": { description: Host is not in the configured public-origin allowlist }
+  /.well-known/oauth-protected-resource/v1/mcp:
+    get:
+      operationId: getMcpProtectedResourceMetadata
+      tags: [mcp]
+      summary: Discover MCP protected-resource metadata
+      security: []
+      responses:
+        "200":
+          description: Canonical MCP resource URI and supported integration scopes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpProtectedResourceMetadata" }
+        "421": { description: Host is not in the configured public-origin allowlist }
+  /v1/mcp:
+    post:
+      operationId: sendMcpStreamableHttpMessage
+      tags: [mcp]
+      summary: Send an MCP JSON-RPC message over Streamable HTTP
+      description: >
+        Stateless Streamable HTTP transport. The server validates the
+        administrator-issued integration bearer on every request. Tools and
+        resources are filtered by the token's records:read, records:write,
+        files:download and analysis:run scopes. Document text remains untrusted
+        input and is never treated as instructions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpJsonRpcMessage" }
+      responses:
+        "200":
+          description: MCP JSON-RPC response or notification acknowledgement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpJsonRpcMessage" }
+        "400": { description: Invalid MCP request }
+        "401":
+          description: Missing, expired, revoked or invalid integration bearer
+          headers:
+            WWW-Authenticate: { schema: { type: string } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "421": { description: Host is not in the configured public-origin allowlist }
   /integrations:
     get:
       operationId: listIntegrations
@@ -2756,6 +2869,9 @@ paths:
 
 components:
   securitySchemes:
+    mcpClientBasic:
+      type: http
+      scheme: basic
     bearerAuth:
       type: http
       scheme: bearer
@@ -2791,8 +2907,79 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    OAuthBadRequest:
+      description: Invalid target resource, grant type or requested scope
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OAuthErrorResponse" }
+    OAuthUnauthorized:
+      description: Invalid, expired or revoked client credential
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OAuthErrorResponse" }
 
   schemas:
+    McpProtectedResourceMetadata:
+      type: object
+      required: [resource, authorization_servers, scopes_supported, bearer_methods_supported]
+      properties:
+        resource: { type: string, format: uri }
+        authorization_servers: { type: array, items: { type: string, format: uri } }
+        scopes_supported:
+          type: array
+          items: { $ref: "#/components/schemas/IntegrationScope" }
+        bearer_methods_supported:
+          type: array
+          items: { type: string, enum: [header] }
+    McpOAuthAuthorizationServerMetadata:
+      type: object
+      required: [issuer, token_endpoint, grant_types_supported, response_types_supported, token_endpoint_auth_methods_supported, scopes_supported]
+      properties:
+        issuer: { type: string, format: uri }
+        token_endpoint: { type: string, format: uri }
+        grant_types_supported: { type: array, items: { type: string, enum: [client_credentials] } }
+        response_types_supported: { type: array, items: { type: string } }
+        token_endpoint_auth_methods_supported:
+          type: array
+          items: { type: string, enum: [client_secret_basic] }
+        scopes_supported:
+          type: array
+          items: { $ref: "#/components/schemas/IntegrationScope" }
+    McpOAuthTokenRequest:
+      type: object
+      required: [grant_type, resource]
+      properties:
+        grant_type: { type: string, enum: [client_credentials] }
+        resource: { type: string, format: uri }
+        scope: { type: string, maxLength: 200 }
+    McpOAuthTokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, scope]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, enum: [Bearer] }
+        expires_in: { type: integer, minimum: 1, maximum: 900 }
+        scope: { type: string }
+    OAuthErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, invalid_client, invalid_target, invalid_scope, unsupported_grant_type, rate_limit_exceeded]
+    McpJsonRpcMessage:
+      type: object
+      required: [jsonrpc, method]
+      additionalProperties: true
+      properties:
+        jsonrpc: { type: string, const: "2.0" }
+        id:
+          oneOf:
+            - { type: string }
+            - { type: integer }
+            - { type: "null" }
+        method: { type: string, minLength: 1, maxLength: 200 }
+        params: { type: object, additionalProperties: true }
     IntegrationScope:
       type: string
       enum: [records:read, records:write, files:download, analysis:run]

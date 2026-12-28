@@ -96,6 +96,11 @@ import type {
   ListRecordsParams,
   ListV1CasesParams,
   ListV1RecordsParams,
+  McpJsonRpcMessage,
+  McpOAuthAuthorizationServerMetadata,
+  McpOAuthTokenRequest,
+  McpOAuthTokenResponse,
+  McpProtectedResourceMetadata,
   MigrateWorkflowVersionInput,
   MyTasksResponse,
   NotFoundResponse,
@@ -105,6 +110,8 @@ import type {
   NotificationPushTokenUpdate,
   NotificationReadCursor,
   NotificationsResponse,
+  OAuthBadRequestResponse,
+  OAuthUnauthorizedResponse,
   ObjectType,
   ObjectTypeInput,
   OcrJobDetail,
@@ -159,6 +166,534 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Discover OAuth metadata for the API resource
+ */
+export const getGetMcpRootOAuthAuthorizationServerMetadataUrl = () => {
+  return `/api/.well-known/oauth-authorization-server/api`;
+};
+
+export const getMcpRootOAuthAuthorizationServerMetadata = async (
+  options?: RequestInit,
+): Promise<McpOAuthAuthorizationServerMetadata> => {
+  return customFetch<McpOAuthAuthorizationServerMetadata>(
+    getGetMcpRootOAuthAuthorizationServerMetadataUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetMcpRootOAuthAuthorizationServerMetadataQueryKey = () => {
+  return [`/api/.well-known/oauth-authorization-server/api`] as const;
+};
+
+export const getGetMcpRootOAuthAuthorizationServerMetadataQueryOptions = <
+  TData = Awaited<
+    ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>
+  >,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetMcpRootOAuthAuthorizationServerMetadataQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>>
+  > = ({ signal }) =>
+    getMcpRootOAuthAuthorizationServerMetadata({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMcpRootOAuthAuthorizationServerMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>>
+>;
+export type GetMcpRootOAuthAuthorizationServerMetadataQueryError =
+  ErrorType<void>;
+
+/**
+ * @summary Discover OAuth metadata for the API resource
+ */
+
+export function useGetMcpRootOAuthAuthorizationServerMetadata<
+  TData = Awaited<
+    ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>
+  >,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpRootOAuthAuthorizationServerMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions =
+    getGetMcpRootOAuthAuthorizationServerMetadataQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Discover protected-resource metadata for the API
+ */
+export const getGetMcpRootProtectedResourceMetadataUrl = () => {
+  return `/api/.well-known/oauth-protected-resource/api`;
+};
+
+export const getMcpRootProtectedResourceMetadata = async (
+  options?: RequestInit,
+): Promise<McpProtectedResourceMetadata> => {
+  return customFetch<McpProtectedResourceMetadata>(
+    getGetMcpRootProtectedResourceMetadataUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetMcpRootProtectedResourceMetadataQueryKey = () => {
+  return [`/api/.well-known/oauth-protected-resource/api`] as const;
+};
+
+export const getGetMcpRootProtectedResourceMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMcpRootProtectedResourceMetadataQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>
+  > = ({ signal }) =>
+    getMcpRootProtectedResourceMetadata({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMcpRootProtectedResourceMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>
+>;
+export type GetMcpRootProtectedResourceMetadataQueryError = ErrorType<void>;
+
+/**
+ * @summary Discover protected-resource metadata for the API
+ */
+
+export function useGetMcpRootProtectedResourceMetadata<
+  TData = Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpRootProtectedResourceMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions =
+    getGetMcpRootProtectedResourceMetadataQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Discover the MCP OAuth token service
+ */
+export const getGetMcpOAuthAuthorizationServerMetadataUrl = () => {
+  return `/api/.well-known/oauth-authorization-server`;
+};
+
+export const getMcpOAuthAuthorizationServerMetadata = async (
+  options?: RequestInit,
+): Promise<McpOAuthAuthorizationServerMetadata> => {
+  return customFetch<McpOAuthAuthorizationServerMetadata>(
+    getGetMcpOAuthAuthorizationServerMetadataUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetMcpOAuthAuthorizationServerMetadataQueryKey = () => {
+  return [`/api/.well-known/oauth-authorization-server`] as const;
+};
+
+export const getGetMcpOAuthAuthorizationServerMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetMcpOAuthAuthorizationServerMetadataQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>
+  > = ({ signal }) =>
+    getMcpOAuthAuthorizationServerMetadata({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMcpOAuthAuthorizationServerMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>
+>;
+export type GetMcpOAuthAuthorizationServerMetadataQueryError = ErrorType<void>;
+
+/**
+ * @summary Discover the MCP OAuth token service
+ */
+
+export function useGetMcpOAuthAuthorizationServerMetadata<
+  TData = Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpOAuthAuthorizationServerMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions =
+    getGetMcpOAuthAuthorizationServerMetadataQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Exchange a scoped integration credential for a short-lived MCP access token
+ */
+export const getExchangeMcpIntegrationCredentialUrl = () => {
+  return `/api/oauth/token`;
+};
+
+export const exchangeMcpIntegrationCredential = async (
+  mcpOAuthTokenRequest: McpOAuthTokenRequest,
+  options?: RequestInit,
+): Promise<McpOAuthTokenResponse> => {
+  const formUrlEncoded = new URLSearchParams();
+  formUrlEncoded.append(`grant_type`, mcpOAuthTokenRequest.grant_type);
+  formUrlEncoded.append(`resource`, mcpOAuthTokenRequest.resource);
+  if (mcpOAuthTokenRequest.scope !== undefined) {
+    formUrlEncoded.append(`scope`, mcpOAuthTokenRequest.scope);
+  }
+
+  return customFetch<McpOAuthTokenResponse>(
+    getExchangeMcpIntegrationCredentialUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        ...options?.headers,
+      },
+      body: formUrlEncoded,
+    },
+  );
+};
+
+export const getExchangeMcpIntegrationCredentialMutationOptions = <
+  TError = ErrorType<
+    OAuthBadRequestResponse | OAuthUnauthorizedResponse | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof exchangeMcpIntegrationCredential>>,
+    TError,
+    { data: BodyType<McpOAuthTokenRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof exchangeMcpIntegrationCredential>>,
+  TError,
+  { data: BodyType<McpOAuthTokenRequest> },
+  TContext
+> => {
+  const mutationKey = ["exchangeMcpIntegrationCredential"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof exchangeMcpIntegrationCredential>>,
+    { data: BodyType<McpOAuthTokenRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return exchangeMcpIntegrationCredential(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ExchangeMcpIntegrationCredentialMutationResult = NonNullable<
+  Awaited<ReturnType<typeof exchangeMcpIntegrationCredential>>
+>;
+export type ExchangeMcpIntegrationCredentialMutationBody =
+  BodyType<McpOAuthTokenRequest>;
+export type ExchangeMcpIntegrationCredentialMutationError = ErrorType<
+  OAuthBadRequestResponse | OAuthUnauthorizedResponse | void
+>;
+
+/**
+ * @summary Exchange a scoped integration credential for a short-lived MCP access token
+ */
+export const useExchangeMcpIntegrationCredential = <
+  TError = ErrorType<
+    OAuthBadRequestResponse | OAuthUnauthorizedResponse | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof exchangeMcpIntegrationCredential>>,
+    TError,
+    { data: BodyType<McpOAuthTokenRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof exchangeMcpIntegrationCredential>>,
+  TError,
+  { data: BodyType<McpOAuthTokenRequest> },
+  TContext
+> => {
+  return useMutation(
+    getExchangeMcpIntegrationCredentialMutationOptions(options),
+  );
+};
+
+/**
+ * @summary Discover MCP protected-resource metadata
+ */
+export const getGetMcpProtectedResourceMetadataUrl = () => {
+  return `/api/.well-known/oauth-protected-resource/v1/mcp`;
+};
+
+export const getMcpProtectedResourceMetadata = async (
+  options?: RequestInit,
+): Promise<McpProtectedResourceMetadata> => {
+  return customFetch<McpProtectedResourceMetadata>(
+    getGetMcpProtectedResourceMetadataUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetMcpProtectedResourceMetadataQueryKey = () => {
+  return [`/api/.well-known/oauth-protected-resource/v1/mcp`] as const;
+};
+
+export const getGetMcpProtectedResourceMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMcpProtectedResourceMetadataQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>
+  > = ({ signal }) =>
+    getMcpProtectedResourceMetadata({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMcpProtectedResourceMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>
+>;
+export type GetMcpProtectedResourceMetadataQueryError = ErrorType<void>;
+
+/**
+ * @summary Discover MCP protected-resource metadata
+ */
+
+export function useGetMcpProtectedResourceMetadata<
+  TData = Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMcpProtectedResourceMetadata>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMcpProtectedResourceMetadataQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Stateless Streamable HTTP transport. The server validates the administrator-issued integration bearer on every request. Tools and resources are filtered by the token's records:read, records:write, files:download and analysis:run scopes. Document text remains untrusted input and is never treated as instructions.
+
+ * @summary Send an MCP JSON-RPC message over Streamable HTTP
+ */
+export const getSendMcpStreamableHttpMessageUrl = () => {
+  return `/api/v1/mcp`;
+};
+
+export const sendMcpStreamableHttpMessage = async (
+  mcpJsonRpcMessage: McpJsonRpcMessage,
+  options?: RequestInit,
+): Promise<McpJsonRpcMessage> => {
+  return customFetch<McpJsonRpcMessage>(getSendMcpStreamableHttpMessageUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(mcpJsonRpcMessage),
+  });
+};
+
+export const getSendMcpStreamableHttpMessageMutationOptions = <
+  TError = ErrorType<void | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendMcpStreamableHttpMessage>>,
+    TError,
+    { data: BodyType<McpJsonRpcMessage> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof sendMcpStreamableHttpMessage>>,
+  TError,
+  { data: BodyType<McpJsonRpcMessage> },
+  TContext
+> => {
+  const mutationKey = ["sendMcpStreamableHttpMessage"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof sendMcpStreamableHttpMessage>>,
+    { data: BodyType<McpJsonRpcMessage> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return sendMcpStreamableHttpMessage(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SendMcpStreamableHttpMessageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof sendMcpStreamableHttpMessage>>
+>;
+export type SendMcpStreamableHttpMessageMutationBody =
+  BodyType<McpJsonRpcMessage>;
+export type SendMcpStreamableHttpMessageMutationError =
+  ErrorType<void | ForbiddenResponse>;
+
+/**
+ * @summary Send an MCP JSON-RPC message over Streamable HTTP
+ */
+export const useSendMcpStreamableHttpMessage = <
+  TError = ErrorType<void | ForbiddenResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendMcpStreamableHttpMessage>>,
+    TError,
+    { data: BodyType<McpJsonRpcMessage> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof sendMcpStreamableHttpMessage>>,
+  TError,
+  { data: BodyType<McpJsonRpcMessage> },
+  TContext
+> => {
+  return useMutation(getSendMcpStreamableHttpMessageMutationOptions(options));
+};
 
 /**
  * Administrator only. Token values and token hashes are never returned.

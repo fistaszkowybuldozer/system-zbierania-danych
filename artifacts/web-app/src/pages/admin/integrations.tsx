@@ -114,11 +114,28 @@ export function IntegrationsPanel() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5" />Integracje API</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Twórz klucze ograniczone do tej przestrzeni. API v1: <code>{window.location.origin}/api/v1</code>.
+          Twórz klucze ograniczone do tej przestrzeni i podłączaj je do API v1 lub klientów MCP.
           Klucz zobaczysz tylko raz; serwer przechowuje jego skrót.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
+        <section aria-label="Konfiguracja serwera MCP" data-testid="section-mcp-connection" className="space-y-2 rounded-md border p-4">
+          <h3 className="font-medium">Serwer MCP</h3>
+          <p className="text-sm text-muted-foreground">
+            Użyj poświadczenia integracji jako sekretu OAuth klienta. Token dostępu MCP jest wydawany na maksymalnie 15 minut.
+          </p>
+          <dl className="grid gap-2 text-sm sm:grid-cols-[max-content_1fr]">
+            <dt className="text-muted-foreground">Adres Streamable HTTP</dt>
+            <dd><code data-testid="text-mcp-endpoint" className="break-all">{window.location.origin}/api/v1/mcp</code></dd>
+            <dt className="text-muted-foreground">Metadane OAuth</dt>
+            <dd><code data-testid="text-mcp-oauth-discovery" className="break-all">{window.location.origin}/.well-known/oauth-authorization-server/api</code></dd>
+            <dt className="text-muted-foreground">Metadane zasobu</dt>
+            <dd><code data-testid="text-mcp-resource-discovery" className="break-all">{window.location.origin}/.well-known/oauth-protected-resource/api</code></dd>
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            Identyfikator klienta to ID integracji. Wydawaj tylko niezbędne zakresy; cofnięcie integracji unieważnia także jej tokeny MCP.
+          </p>
+        </section>
         <form onSubmit={(event) => void create(event)} className="space-y-4 rounded-md border p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">

@@ -18,6 +18,11 @@ import documentAnalysesRouter from "./document-analyses";
 import discussionRouter from "./discussion";
 import { requireRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import mcpRouter, {
+  getMcpResourceMetadataUrl,
+  getMcpResourceUrl,
+  verifyMcpAccessToken,
+} from "./mcp";
 
 const managementRouter: IRouter = Router();
 export const integrationApiRouter: IRouter = Router();
@@ -150,6 +155,7 @@ managementRouter.get("/integrations/:id/usage", admin, async (req, res): Promise
 });
 
 function getRequiredScopes(method: string, path: string): IntegrationScope[] | null {
+  if (path === "/mcp" && ["GET", "POST", "DELETE"].includes(method)) return [];
   const id = "[1-9]\\d*";
   const uuid = "[0-9a-f-]{36}";
   const is = (pattern: string) => new RegExp(`^${pattern}$`, "i").test(path);
@@ -221,30 +227,75 @@ function registerAudit(req: Request, res: Response, integration: IntegrationCred
 
 integrationApiRouter.use(async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const authorization = req.get("Authorization") ?? "";
-  const tokenMatch = /^Bearer (int_([0-9a-f-]{36})\.([A-Za-z0-9_-]{43}))$/i.exec(authorization);
-  if (!tokenMatch) {
+  const integrationTokenMatch =
+    /^Bearer (int_([0-9a-f-]{36})\.([A-Za-z0-9_-]{43}))$/i.exec(authorization);
+  const mcpTokenMatch =
+    /^Bearer (mcp_([0-9a-f-]{36})\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43}))$/i.exec(authorization);
+  if (
+    (!integrationTokenMatch && !mcpTokenMatch) ||
+    (req.path === "/mcp" && !mcpTokenMatch)
+  ) {
+    if (req.path === "/mcp") {
+      const metadataUrl = getMcpResourceMetadataUrl(req);
+      if (metadataUrl) {
+        res.setHeader(
+          "WWW-Authenticate",
+          `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`,
+        );
+      }
+    }
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
-  const [, token, rawId] = tokenMatch;
+  const rawId = integrationTokenMatch?.[2] ?? mcpTokenMatch?.[2];
   const id = uuidSchema.safeParse(rawId);
   if (!id.success) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const presentedTokenHash = integrationTokenMatch
+    ? createHash("sha256").update(integrationTokenMatch[1]!).digest("hex")
+    : undefined;
+  const credentialConditions = [
+    eq(integrationCredentialsTable.id, id.data),
+    isNull(integrationCredentialsTable.revokedAt),
+    gt(integrationCredentialsTable.expiresAt, new Date()),
+    ...(presentedTokenHash ? [eq(integrationCredentialsTable.tokenHash, presentedTokenHash)] : []),
+  ];
   const [credential] = await db.select().from(integrationCredentialsTable)
-    .where(and(
-      eq(integrationCredentialsTable.id, id.data),
-      eq(integrationCredentialsTable.tokenHash, tokenHash),
-      isNull(integrationCredentialsTable.revokedAt),
-      gt(integrationCredentialsTable.expiresAt, new Date()),
-    ))
+    .where(and(...credentialConditions))
     .limit(1);
   if (!credential) {
+    if (req.path === "/mcp") {
+      const metadataUrl = getMcpResourceMetadataUrl(req);
+      if (metadataUrl) res.setHeader("WWW-Authenticate", `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`);
+    }
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
+  const accessClaims = mcpTokenMatch
+    ? verifyMcpAccessToken(
+        mcpTokenMatch[0]!.replace(/^Bearer /i, ""),
+        credential.tokenHash,
+        getMcpResourceUrl(req) ?? "",
+        credential.scopes,
+      )
+    : undefined;
+  if (mcpTokenMatch && (!accessClaims || accessClaims.integrationId !== credential.id)) {
+    if (req.path === "/mcp") {
+      const metadataUrl = getMcpResourceMetadataUrl(req);
+      if (metadataUrl) {
+        res.setHeader(
+          "WWW-Authenticate",
+          `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`,
+        );
+      }
+    }
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const grantedScopes = accessClaims?.scopes ?? credential.scopes;
+  const tokenHash = credential.tokenHash;
 
   const [member] = await db.select({ role: workspaceMembersTable.role })
     .from(workspaceMembersTable)
@@ -254,6 +305,10 @@ integrationApiRouter.use(async (req: Request, res: Response, next: NextFunction)
     ))
     .limit(1);
   if (!member) {
+    if (req.path === "/mcp") {
+      const metadataUrl = getMcpResourceMetadataUrl(req);
+      if (metadataUrl) res.setHeader("WWW-Authenticate", `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`);
+    }
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
@@ -268,6 +323,10 @@ integrationApiRouter.use(async (req: Request, res: Response, next: NextFunction)
     gt(integrationCredentialsTable.expiresAt, new Date()),
   )).returning({ rateWindowCount: integrationCredentialsTable.rateWindowCount });
   if (!usage) {
+    if (req.path === "/mcp") {
+      const metadataUrl = getMcpResourceMetadataUrl(req);
+      if (metadataUrl) res.setHeader("WWW-Authenticate", `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`);
+    }
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
@@ -277,7 +336,7 @@ integrationApiRouter.use(async (req: Request, res: Response, next: NextFunction)
   req.globalRole = req.userRole;
   req.workspaceId = credential.workspaceId;
   req.integrationId = credential.id;
-  req.integrationScopes = credential.scopes;
+  req.integrationScopes = grantedScopes;
   registerAudit(req, res, credential);
 
   if (usage.rateWindowCount > RATE_LIMIT_PER_MINUTE) {
@@ -287,13 +346,14 @@ integrationApiRouter.use(async (req: Request, res: Response, next: NextFunction)
   }
 
   const requiredScopes = getRequiredScopes(req.method, req.path);
-  if (!requiredScopes || requiredScopes.some((scope) => !credential.scopes.includes(scope))) {
+  if (!requiredScopes || requiredScopes.some((scope) => !grantedScopes.includes(scope))) {
     res.status(403).json({ error: "Insufficient integration scope." });
     return;
   }
   runInWorkspace({ userId: credential.createdBy, workspaceId: credential.workspaceId }, next);
 });
 
+integrationApiRouter.use(mcpRouter);
 integrationApiRouter.use(recordsRouter);
 integrationApiRouter.use(organizationRouter);
 integrationApiRouter.use(objectTypesRouter);

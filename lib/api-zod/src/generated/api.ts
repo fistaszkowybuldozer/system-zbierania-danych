@@ -12,6 +12,123 @@ and named collections. Denied resources never reveal their metadata.
 import * as zod from "zod";
 
 /**
+ * @summary Discover OAuth metadata for the API resource
+ */
+export const GetMcpRootOAuthAuthorizationServerMetadataResponse = zod.object({
+  issuer: zod.string().url(),
+  token_endpoint: zod.string().url(),
+  grant_types_supported: zod.array(zod.enum(["client_credentials"])),
+  response_types_supported: zod.array(zod.string()),
+  token_endpoint_auth_methods_supported: zod.array(
+    zod.enum(["client_secret_basic"]),
+  ),
+  scopes_supported: zod.array(
+    zod.enum([
+      "records:read",
+      "records:write",
+      "files:download",
+      "analysis:run",
+    ]),
+  ),
+});
+
+/**
+ * @summary Discover protected-resource metadata for the API
+ */
+export const GetMcpRootProtectedResourceMetadataResponse = zod.object({
+  resource: zod.string().url(),
+  authorization_servers: zod.array(zod.string().url()),
+  scopes_supported: zod.array(
+    zod.enum([
+      "records:read",
+      "records:write",
+      "files:download",
+      "analysis:run",
+    ]),
+  ),
+  bearer_methods_supported: zod.array(zod.enum(["header"])),
+});
+
+/**
+ * @summary Discover the MCP OAuth token service
+ */
+export const GetMcpOAuthAuthorizationServerMetadataResponse = zod.object({
+  issuer: zod.string().url(),
+  token_endpoint: zod.string().url(),
+  grant_types_supported: zod.array(zod.enum(["client_credentials"])),
+  response_types_supported: zod.array(zod.string()),
+  token_endpoint_auth_methods_supported: zod.array(
+    zod.enum(["client_secret_basic"]),
+  ),
+  scopes_supported: zod.array(
+    zod.enum([
+      "records:read",
+      "records:write",
+      "files:download",
+      "analysis:run",
+    ]),
+  ),
+});
+
+/**
+ * @summary Exchange a scoped integration credential for a short-lived MCP access token
+ */
+export const exchangeMcpIntegrationCredentialResponseExpiresInMax = 900;
+
+export const ExchangeMcpIntegrationCredentialResponse = zod.object({
+  access_token: zod.string(),
+  token_type: zod.enum(["Bearer"]),
+  expires_in: zod
+    .number()
+    .min(1)
+    .max(exchangeMcpIntegrationCredentialResponseExpiresInMax),
+  scope: zod.string(),
+});
+
+/**
+ * @summary Discover MCP protected-resource metadata
+ */
+export const GetMcpProtectedResourceMetadataResponse = zod.object({
+  resource: zod.string().url(),
+  authorization_servers: zod.array(zod.string().url()),
+  scopes_supported: zod.array(
+    zod.enum([
+      "records:read",
+      "records:write",
+      "files:download",
+      "analysis:run",
+    ]),
+  ),
+  bearer_methods_supported: zod.array(zod.enum(["header"])),
+});
+
+/**
+ * Stateless Streamable HTTP transport. The server validates the administrator-issued integration bearer on every request. Tools and resources are filtered by the token's records:read, records:write, files:download and analysis:run scopes. Document text remains untrusted input and is never treated as instructions.
+
+ * @summary Send an MCP JSON-RPC message over Streamable HTTP
+ */
+export const sendMcpStreamableHttpMessageBodyMethodMax = 200;
+
+export const SendMcpStreamableHttpMessageBody = zod.object({
+  jsonrpc: zod.literal("2.0"),
+  id: zod.union([zod.string(), zod.number(), zod.null()]).optional(),
+  method: zod.string().min(1).max(sendMcpStreamableHttpMessageBodyMethodMax),
+  params: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+export const sendMcpStreamableHttpMessageResponseMethodMax = 200;
+
+export const SendMcpStreamableHttpMessageResponse = zod.object({
+  jsonrpc: zod.literal("2.0"),
+  id: zod.union([zod.string(), zod.number(), zod.null()]).optional(),
+  method: zod
+    .string()
+    .min(1)
+    .max(sendMcpStreamableHttpMessageResponseMethodMax),
+  params: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+/**
  * Administrator only. Token values and token hashes are never returned.
  * @summary List integration identities in the active workspace
  */

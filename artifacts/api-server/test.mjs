@@ -39,6 +39,7 @@ const testBundles = [
   "bulk-tag-retention.test",
   "work-management.test",
   "discussion.test",
+  "mcp.test",
   "integration-api.test",
 ].filter((name) => !process.argv[2] || name.includes(process.argv[2])).map((name) => path.join(tempDir, `${name}.cjs`));
 
@@ -64,6 +65,7 @@ try {
       path.join(apiDir, "src/test/bulk-tag-retention.test.ts"),
       path.join(apiDir, "src/test/work-management.test.ts"),
       path.join(apiDir, "src/test/discussion.test.ts"),
+      path.join(apiDir, "src/test/mcp.test.ts"),
       path.join(apiDir, "src/test/integration-api.test.ts"),
     ],
     bundle: true,
