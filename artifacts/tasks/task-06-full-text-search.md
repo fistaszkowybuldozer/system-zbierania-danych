@@ -1,13 +1,11 @@
----
-task_ref: "#6"
-title: "Wyszukiwanie pełnotekstowe rekordów"
-board_state_at_capture: "Szkic"
-depends_on: "#3"
+# Task #6 — Wyszukiwanie pełnotekstowe rekordów
+
+Status przy zapisie: Drafts
+Zależności: #3
+
 ---
 
-# Wyszukiwanie pełnotekstowe rekordów
-
-  ## What & Why
+## What & Why
   Aktualnie rekordy można filtrować tylko po tagu i źródle. Użytkownicy potrzebują możliwości wyszukiwania po tytule lub treści rekordu, żeby szybko znaleźć konkretny dokument.
 
   ## Done looks like

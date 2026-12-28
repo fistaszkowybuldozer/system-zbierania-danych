@@ -1,11 +1,9 @@
----
-task_ref: "#21"
-title: "Catch unread-count and deleted-record regressions before release"
-board_state_at_capture: "Szkic"
-depends_on: "#17"
----
+# Task #21 — Catch unread-count and deleted-record regressions before release
 
-# Catch unread-count and deleted-record regressions before release
+Status przy zapisie: Drafts
+Zależności: #17
+
+---
 
 ## What & Why
 The mobile activity feed and record history now rely on API responses, focus-based read marking, and conditional navigation. These user-visible paths currently have no mobile tests, so regressions could hide behind a successful typecheck.

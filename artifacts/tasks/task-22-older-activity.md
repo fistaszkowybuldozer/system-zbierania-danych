@@ -1,11 +1,9 @@
----
-task_ref: "#22"
-title: "Let users browse activity older than the latest 30 changes"
-board_state_at_capture: "Szkic"
-depends_on: "#17"
----
+# Task #22 — Let users browse activity older than the latest 30 changes
 
-# Let users browse activity older than the latest 30 changes
+Status przy zapisie: Drafts
+Zależności: #17
+
+---
 
 ## What & Why
 The current activity feed shows the latest 30 changes. Users who have been away longer can miss older activity even though record-specific history remains available.

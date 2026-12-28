@@ -1,13 +1,11 @@
----
-task_ref: "#8"
-title: "Eksport danych do CSV / PDF"
-board_state_at_capture: "Szkic"
-depends_on: "#3"
+# Task #8 — Eksport danych do CSV / PDF
+
+Status przy zapisie: Drafts
+Zależności: #3
+
 ---
 
-# Eksport danych do CSV / PDF
-
-  ## What & Why
+## What & Why
   Użytkownicy zbierają dane po to, żeby je raportować. Brakuje możliwości pobrania listy rekordów lub wyniku raportu w formacie CSV lub PDF, który można przekazać dalej.
 
   ## Done looks like
