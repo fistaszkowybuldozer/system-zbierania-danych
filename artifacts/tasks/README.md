@@ -35,6 +35,9 @@ Pliki w sekcji „Aktualne szkice” są kopią opisów z tablicy w chwili zapis
 - [Stan realizacji na 2026-10-01](task-status-2026-10-01.md)
 - [Zapis wcześniejszego podsumowania projektu](project-overview-previous-response.md)
 
+## Inne zapisane zadania (poza „Drafts”)
+- [#132 Automatyzuj dopływ danych i reakcje](task-132-automatyzacja-doplywu-danych-i-reakcji.md)
+
 ## Stan i podsumowanie
 - [Stan realizacji zadań na 2026-10-01](task-status-2026-10-01.md)
 - [Zapis poprzedniego podsumowania projektu](project-overview-previous-response.md)
